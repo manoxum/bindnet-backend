@@ -62,6 +62,7 @@ func (s *Service) SetStatus(status json.RawMessage) {
 	now := time.Now()
 	s.watchUse(status, now)
 	s.history.Observe(status, now)
+	s.devices.Observe(status, now)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.status, s.seenAt = status, now

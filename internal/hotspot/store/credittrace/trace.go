@@ -12,7 +12,6 @@ package credittrace
 
 import (
 	"context"
-	"log"
 	"strconv"
 	"time"
 
@@ -70,15 +69,6 @@ func (c *Client) purgeLoop(ctx context.Context) {
 		case <-ticker.C:
 			c.purgeExpired()
 		}
-	}
-}
-
-// purgeExpired apaga os debitos mais antigos que a retencao configurada
-// (HOTSPOT_CREDIT_TRACE_RETENTION_DAYS), ja que a CloverDB nao expira sozinha.
-func (c *Client) purgeExpired() {
-	limit := time.Now().Add(-creditTraceRetention()).UnixMilli()
-	if err := c.db.Query(creditTraceCollection).Where(clover.Field("createdAt").Lt(limit)).Delete(); err != nil {
-		log.Printf("[backend] erro ao limpar trace de credito expirado: %v", err)
 	}
 }
 

@@ -1,12 +1,14 @@
 package remotecontrol
 
 import (
+	"context"
 	"encoding/hex"
 	"time"
 
 	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/remotecontrol/phonedevices"
 )
 
 // AgentTunnel deixa um celular emparelhado chegar aos servicos deste computador
@@ -29,6 +31,9 @@ type AgentTunnel struct {
 	// os pedidos dele. Outro campo porque um agente antigo tomaria Entrance por um
 	// computador.
 	Asks string `json:"asks,omitempty"`
+	// Cards: a camara e o micro dele que se podem usar aqui agora. Vao dentro da
+	// entrada do celular para o programa de computador os passar sem os conhecer.
+	Cards []phonedevices.Card `json:"cards,omitempty"`
 }
 
 // agentTunnels: celulares por todos os canais; computadores so pela internet
@@ -51,4 +56,16 @@ func agentTunnels(entries []entry, direct map[string]bool, now time.Time) []Agen
 		tunnels = append(tunnels, tunnel)
 	}
 	return tunnels
+}
+
+func (s *Service) withCards(ctx context.Context, entries []entry, tunnels []AgentTunnel) ([]AgentTunnel, error) {
+	live, display := []pairing.Pairing{}, map[string][]string{}
+	for _, e := range entries {
+		live, display[e.pairing.ID] = append(live, e.pairing), e.grant.Media.Display
+	}
+	cards, err := s.devices.Cards(ctx, live, display)
+	for i := range tunnels {
+		tunnels[i].Cards = cards[tunnels[i].Node]
+	}
+	return tunnels, err
 }

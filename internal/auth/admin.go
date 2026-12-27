@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"bindnet/backend/internal/auth/device"
+	"bindnet/backend/internal/auth/limits"
 	"bindnet/backend/internal/auth/secondstep"
 )
 
@@ -30,6 +31,8 @@ type Administrator struct {
 	onEnd []func(ref string)
 	step  *secondstep.Service
 	known *device.Known
+	// confirms trava a senha errada em Confirm quando nao ha segundo passo.
+	confirms limits.Window
 }
 
 func LoadOrCreate() (*Administrator, error) {

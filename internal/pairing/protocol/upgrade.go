@@ -39,7 +39,8 @@ func UpgradeAt(ctx context.Context, base string, p model.Pairing, suffix, name s
 		defer cancel()
 		return reach.Dial(ctx, network, address)
 	}
-	return upgrade(ctx, base, dial, p, suffix, name, patience)
+	stream, _, err := upgrade(ctx, base, dial, p, suffix, name, patience)
+	return stream, err
 }
 
 // connectWait: quanto o gateway tem para abrir a ligacao, e depois o TLS.
@@ -47,20 +48,26 @@ const connectWait = 5 * time.Second
 
 // UpgradeOver faz o mesmo por uma ligacao ja aberta ao canal direto do outro no.
 func UpgradeOver(ctx context.Context, conn net.Conn, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
+	stream, _, err := UpgradeOverResponse(ctx, conn, p, suffix, name, patience)
+	return stream, err
+}
+
+// UpgradeOverResponse serve a quem tambem precisa dos cabecalhos da resposta.
+func UpgradeOverResponse(ctx context.Context, conn net.Conn, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, *http.Response, error) {
 	once := func(context.Context, string, string) (net.Conn, error) { return conn, nil }
-	stream, err := upgrade(ctx, "http://"+netaddr.DirectDomain+"/_bindnet/pairing", once, p, suffix, name, patience)
+	stream, response, err := upgrade(ctx, "http://"+netaddr.DirectDomain+"/_bindnet/pairing", once, p, suffix, name, patience)
 	if err != nil {
 		conn.Close()
 	}
-	return stream, err
+	return stream, response, err
 }
 
 type dialer = func(ctx context.Context, network, address string) (net.Conn, error)
 
-func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
+func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, *http.Response, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/"+p.ID+suffix, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	netaddr.ApplyHost(request)
 	request.Header.Set("Connection", "Upgrade")
@@ -81,18 +88,18 @@ func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suf
 	}
 	response, err := client.Do(request)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if response.StatusCode != http.StatusSwitchingProtocols {
 		defer response.Body.Close()
 		data, _ := io.ReadAll(io.LimitReader(response.Body, 2<<10))
 		signing.SettleRefusal(response, request.Header, p.ID, p.SharedKey)
-		return nil, &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data)), Final: Final(response, p.ID)}
+		return nil, nil, &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data)), Final: Final(response, p.ID)}
 	}
 	stream, ok := response.Body.(io.ReadWriteCloser)
 	if !ok {
 		_ = response.Body.Close()
-		return nil, errors.New("o canal não suporta esta ligação")
+		return nil, nil, errors.New("o canal não suporta esta ligação")
 	}
-	return stream, nil
+	return stream, response, nil
 }

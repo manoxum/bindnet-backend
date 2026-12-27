@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/meshssh/gateway"
+	"bindnet/backend/internal/pairing/meshssh/hostkeys"
 	"bindnet/backend/internal/pairing/meshssh/records"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/store"
@@ -86,7 +87,11 @@ func (s *SSH) serveSSH(w http.ResponseWriter, r *http.Request, id string) {
 		records.SetRequest(ctx, s.DB, requestID, "failed", "")
 		return
 	}
-	_, _ = io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: "+sshUpgrade+"\r\nConnection: Upgrade\r\n\r\n")
+	answer := http.Header{"Upgrade": {sshUpgrade}, "Connection": {"Upgrade"}}
+	hostkeys.Announce(answer, r, p, hostSigner.PublicKey())
+	_, _ = io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\n")
+	_ = answer.Write(conn)
+	_, _ = io.WriteString(conn, "\r\n")
 	_ = conn.SetDeadline(time.Time{})
 	var stream net.Conn = conn
 	if buffered != nil && buffered.Reader.Buffered() > 0 {
@@ -96,7 +101,15 @@ func (s *SSH) serveSSH(w http.ResponseWriter, r *http.Request, id string) {
 	if by == "trusted" {
 		s.Emit("🔐 SSH de nó de confiança", fmt.Sprintf("%s abriu uma sessão SSH como %s (sem aprovação: nó de confiança).", p.PeerName, cfg.HostUser), false)
 	}
-	gateway.Serve(stream, gateway.Config{Account: cfg, HostSigner: hostSigner, ClientKey: clientSigner, Label: label})
+	// Contexto proprio: depois do Hijack o do pedido ja nao acompanha a ligacao.
+	served, stop := context.WithCancel(context.Background())
+	defer stop()
+	go s.cutWhenWithdrawn(served, conn, cfg)
+	gateway.Serve(stream, gateway.Config{
+		Account: cfg, HostSigner: hostSigner, ClientKey: clientSigner, Label: label,
+		HostKey:           s.hostKey(served, p, cfg.Target),
+		HostKeyAlgorithms: hostkeys.Algorithms(served, s.DB, hostkeys.Place{PairingID: id, Side: hostkeys.SideHost, Target: cfg.Target}),
+	})
 	records.SetRequest(context.Background(), s.DB, requestID, "closed", "")
 }
 
