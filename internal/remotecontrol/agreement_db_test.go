@@ -13,6 +13,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/sound"
 )
 
 const pairID = "11111111-2222-4333-8444-555555555555"
@@ -184,7 +185,7 @@ func TestAgentWakes(t *testing.T) {
 		_, _ = a.SetLayout(ctx, pairID, Layout{Enabled: false, Side: "left"})
 	}()
 	start := time.Now()
-	if _, err := a.WaitAgentNodes(ctx, tagOf(nodes, nil, []AgentTunnel{})); err != nil || time.Since(start) > time.Second {
+	if _, err := a.WaitAgentNodes(ctx, tagOf(nodes, Screens{}, []AgentTunnel{}, sound.Group{Outputs: []string{}, Nodes: []string{}})); err != nil || time.Since(start) > time.Second {
 		t.Fatal(err, time.Since(start))
 	}
 }

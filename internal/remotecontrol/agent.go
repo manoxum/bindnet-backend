@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"time"
+
+	"bindnet/backend/internal/remotecontrol/sound"
 )
 
 const (
@@ -81,8 +83,8 @@ func agentNode(control, display entry, now time.Time) (AgentNode, bool) {
 	return out, true
 }
 
-func tagOf(nodes []AgentNode, screens Screens, tunnels []AgentTunnel) string {
-	raw, _ := json.Marshal([]any{nodes, screens, tunnels})
+func tagOf(parts ...any) string {
+	raw, _ := json.Marshal(parts)
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])
 }
@@ -103,13 +105,17 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
+		group, err := sound.Load(ctx, s.db)
+		if err != nil {
+			return nil, err
+		}
 		entries, err := s.load(ctx)
 		if err != nil {
 			return nil, err
 		}
 		tunnels := agentTunnels(entries, time.Now())
-		if current := tagOf(nodes, screens, tunnels); current != tag || !time.Now().Before(deadline) {
-			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels})
+		if current := tagOf(nodes, screens, tunnels, group); current != tag || !time.Now().Before(deadline) {
+			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group})
 		}
 		select {
 		case <-ctx.Done():

@@ -9,6 +9,7 @@ import (
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/sound"
 )
 
 func reply(w http.ResponseWriter, value any, err error) {
@@ -50,9 +51,11 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 	mux.HandleFunc("GET /api/remote-control", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		nodes, err := s.Nodes(r.Context())
 		screens, screensErr := s.HomeScreens(r.Context())
-		reply(w, map[string]any{"nodes": nodes, "agent": s.Status(), "screens": screens}, errors.Join(err, screensErr))
+		group, soundErr := sound.Load(r.Context(), s.db)
+		reply(w, map[string]any{"nodes": nodes, "agent": s.Status(), "screens": screens, "sound": group}, errors.Join(err, screensErr, soundErr))
 	}))
 	registerScreens(mux, admin, s, aud)
+	registerSound(mux, admin, s, aud)
 	registerLayout(mux, admin, s, aud)
 	registerLayout(mux, admin, s.display, aud)
 	mux.HandleFunc("PUT /api/remote-control/nodes/{id}/password", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
