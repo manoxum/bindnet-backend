@@ -111,7 +111,7 @@ const headerChannel = "X-Bindnet-Channel"
 // PeerMedium e Medium para a API entre nos, onde o nginx diz a entrada em
 // X-Bindnet-Channel e o endereco em X-Forwarded-For. Aqui ha regras proprias do
 // gateway, por isso de um celular trazido pelo agente quer-se o meio certo: sem o
-// agente o dizer e "", que quem chama recusa.
+// agente responder e "", que quem chama recusa.
 func (s *Gate) PeerMedium(ctx context.Context, r *http.Request, p model.Pairing) string {
 	ip := net.ParseIP(protocol.RequestSource(r))
 	switch {

@@ -51,7 +51,7 @@ func TestAPhoneOpensAFolderThroughTheAgent(t *testing.T) {
 		{"gateway sem o dono o deixar", bit(media.Gateway), false, http.StatusMisdirectedRequest},
 		{"gateway com o dono a deixar", bit(media.Gateway), true, http.StatusSwitchingProtocols},
 		{"os dois ao mesmo tempo contam como gateway", bit(media.P2P) | bit(media.Gateway), false, http.StatusMisdirectedRequest},
-		{"o agente nao traz nada dele", 0, true, http.StatusMisdirectedRequest},
+		{"sem o agente, pela rede local que o Docker esconde", 0, false, http.StatusSwitchingProtocols},
 		{"agente antigo", -1, true, http.StatusMisdirectedRequest},
 	} {
 		r.agent.Media.Store(c.said)
@@ -65,5 +65,11 @@ func TestAPhoneOpensAFolderThroughTheAgent(t *testing.T) {
 	r.accept(t, r.a, media.Rules{Services: []string{media.Network}, Control: media.Default().Control, Display: media.Default().Display})
 	if got := open(); got != http.StatusMisdirectedRequest {
 		t.Error("internet direta por aceitar:", got)
+	}
+	// Nem a rede local, quando e ela que falta.
+	r.agent.Media.Store(0)
+	r.accept(t, r.a, media.Rules{Services: []string{media.P2P}, Control: media.Default().Control, Display: media.Default().Display})
+	if got := open(); got != http.StatusMisdirectedRequest {
+		t.Error("rede local por aceitar:", got)
 	}
 }

@@ -84,18 +84,23 @@ func (s *Service) Arrived(ctx context.Context, p pairing.Pairing) bool {
 
 // PhoneMedium diz por que meio chegam agora, pelo agente, as ligacoes de um
 // celular; se forem varios, o mais aberto. "" quando o agente nao o diz: esta
-// fechado, e antigo, ou nao traz nada dele.
+// fechado ou e antigo. Se diz que nao traz nada dele, o celular ligou-se sem o
+// agente e o Docker escondeu-lhe o endereco: e a rede local, porque o que vem pelo
+// gateway traz a marca do nginx.
 func (s *Service) PhoneMedium(ctx context.Context, p pairing.Pairing) string {
 	if !p.Mobile || p.SharedKey == "" {
 		return ""
 	}
-	said := agentlink.Arriving(ctx, agentlink.KeysOf(p.SharedKey))
+	said, answered := agentlink.Arriving(ctx, agentlink.KeysOf(p.SharedKey))
+	if !answered {
+		return ""
+	}
 	for _, medium := range []string{media.Gateway, media.P2P, media.Network, media.Bluetooth, media.USB} {
 		if said&(1<<slices.Index(agentlink.MediaBits, medium)) != 0 {
 			return medium
 		}
 	}
-	return ""
+	return media.Network
 }
 
 // Available diz se um pedido a este no pode ir ja pela internet direta; de

@@ -44,23 +44,25 @@ func Open(ctx context.Context, keys Keys) (net.Conn, error) {
 // Serving diz se o outro no tem agora ligacoes abertas aos servicos deste
 // computador pela internet direta. So o agente o sabe.
 func Serving(ctx context.Context, keys Keys) bool {
-	return ask(ctx, entranceAsk, keys) == 1
+	said, answered := ask(ctx, entranceAsk, keys)
+	return answered && said == 1
 }
 
 // Arriving diz por que meios chegam agora as ligacoes desse no, um bit por meio
-// (na ordem de MediaBits). Zero: nenhuma, ou o agente nao o sabe dizer.
-func Arriving(ctx context.Context, keys Keys) byte { return ask(ctx, entranceMedia, keys) }
+// (na ordem de MediaBits); zero e nenhuma. false: o agente nao respondeu ou nao
+// o sabe dizer.
+func Arriving(ctx context.Context, keys Keys) (byte, bool) { return ask(ctx, entranceMedia, keys) }
 
 // MediaBits e a ordem dos meios na resposta do agente (src/link/media.rs).
 var MediaBits = []string{"gateway", "network", "usb", "bluetooth", "p2p"}
 
-func ask(ctx context.Context, kind string, keys Keys) byte {
+func ask(ctx context.Context, kind string, keys Keys) (byte, bool) {
 	conn, said, err := talk(ctx, kind, keys)
 	if err != nil {
-		return 0
+		return 0, false
 	}
 	conn.Close()
-	return said
+	return said, true
 }
 
 func talk(ctx context.Context, kind string, keys Keys) (net.Conn, byte, error) {
