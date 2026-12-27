@@ -2,6 +2,7 @@ package access
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"time"
@@ -56,7 +57,7 @@ func (s *Gate) holder(ctx context.Context, token string) (model.Pairing, bool) {
 		return one.p, one.ok
 	}
 	p, err := store.Get(ctx, s.DB, id)
-	if ctx.Err() != nil {
+	if err != nil && !errors.Is(err, model.ErrNotFound) { // falhou a leitura: nao se guarda
 		return model.Pairing{}, false
 	}
 	one := holding{p: p, ok: err == nil && p.Live(now) && holdsToken(p, token), version: version, until: now.Add(holderTTL)}
