@@ -45,17 +45,27 @@ func RequireIntegrationToken(w http.ResponseWriter, r *http.Request, db *sql.DB)
 	return id, true
 }
 
+// backupAllowedAt e o valor da coluna: o instante da permissao, ou NULL.
+func backupAllowedAt(allowed bool) *time.Time {
+	if !allowed {
+		return nil
+	}
+	now := time.Now()
+	return &now
+}
+
 // permanentTokenExpiry marca um token sem expiracao pratica (so revogacao).
 var permanentTokenExpiry = time.Date(9999, 12, 31, 0, 0, 0, 0, time.UTC)
 
 // IssuePermanentIntegrationToken emite um token de integracao sem
-// expiracao (revogavel) para uma aplicacao integrada automaticamente.
-func IssuePermanentIntegrationToken(ctx context.Context, db *sql.DB, name string) (id, token string, err error) {
+// expiracao (revogavel) para uma aplicacao integrada automaticamente. backup
+// da-lhe tambem a permissao de copia.
+func IssuePermanentIntegrationToken(ctx context.Context, db *sql.DB, name string, backup bool) (id, token string, err error) {
 	if token, err = newIntegrationToken(); err != nil {
 		return "", "", err
 	}
-	err = db.QueryRowContext(ctx, `INSERT INTO integration_tokens (name,prefix,token_hash,expires_at) VALUES ($1,$2,$3,$4) RETURNING id`,
-		name, token[:13], integrationTokenHash(token), permanentTokenExpiry).Scan(&id)
+	err = db.QueryRowContext(ctx, `INSERT INTO integration_tokens (name,prefix,token_hash,expires_at,backup_allowed_at) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+		name, token[:13], integrationTokenHash(token), permanentTokenExpiry, backupAllowedAt(backup)).Scan(&id)
 	return id, token, err
 }
 

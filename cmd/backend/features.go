@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"bindnet/backend/internal/apps/copies"
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/backup"
@@ -51,6 +52,8 @@ type featureDeps struct {
 	// projectZone: zona local dos dominios dos projetos em desenvolvimento.
 	projectZone func(context.Context) (string, error)
 	exposures   *exposure.Service
+	// copies: copias do Bindnet guardadas na aplicacao integrada.
+	copies *copies.Client
 }
 
 func registerFeatures(deps featureDeps) {
@@ -96,7 +99,9 @@ func registerFeatures(deps featureDeps) {
 	peerFiles.RegisterPanelRoutes(deps.mux, deps.admin, deps.audit)
 
 	backups := backup.NewService(deps.db, blobs)
+	backups.UseRemote(deps.copies)
 	backup.RegisterRoutes(deps.mux, deps.admin, backups, deps.audit)
+	backups.Handover().RegisterIntegrationRoutes(deps.mux, cert.RequireIntegrationToken, deps.audit.Record)
 	go backups.RunSchedule(ctx, 5*time.Minute)
 
 	requestLog := httplog.NewService(dns.NginxConfigRoot(), deps.edge)

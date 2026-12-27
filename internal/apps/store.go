@@ -3,6 +3,8 @@ package apps
 import (
 	"context"
 	"strings"
+
+	"bindnet/backend/internal/apps/copies"
 )
 
 // joinNames e splitNames guardam a lista de sites substituidos numa coluna
@@ -33,7 +35,8 @@ func mergeNames(a, b []string) []string {
 }
 
 func (s *Service) records(ctx context.Context) (map[string]record, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT app_id,container,domain,token_id,status,last_error,replaced_sites,updated_at FROM app_integrations`)
+	rows, err := s.db.QueryContext(ctx, `SELECT app_id,container,domain,token_id,status,last_error,replaced_sites,updated_at,backup_key,backup_state,
+ EXISTS (SELECT 1 FROM integration_tokens t WHERE t.id::text = token_id AND t.backup_allowed_at IS NOT NULL AND t.revoked_at IS NULL) FROM app_integrations`)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +45,7 @@ func (s *Service) records(ctx context.Context) (map[string]record, error) {
 	for rows.Next() {
 		var r record
 		var replaced string
-		if err := rows.Scan(&r.AppID, &r.Container, &r.Domain, &r.TokenID, &r.Status, &r.LastError, &replaced, &r.UpdatedAt); err != nil {
+		if err := rows.Scan(&r.AppID, &r.Container, &r.Domain, &r.TokenID, &r.Status, &r.LastError, &replaced, &r.UpdatedAt, &r.BackupKey, &r.BackupState, &r.Backup); err != nil {
 			return nil, err
 		}
 		r.ReplacedSites = splitNames(replaced)
@@ -52,10 +55,27 @@ func (s *Service) records(ctx context.Context) (map[string]record, error) {
 }
 
 func (s *Service) save(ctx context.Context, r record) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO app_integrations (app_id,container,domain,token_id,status,last_error,replaced_sites,updated_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,CURRENT_TIMESTAMP)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO app_integrations (app_id,container,domain,token_id,status,last_error,replaced_sites,backup_key,backup_state,updated_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,CURRENT_TIMESTAMP)
 ON CONFLICT (app_id) DO UPDATE SET container=EXCLUDED.container, domain=EXCLUDED.domain, token_id=EXCLUDED.token_id,
- status=EXCLUDED.status, last_error=EXCLUDED.last_error, replaced_sites=EXCLUDED.replaced_sites, updated_at=CURRENT_TIMESTAMP`,
-		r.AppID, r.Container, r.Domain, r.TokenID, r.Status, r.LastError, joinNames(r.ReplacedSites))
+ status=EXCLUDED.status, last_error=EXCLUDED.last_error, replaced_sites=EXCLUDED.replaced_sites,
+ backup_key=EXCLUDED.backup_key, backup_state=EXCLUDED.backup_state, updated_at=CURRENT_TIMESTAMP`,
+		r.AppID, r.Container, r.Domain, r.TokenID, r.Status, r.LastError, joinNames(r.ReplacedSites), r.BackupKey, r.BackupState)
 	return err
+}
+
+// Copies le as copias deste Bindnet guardadas na aplicacao integrada.
+func (s *Service) Copies() *copies.Client {
+	return &copies.Client{HTTP: s.client, Source: func(ctx context.Context) (string, string, error) {
+		records, err := s.records(ctx)
+		if err != nil {
+			return "", "", err
+		}
+		for _, r := range records {
+			if r.BackupKey != "" {
+				return r.Domain, r.BackupKey, nil
+			}
+		}
+		return "", "", nil
+	}}
 }

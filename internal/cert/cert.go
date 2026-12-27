@@ -64,8 +64,8 @@ func RequireIntegrationToken(w http.ResponseWriter, r *http.Request, db *sql.DB)
 
 // IssuePermanentIntegrationToken emite um token de integracao sem
 // expiracao (revogavel) para uma aplicacao integrada automaticamente.
-func IssuePermanentIntegrationToken(ctx context.Context, db *sql.DB, name string) (id, token string, err error) {
-	return integrations.IssuePermanentIntegrationToken(ctx, db, name)
+func IssuePermanentIntegrationToken(ctx context.Context, db *sql.DB, name string, backup bool) (id, token string, err error) {
+	return integrations.IssuePermanentIntegrationToken(ctx, db, name, backup)
 }
 
 // RevokeIntegrationToken revoga um token pelo id (sem efeito se ja revogado).

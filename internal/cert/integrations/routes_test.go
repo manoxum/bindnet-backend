@@ -19,7 +19,7 @@ func TestIntegrationTokenScope(t *testing.T) {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	if _, err = db.Exec(`CREATE TABLE integration_tokens(id TEXT PRIMARY KEY,token_hash TEXT,expires_at TEXT,revoked_at TEXT,last_used_at TEXT)`); err != nil {
+	if _, err = db.Exec(`CREATE TABLE integration_tokens(id TEXT PRIMARY KEY,token_hash TEXT,expires_at TEXT,revoked_at TEXT,last_used_at TEXT,backup_allowed_at TEXT)`); err != nil {
 		t.Fatal(err)
 	}
 	token, _ := newIntegrationToken()

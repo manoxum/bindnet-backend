@@ -7,7 +7,6 @@
 package main
 
 import (
-	"bindnet/backend/internal/apps"
 	"bindnet/backend/internal/nginxsites"
 	"context"
 	"log"
@@ -106,14 +105,7 @@ func main() {
 	}
 	nginxSites := nginxsites.NewManager(database, worker)
 	nginxsites.RegisterRoutes(mux, admin, nginxSites, auditClient)
-	applications := apps.NewService(apps.Options{
-		DB: database, Worker: worker, Sites: nginxSites, EnsureCert: ensureCertificate, CAPEM: ca.CertificatePEM,
-		IssueToken: func(ctx context.Context, name string) (string, string, error) {
-			return cert.IssuePermanentIntegrationToken(ctx, database, name)
-		},
-		Revoke: func(ctx context.Context, id string) error { return cert.RevokeIntegrationToken(ctx, database, id) },
-	})
-	apps.RegisterRoutes(mux, admin, applications, auditClient)
+	applications := registerApps(mux, admin, database, worker, nginxSites, ensureCertificate, ca.CertificatePEM, auditClient)
 	exposures := exposure.NewService(database, worker, ensureCertificate)
 	exposure.RegisterRoutes(mux, admin, exposures, auditClient)
 	go exposures.StartAutoLoop(context.Background(), time.Minute)
@@ -145,7 +137,7 @@ func main() {
 	go hotspot.StartHotspotUsageSamplingLoop(database, worker, creditTrace, speedHistory, time.Second)
 	go hotspot.StartContentBlocklistSyncLoop(database, 24*time.Hour)
 	registerFeatures(featureDeps{mux: mux, admin: admin, db: database, worker: worker, audit: auditClient, caPEM: ca.CertificatePEM, edge: nginxSites, siteCerts: cert.NewSiteCertificates(database, ca), pairings: pairings,
-		projectZone: applications.PrimaryZone, exposures: exposures})
+		projectZone: applications.PrimaryZone, exposures: exposures, copies: applications.Copies()})
 
 	serve(handler)
 }

@@ -20,13 +20,22 @@ var integrationCertificateMutex sync.Mutex
 func RegisterIntegrationRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, ca *authority.LocalCA, aud *audit.Client) {
 	registerIntegrationTokenRoutes(mux, admin, db, aud)
 	mux.HandleFunc("GET /api/integrations/v1/status", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := RequireIntegrationToken(w, r, db); !ok {
+		tokenID, ok := RequireIntegrationToken(w, r, db)
+		if !ok {
+			return
+		}
+		granted, err := permissions(r, db, tokenID)
+		if err != nil {
+			http.Error(w, "falha ao ler as permissões do token", http.StatusInternalServerError)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		// version 2: sites geridos pelo Bindnet e verificacao DNS (o
 		// KaxaFirme passa a publicar pela API em vez de docker exec).
-		_, _ = w.Write([]byte(`{"service":"bindnet","version":2,"capabilities":["certificates","sites","dns-check","site-replace"]}`))
+		// capabilities e o que este Bindnet sabe fazer; permissions, o que este
+		// token pode pedir (as copias exigem permissao propria).
+		_ = json.NewEncoder(w).Encode(map[string]any{"service": "bindnet", "version": 2, "permissions": granted,
+			"capabilities": []string{"certificates", "sites", "dns-check", "site-replace", "backup"}})
 	})
 	mux.HandleFunc("POST /api/integrations/v1/certificates", func(w http.ResponseWriter, r *http.Request) {
 		tokenID, ok := RequireIntegrationToken(w, r, db)

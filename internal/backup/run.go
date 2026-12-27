@@ -91,28 +91,3 @@ func (s *Service) prune(ctx context.Context, dest targets.Destination, keep int)
 		_, _ = s.db.ExecContext(ctx, `DELETE FROM backup_runs WHERE id = $1`, o.id)
 	}
 }
-
-// RunSchedule verifica a cada tick se o intervalo ja passou.
-func (s *Service) RunSchedule(ctx context.Context, tick time.Duration) {
-	ticker := time.NewTicker(tick)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			cfg, err := settings.Load(ctx, s.db)
-			if err != nil || !cfg.ScheduleEnabled || cfg.Passphrase == "" {
-				continue
-			}
-			if cfg.LastRunAt != nil && time.Since(*cfg.LastRunAt) < time.Duration(cfg.IntervalHours)*time.Hour {
-				continue
-			}
-			if err := s.RunNow(ctx); err != nil {
-				log.Printf("[backend] copia de seguranca agendada: %v", err)
-			} else {
-				log.Println("[backend] copia de seguranca agendada concluida")
-			}
-		}
-	}
-}

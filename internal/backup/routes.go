@@ -23,6 +23,8 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, svc *Service,
 	registerConfigRoutes(mux, session, svc, record)
 	registerCopyRoutes(mux, session, svc, record)
 	registerLocalRoutes(mux, session, svc, record)
+	registerRestoreRoutes(mux, session, svc, record)
+	svc.handover.RegisterPanelRoutes(mux, session, record)
 	registerGDriveRoutes(mux, session, svc)
 }
 

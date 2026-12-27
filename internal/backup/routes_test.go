@@ -6,5 +6,5 @@ import (
 )
 
 func TestRegisterRoutesHasNoConflicts(t *testing.T) {
-	RegisterRoutes(http.NewServeMux(), nil, &Service{}, nil)
+	RegisterRoutes(http.NewServeMux(), nil, NewService(nil, nil), nil)
 }

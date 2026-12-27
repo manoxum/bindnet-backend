@@ -35,6 +35,9 @@ type View struct {
 	// ReplacedSites sao os sites manuais desativados por esta integracao.
 	ReplacedSites []string   `json:"replacedSites,omitempty"`
 	IntegratedAt  *time.Time `json:"integratedAt,omitempty"`
+	// Backup: a aplicacao tem permissao de copia; BackupState e o que ela respondeu.
+	Backup      bool   `json:"backup"`
+	BackupState string `json:"backupState,omitempty"`
 }
 
 func (s *Service) scan(ctx context.Context) ([]Scanned, error) {
@@ -83,6 +86,7 @@ func (s *Service) List(ctx context.Context) ([]View, error) {
 			view.URL = "https://" + r.Domain
 			view.LastError = r.LastError
 			view.ReplacedSites = r.ReplacedSites
+			view.Backup, view.BackupState = r.Backup, r.BackupState
 			updated := r.UpdatedAt
 			view.IntegratedAt = &updated
 			if view.Container == "" {

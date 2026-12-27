@@ -1,12 +1,11 @@
 package backup
 
 import (
-	"io"
+	"context"
+	"errors"
+	"fmt"
 	"net/http"
-	"net/url"
-
-	"bindnet/backend/internal/backup/archive"
-	"bindnet/backend/internal/backup/targets"
+	"time"
 )
 
 func registerLocalRoutes(mux *http.ServeMux, session guard, svc *Service, record recorder) {
@@ -30,38 +29,36 @@ func registerLocalRoutes(mux *http.ServeMux, session guard, svc *Service, record
 		}
 		restoreHandler(w, r, svc, data, record)
 	}))
-	mux.HandleFunc("POST /api/backup/restore", session(func(w http.ResponseWriter, r *http.Request) {
-		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, targets.MaxBytes))
-		if err != nil {
-			http.Error(w, "ficheiro demasiado grande ou incompleto", http.StatusBadRequest)
-			return
-		}
-		restoreHandler(w, r, svc, data, record)
-	}))
 }
 
-// confirmWord tem de vir no cabecalho X-Backup-Confirm para restaurar:
-// evita um restauro acidental por um pedido mal formado.
-const confirmWord = "RESTAURAR"
+// localBackups lista as copias guardadas em disco no servidor.
+func (s *Service) localBackups(ctx context.Context) ([]map[string]any, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT id, name, size_bytes, created_at FROM backup_runs WHERE destination = 'local' ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	list := []map[string]any{}
+	for rows.Next() {
+		var id, size int64
+		var name string
+		var created time.Time
+		if err := rows.Scan(&id, &name, &size, &created); err != nil {
+			return nil, err
+		}
+		list = append(list, map[string]any{"id": fmt.Sprint(id), "name": name, "sizeBytes": size, "createdAt": created})
+	}
+	return list, rows.Err()
+}
 
-func restoreHandler(w http.ResponseWriter, r *http.Request, svc *Service, data []byte, record recorder) {
-	if r.Header.Get("X-Backup-Confirm") != confirmWord {
-		http.Error(w, "confirmacao em falta", http.StatusBadRequest)
-		return
+var errNotFound = errors.New("copia nao encontrada")
+
+func (s *Service) readLocal(ctx context.Context, id string) (string, []byte, error) {
+	var name, ref string
+	if err := s.db.QueryRowContext(ctx, `SELECT name, ref FROM backup_runs WHERE destination = 'local' AND id::text = $1`, id).Scan(&name, &ref); err != nil {
+		return "", nil, errNotFound
 	}
-	// O browser so envia cabecalhos em Latin-1: a frase-passe vem
-	// percent-encoded (encodeURIComponent) para aceitar acentos.
-	passphrase, err := url.PathUnescape(r.Header.Get("X-Backup-Passphrase"))
-	if err != nil {
-		http.Error(w, "frase-passe mal codificada", http.StatusBadRequest)
-		return
-	}
-	snap, err := archive.Open(passphrase, data)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	safety, err := svc.RestoreWithSafetyCopy(r.Context(), snap, passphrase)
-	record(r, "backup_restored", map[string]any{"from": snap.CreatedAt, "schema": snap.Schema, "safetyCopy": safety, "ok": err == nil})
-	respondStatus(w, map[string]string{"safetyCopy": safety}, err, http.StatusBadRequest)
+	data, err := s.local.Read(ctx, ref)
+	return name, data, err
 }

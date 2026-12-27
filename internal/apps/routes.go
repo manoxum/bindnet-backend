@@ -43,22 +43,20 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, a
 	}))
 	mux.HandleFunc("POST /api/integrations/apps/{id}/integrate", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		var body struct {
-			Replace bool `json:"replace"`
-		}
+		var body Request
 		if r.ContentLength != 0 {
 			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
 				http.Error(w, "pedido inválido", http.StatusBadRequest)
 				return
 			}
 		}
-		view, err := s.Integrate(r.Context(), id, body.Replace)
+		view, err := s.Integrate(r.Context(), id, body)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
 		user, _ := auth.SessionUser(r, admin)
-		aud.Record(r.Context(), "app_integrated", user, map[string]any{"app": id, "domain": view.Domain, "status": view.Status, "replacedSites": view.ReplacedSites})
+		aud.Record(r.Context(), "app_integrated", user, map[string]any{"app": id, "domain": view.Domain, "status": view.Status, "backup": view.Backup, "replacedSites": view.ReplacedSites})
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(view)
 	}))

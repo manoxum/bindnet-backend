@@ -7,10 +7,12 @@ package backup
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sync"
 	"time"
 
 	"bindnet/backend/internal/backup/archive"
+	"bindnet/backend/internal/backup/handover"
 	"bindnet/backend/internal/backup/settings"
 	"bindnet/backend/internal/backup/targets"
 	"bindnet/backend/internal/blobstore"
@@ -21,10 +23,40 @@ type Service struct {
 	db    *sql.DB
 	local targets.Local
 	mu    sync.Mutex // uma copia de cada vez
+	// handover entrega as copias a aplicacao integrada e diz se ela as faz.
+	handover *handover.Service
+	// remote le as copias guardadas nessa aplicacao (nil = nao ha).
+	remote RemoteCopies
 }
 
 func NewService(db *sql.DB, blobs *blobstore.Store) *Service {
-	return &Service{db: db, local: targets.Local{Blobs: blobs}}
+	s := &Service{db: db, local: targets.Local{Blobs: blobs}}
+	s.handover = handover.NewService(db, s.buildForHandover)
+	return s
+}
+
+// UseRemote liga a lista de copias guardadas na aplicacao integrada.
+func (s *Service) UseRemote(remote RemoteCopies) { s.remote = remote }
+
+// Handover e a entrega de copias a aplicacao integrada.
+func (s *Service) Handover() *handover.Service { return s.handover }
+
+// buildForHandover cria a copia a entregar, ja cifrada. Nao espera por uma
+// copia ou um restauro em curso: quem pede volta a tentar.
+func (s *Service) buildForHandover(ctx context.Context) (string, []byte, error) {
+	if !s.mu.TryLock() {
+		return "", nil, handover.ErrBusy
+	}
+	defer s.mu.Unlock()
+	cfg, err := settings.Load(ctx, s.db)
+	if err != nil {
+		return "", nil, err
+	}
+	data, err := s.Build(ctx, cfg.Passphrase)
+	if err == nil && len(data) > targets.MaxBytes {
+		err = errors.New("copia maior do que o limite de restauro")
+	}
+	return fileName(time.Now()), data, err
 }
 
 func fileName(now time.Time) string {

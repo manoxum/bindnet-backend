@@ -19,11 +19,12 @@ type integrationTokenResponse struct {
 	RevokedAt  *time.Time `json:"revokedAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
 	CreatedAt  time.Time  `json:"createdAt"`
+	Backup     bool       `json:"backup"`
 }
 
 func registerIntegrationTokenRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, aud *audit.Client) {
 	mux.HandleFunc("GET /api/integrations/tokens", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
-		rows, err := db.QueryContext(r.Context(), `SELECT id,name,prefix,expires_at,revoked_at,last_used_at,created_at FROM integration_tokens ORDER BY created_at DESC`)
+		rows, err := db.QueryContext(r.Context(), `SELECT id,name,prefix,expires_at,revoked_at,last_used_at,created_at,backup_allowed_at IS NOT NULL FROM integration_tokens ORDER BY created_at DESC`)
 		if err != nil {
 			http.Error(w, "falha ao consultar tokens", 500)
 			return
@@ -32,7 +33,7 @@ func registerIntegrationTokenRoutes(mux *http.ServeMux, admin *auth.Administrato
 		result := []integrationTokenResponse{}
 		for rows.Next() {
 			var row integrationTokenResponse
-			if err := rows.Scan(&row.ID, &row.Name, &row.Prefix, &row.ExpiresAt, &row.RevokedAt, &row.LastUsedAt, &row.CreatedAt); err != nil {
+			if err := rows.Scan(&row.ID, &row.Name, &row.Prefix, &row.ExpiresAt, &row.RevokedAt, &row.LastUsedAt, &row.CreatedAt, &row.Backup); err != nil {
 				http.Error(w, "falha ao ler tokens", 500)
 				return
 			}
@@ -49,6 +50,7 @@ func registerIntegrationTokenRoutes(mux *http.ServeMux, admin *auth.Administrato
 		var req struct {
 			Name         string `json:"name"`
 			ValidityDays int    `json:"validityDays"`
+			Backup       bool   `json:"backup"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 			http.Error(w, "pedido inválido", 400)
@@ -69,18 +71,19 @@ func registerIntegrationTokenRoutes(mux *http.ServeMux, admin *auth.Administrato
 		}
 		expiry := time.Now().Add(time.Duration(req.ValidityDays) * 24 * time.Hour)
 		var id string
-		err = db.QueryRowContext(r.Context(), `INSERT INTO integration_tokens (name,prefix,token_hash,expires_at) VALUES ($1,$2,$3,$4) RETURNING id`, req.Name, token[:13], integrationTokenHash(token), expiry).Scan(&id)
+		err = db.QueryRowContext(r.Context(), `INSERT INTO integration_tokens (name,prefix,token_hash,expires_at,backup_allowed_at) VALUES ($1,$2,$3,$4,$5) RETURNING id`, req.Name, token[:13], integrationTokenHash(token), expiry, backupAllowedAt(req.Backup)).Scan(&id)
 		if err != nil {
 			http.Error(w, "falha ao guardar token", 500)
 			return
 		}
 		user, _ := auth.SessionUser(r, admin)
-		aud.Record(r.Context(), "integration_token_issued", user, map[string]any{"id": id, "name": req.Name})
+		aud.Record(r.Context(), "integration_token_issued", user, map[string]any{"id": id, "name": req.Name, "backup": req.Backup})
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.WriteHeader(http.StatusCreated)
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": id, "token": token, "expiresAt": expiry})
 	}))
+	registerBackupPermissionRoute(mux, admin, db, aud)
 	mux.HandleFunc("DELETE /api/integrations/tokens/{id}", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if len(id) != 36 {

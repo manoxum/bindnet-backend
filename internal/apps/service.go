@@ -51,6 +51,10 @@ type record struct {
 	// site da aplicacao; voltam a ser ativados quando a integracao sai.
 	ReplacedSites []string
 	UpdatedAt     time.Time
+	// Backup: o token atual tem permissao de copia (vem de integration_tokens).
+	Backup bool
+	// BackupKey e BackupState: ver pairResponse.
+	BackupKey, BackupState string
 }
 
 // Service junta worker (varrimento), nginx (site), CA (certificado e
@@ -61,7 +65,7 @@ type Service struct {
 	sites      *nginxsites.Manager
 	ensureCert func(name string, domains []string) error
 	caPEM      string
-	issueToken func(ctx context.Context, name string) (id, token string, err error)
+	issueToken func(ctx context.Context, name string, backup bool) (id, token string, err error)
 	revoke     func(ctx context.Context, id string) error
 	client     *http.Client
 	mu         sync.Mutex
@@ -73,7 +77,7 @@ type Options struct {
 	Sites      *nginxsites.Manager
 	EnsureCert func(name string, domains []string) error
 	CAPEM      string
-	IssueToken func(ctx context.Context, name string) (id, token string, err error)
+	IssueToken func(ctx context.Context, name string, backup bool) (id, token string, err error)
 	Revoke     func(ctx context.Context, id string) error
 }
 

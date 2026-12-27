@@ -1,24 +1,27 @@
 package apps
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"log"
-	"net/http"
-	"strings"
-	"time"
 
 	"bindnet/backend/internal/apps/catalog"
 )
+
+// Request e o que a pessoa pediu no painel.
+type Request struct {
+	// Replace desativa os sites que ja servem o dominio.
+	Replace bool `json:"replace"`
+	// Backup da a aplicacao a permissao de fazer as copias do Bindnet. Sem
+	// valor (painel antigo), fica como estava.
+	Backup *bool `json:"backup"`
+}
 
 // Integrate executa a integracao completa (idempotente: repetir refaz o
 // site, renova o token e volta a entregá-lo). Se outro site ja serve o
 // dominio, devolve *ConflictError; com replace, desativa esses sites (ficam
 // guardados e voltam quando a integracao e removida) e segue.
-func (s *Service) Integrate(ctx context.Context, appID string, replace bool) (View, error) {
+func (s *Service) Integrate(ctx context.Context, appID string, request Request) (View, error) {
 	entry, ok := catalog.Find(appID)
 	if !ok {
 		return View{}, ErrNotFound
@@ -50,7 +53,7 @@ func (s *Service) Integrate(ctx context.Context, appID string, replace bool) (Vi
 	if err != nil {
 		return View{}, err
 	}
-	if len(conflicts) > 0 && !replace {
+	if len(conflicts) > 0 && !request.Replace {
 		return View{}, &ConflictError{Domain: domain, Sites: conflicts}
 	}
 	records, err := s.records(ctx)
@@ -68,13 +71,17 @@ func (s *Service) Integrate(ctx context.Context, appID string, replace bool) (Vi
 	}
 
 	r := record{AppID: appID, Container: instance.Container, Domain: domain, TokenID: previous.TokenID, Status: StatusIntegrated,
-		ReplacedSites: mergeNames(previous.ReplacedSites, replaced)}
+		ReplacedSites: mergeNames(previous.ReplacedSites, replaced), BackupKey: previous.BackupKey, BackupState: previous.BackupState}
 	if entry.UsesToken && instance.Pair != "" {
-		tokenID, token, err := s.issueToken(ctx, entry.Name+" (integração automática)")
+		backup := previous.Backup
+		if request.Backup != nil {
+			backup = *request.Backup
+		}
+		tokenID, token, err := s.issueToken(ctx, entry.Name+" (integração automática)", backup)
 		if err != nil {
 			return View{}, fmt.Errorf("token de integração: %w", err)
 		}
-		if err := s.pair(ctx, domain, instance.Pair, token); err != nil {
+		if accepted, err := s.pair(ctx, domain, instance.Pair, token, backup); err != nil {
 			_ = s.revoke(ctx, tokenID)
 			r.Status, r.LastError = StatusPairFailed, err.Error()
 			log.Printf("[backend] entrega do token a %s falhou: %v", appID, err)
@@ -82,7 +89,7 @@ func (s *Service) Integrate(ctx context.Context, appID string, replace bool) (Vi
 			if previous.TokenID != "" && previous.TokenID != tokenID {
 				_ = s.revoke(ctx, previous.TokenID)
 			}
-			r.TokenID = tokenID
+			r.TokenID, r.BackupKey, r.BackupState = tokenID, accepted.Backup.Key, accepted.Backup.State
 		}
 	}
 	if err := s.save(ctx, r); err != nil {
@@ -98,41 +105,4 @@ func (s *Service) Integrate(ctx context.Context, appID string, replace bool) (Vi
 		}
 	}
 	return View{}, ErrNotFound
-}
-
-// pair entrega o token a aplicacao pelo dominio novo (valida o site
-// inteiro: DNS do nginx, certificado da CA e proxy ate ao container).
-func (s *Service) pair(ctx context.Context, domain, path, token string) error {
-	body, _ := json.Marshal(map[string]string{"url": AdminURL, "token": token, "caPem": s.caPEM, "domain": domain})
-	var lastErr error
-	// O nginx acabou de recarregar e a aplicacao pode ainda estar a subir.
-	for attempt := 0; attempt < 5; attempt++ {
-		if attempt > 0 {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(time.Duration(attempt) * 2 * time.Second):
-			}
-		}
-		request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+domain+path, bytes.NewReader(body))
-		if err != nil {
-			return err
-		}
-		request.Header.Set("Content-Type", "application/json")
-		response, err := s.client.Do(request)
-		if err != nil {
-			lastErr = err
-			continue
-		}
-		message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
-		response.Body.Close()
-		if response.StatusCode < 300 {
-			return nil
-		}
-		lastErr = fmt.Errorf("%s respondeu %d: %s", domain, response.StatusCode, strings.TrimSpace(string(message)))
-		if response.StatusCode < 500 && response.StatusCode != http.StatusTooManyRequests {
-			return lastErr
-		}
-	}
-	return lastErr
 }

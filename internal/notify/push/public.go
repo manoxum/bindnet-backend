@@ -47,6 +47,8 @@ var titles = []known{
 	{"files", "", " descarregado", "Ficheiro descarregado", usefulFor},
 	{"files", "", " descarregada", "Pasta descarregada", usefulFor},
 	{"system", "Cópia de segurança com falhas", "", "Cópia de segurança com falhas", usefulFor},
+	{"system", "Guarde a frase-passe das cópias", "", "Guarde a frase-passe das cópias de segurança", usefulFor},
+	{"system", "Cópias do Bindnet em falta", "", "Cópias de segurança em falta", usefulFor},
 	{"system", "Consumo alto: ", "", "Consumo alto de um dispositivo", usefulFor},
 	{"system", "", " em baixo", "Um serviço vigiado está em baixo", usefulFor},
 	{"system", "", " voltou", "Um serviço vigiado voltou", usefulFor},
