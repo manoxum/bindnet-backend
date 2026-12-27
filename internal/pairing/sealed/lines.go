@@ -97,6 +97,13 @@ func (l *Lines) Known(p model.Pairing) bool {
 	return knows(p) || l.modern[p.ID]
 }
 
+// Shown diz se o no ja mostrou o token preso a ligacao desde que o backend arrancou.
+func (l *Lines) Shown(id string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.modern[id]
+}
+
 func knows(p model.Pairing) bool { return p.SignatureVersion >= signing.ProtocolVersion }
 
 // Rest fecha as ligacoes paradas (emparelhamentos ou redes que mudaram).

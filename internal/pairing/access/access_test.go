@@ -102,7 +102,7 @@ func TestWhatACredentialIsWorth(t *testing.T) {
 		{"fixo, de um no antigo", fixed(), p, true, false, true},
 		{"fixo, de um no antigo pelo gateway", fixed(headerEntrance, "gateway", headerViaGateway, "1"), p, true, false, false},
 		{"fixo, de um celular por atualizar", fixed(headerEntrance, "gateway", headerViaGateway, "1"), phone, true, true, true},
-		{"fixo, de um celular atualizado", fixed(), updated, true, true, false},
+		{"fixo, de um celular atualizado, na rede local", fixed(), updated, true, true, true},
 		{"fixo, de um celular atualizado pelo gateway", fixed(headerEntrance, "gateway", headerViaGateway, "1"), updated, true, true, false},
 	} {
 		server := authority.Edge(t, c.old, http.NotFoundHandler())

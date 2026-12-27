@@ -65,11 +65,17 @@ func (s *Gate) proves(ctx context.Context, p model.Pairing, c credential) bool {
 		s.Ways.Lines.Proved(p.ID)
 		return true
 	}
-	if p.SharedKey == "" || subtle.ConstantTimeCompare([]byte(signing.Token(p.ID, p.SharedKey)), []byte(c.token)) != 1 || s.Ways.Lines.Known(p) {
+	if p.SharedKey == "" || subtle.ConstantTimeCompare([]byte(signing.Token(p.ID, p.SharedKey)), []byte(c.token)) != 1 {
 		return false
 	}
+	// O app ainda nao tem o tunel cifrado ate ao computador (ver RETOMAR.md): o
+	// token fixo so lhe serve onde o TLS acaba neste no, nunca pelo gateway, e so ate
+	// mostrar o outro uma vez.
 	if p.Mobile {
-		return true
+		return !s.Ways.Lines.Shown(p.ID) && !(c.gateway && s.Ways.Lines.Known(p))
+	}
+	if s.Ways.Lines.Known(p) {
+		return false
 	}
 	if c.gateway {
 		return false
