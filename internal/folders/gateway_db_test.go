@@ -49,14 +49,34 @@ func TestPhoneReadsTheOfferAndAnswers(t *testing.T) {
 	}
 	offered := func(state string) {
 		t.Helper()
-		list, err := a.ForPhone(ctx, phone)
+		list, _, err := a.ForPhone(ctx, phone)
 		if err != nil || state == "" && len(list) != 0 || state != "" && (len(list) != 1 || list[0].State != state) {
 			t.Fatal(state, list, err)
 		}
 	}
 	offered("pending")
-	if err := a.Receive(ctx, phone, Message{Action: "offer", ShareID: strings.Repeat("b", 32), Name: "do celular"}); StatusOf(err) != http.StatusForbidden {
-		t.Fatalf("o celular ofereceu uma pasta: %v", err)
+	// O celular tambem oferece: aceite aqui, ele le que ja a pode servir.
+	own := strings.Repeat("b", 32)
+	if err := a.Receive(ctx, phone, Message{Action: "offer", ShareID: own, Name: "do celular"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, mine, _ := a.ForPhone(ctx, phone); len(mine) != 1 || mine[0].ID != own || mine[0].State != "pending" {
+		t.Fatalf("oferta do celular: %+v", mine)
+	}
+	if f, err := a.Accept(ctx, own, true); err != nil || f.State != StateActive || !f.Linked {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if _, mine, _ := a.ForPhone(ctx, phone); len(mine) != 1 || mine[0].State != "active" {
+		t.Fatalf("aceite: %+v", mine)
+	}
+	if err := a.Receive(ctx, phone, Message{Action: "end", ShareID: own}); err != nil {
+		t.Fatal(err)
+	}
+	if _, mine, _ := a.ForPhone(ctx, phone); len(mine) != 0 {
+		t.Fatalf("encerrada: %+v", mine)
+	}
+	if err := remove(ctx, a.db, own); err != nil {
+		t.Fatal(err)
 	}
 	if err := a.Receive(ctx, phone, Message{Action: "accept", ShareID: shareID}); err != nil {
 		t.Fatal(err)

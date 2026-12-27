@@ -28,6 +28,8 @@ func (s *Service) allowed(ctx context.Context, one *relay.Stream) error {
 		return errByGateway
 	case one.Incoming && !s.peers.AcceptsMedium(ctx, p.ID, one.Medium):
 		return errByMedium
+	case !one.Incoming && p.Mobile:
+		return s.phoneMedium(ctx, f, one)
 	}
 	return nil
 }
@@ -45,6 +47,9 @@ func (s *Service) Connect(ctx context.Context, id string) (string, error) {
 	if !s.relay.Begin(one) {
 		return "", tooMany
 	}
+	if p.Mobile {
+		return s.connectPhone(ctx, one)
+	}
 	peer, err := s.peers.DialAny(ctx, route(f, p), "/folder/"+f.ID, relay.Upgrade, relay.TicketLife+5*time.Second)
 	if err != nil {
 		s.relay.Finish(one)
@@ -58,8 +63,11 @@ func (s *Service) Connect(ctx context.Context, id string) (string, error) {
 
 // Serve atende o outro no, se a partilha valer e o programa estiver aberto.
 func (s *Service) Serve(w http.ResponseWriter, r *http.Request, one *relay.Stream) {
+	mine := s.owned(r.Context(), one)
 	err := s.allowed(r.Context(), one)
 	switch {
+	case mine:
+		err = s.answer(r.Context(), w, one)
 	case err != nil:
 	case !s.present():
 		err = relay.ErrClosed
@@ -104,40 +112,6 @@ func (s *Service) RunLoop(ctx context.Context, interval time.Duration) {
 			go s.settle(ctx)
 		}
 	}
-}
-
-func (s *Service) settle(ctx context.Context) {
-	if !s.settling.TryLock() {
-		return
-	}
-	defer s.settling.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	forget(ctx, s.db, time.Now())
-	folders, err := loadAll(ctx, s.db)
-	if err != nil {
-		return
-	}
-	for _, f := range folders {
-		if f.Notice {
-			s.sendEnd(ctx, f)
-		}
-	}
-}
-
-func (s *Service) sendEnd(ctx context.Context, f Folder) {
-	p, err := s.peers.LiveByID(ctx, f.PairingID)
-	if err == nil {
-		// Uma resposta, seja qual for, ja chegou la: vem por dentro do TLS conferido com
-		// a CA do no, nunca de outro servidor. So a falta dela se repete.
-		if err := s.send(ctx, p, Message{Action: "end", ShareID: f.ID}); err != nil && pairing.PeerStatus(err) == 0 && !errors.Is(err, errTooOld) {
-			return
-		}
-	}
-	_, _ = s.update(ctx, f.ID, func(f *Folder) error {
-		f.Notice = false
-		return nil
-	})
 }
 
 // route escolhe por onde se liga: sem a escolha do dono, nunca pelo gateway.

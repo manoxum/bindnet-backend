@@ -98,7 +98,7 @@ func (r *Relay) Calls() map[string]string {
 	defer r.mu.Unlock()
 	calls := map[string]string{}
 	for ticket, w := range r.waiting {
-		if w.taken != nil {
+		if w.taken != nil && w.stream.Incoming {
 			calls[ticket] = w.stream.Folder
 		}
 	}
