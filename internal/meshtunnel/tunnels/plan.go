@@ -10,13 +10,16 @@ import (
 	"bindnet/backend/internal/meshtunnel/zones"
 )
 
-// hopIPs extrai os IPv4 dos canais (sem porta), sem repetir. So IPs entram
-// na config do nginx: nada vindo da malha e escrito ali sem validacao.
 func hopIPs(route RemoteRoute) []string {
-	candidates := route.NextHops
-	if len(candidates) == 0 {
-		candidates = []string{route.NextHop}
+	if len(route.NextHops) == 0 {
+		return HopIPs([]string{route.NextHop})
 	}
+	return HopIPs(route.NextHops)
+}
+
+// HopIPs extrai os IPv4 dos canais (sem porta), sem repetir. So IPs entram
+// na config do nginx: nada vindo da malha e escrito ali sem validacao.
+func HopIPs(candidates []string) []string {
 	seen := map[string]bool{}
 	var ips []string
 	for _, hop := range candidates {
@@ -50,7 +53,7 @@ func Desired(routes []RemoteRoute, allowed zones.Scope) []Tunnel {
 			continue
 		}
 		hops := hopIPs(route)
-		gateway := routeGateway(route, allowed)
+		gateway := RouteGateway(route, allowed)
 		if len(hops) == 0 && gateway == "" {
 			continue
 		}

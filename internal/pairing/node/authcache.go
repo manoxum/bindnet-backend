@@ -16,6 +16,7 @@ type authEntry struct {
 type AuthCache struct {
 	mu      sync.Mutex
 	entries map[string]authEntry
+	version uint64
 }
 
 func NewAuthCache() AuthCache { return AuthCache{entries: map[string]authEntry{}} }
@@ -30,9 +31,21 @@ func (c *AuthCache) Get(key string, now time.Time) (bool, bool) {
 	return entry.allowed, true
 }
 
-func (c *AuthCache) Put(key string, allowed bool, now time.Time) {
+// Version muda a cada Clear.
+func (c *AuthCache) Version() uint64 {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.version
+}
+
+// Put guarda uma decisao tomada na versao dada. Se entretanto algo mudou, a
+// decisao leu dados velhos e nao pode sobreviver a revogacao.
+func (c *AuthCache) Put(key string, allowed bool, now time.Time, version uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if version != c.version {
+		return
+	}
 	if len(c.entries) > 4096 {
 		c.entries = map[string]authEntry{}
 	}
@@ -42,5 +55,6 @@ func (c *AuthCache) Put(key string, allowed bool, now time.Time) {
 func (c *AuthCache) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.version++
 	c.entries = map[string]authEntry{}
 }

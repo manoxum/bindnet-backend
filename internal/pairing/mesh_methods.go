@@ -80,6 +80,7 @@ func (s *Service) SetLocator(locate Locator) {
 
 // StartSyncLoop confirma periodicamente o estado dos emparelhamentos.
 func (s *Service) StartSyncLoop(ctx context.Context, interval time.Duration) {
+	s.e.Relay.Announce(ctx) // ponto de partida: daqui em diante so se avisa o que mudar
 	s.e.Reconciler.StartSyncLoop(ctx, interval)
 }
 

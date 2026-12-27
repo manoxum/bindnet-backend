@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/relay"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -51,6 +52,12 @@ func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare 
 	p.OfferEnabled, p.OfferServices, p.OfferReshare = all || len(cleaned) > 0, cleaned, kept
 	if err := store.Save(ctx, s.DB, p); err != nil {
 		return p, err
+	}
+	if !p.OfferEnabled {
+		// Terminar a sessao de servicos termina tambem o que se repassa.
+		if err := relay.Clear(ctx, s.DB, p.ID); err != nil {
+			return p, err
+		}
 	}
 	s.Changed()
 	s.PushChanged(p)

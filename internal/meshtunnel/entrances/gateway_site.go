@@ -98,9 +98,9 @@ func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendP
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
 %s    location /_bindnet/ { return 404; }
-%s%s}
+%s%s%s}
 `, certificate, key, regexp.QuoteMeta(GatewayDomain), hostFromNginx, discoverPort, hostFromNginx, discoverPort, hostFromNginx, backendPort,
 		hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort,
-		appLocation(backendPort), exposure.AuthorizeLocation("$http_x_bindnet_host", "gateway"), serviceLocation(names, plain))
+		appLocation(backendPort), relayLocation("gateway", backendPort), exposure.AuthorizeLocation("$http_x_bindnet_host", "gateway"), serviceLocation(names, plain))
 	return body.String()
 }

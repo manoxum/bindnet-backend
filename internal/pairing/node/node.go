@@ -25,6 +25,7 @@ type Node struct {
 	Reach    Reach
 	notifier Notifier
 	catalog  model.Catalog
+	after    []func()
 }
 
 // New monta o no; onChange e chamado quando um emparelhamento muda de forma
@@ -33,8 +34,14 @@ func New(db *sql.DB, caPEM string, onChange func()) *Node {
 	return &Node{DB: db, CAPEM: caPEM, PanelPort: netaddr.DirectPort, OnChange: onChange, Auth: NewAuthCache()}
 }
 
+// AfterChange junta quem tambem reage a cada mudanca (feito no arranque).
+func (s *Node) AfterChange(react func()) { s.after = append(s.after, react) }
+
 func (s *Node) Changed() {
 	s.Auth.Clear()
+	for _, react := range s.after {
+		go react()
+	}
 	if s.OnChange != nil {
 		go s.OnChange()
 	}

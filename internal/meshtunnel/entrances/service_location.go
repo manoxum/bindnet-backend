@@ -33,6 +33,7 @@ func serviceLocation(names, plain []Name) string {
         proxy_http_version 1.1;
         proxy_set_header Host $bindnet_target;
         proxy_set_header X-Bindnet-Host "";
+        proxy_set_header X-Bindnet-Relay-For "";
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Upgrade $http_upgrade;

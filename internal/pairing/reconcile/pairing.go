@@ -75,6 +75,9 @@ func (s *Reconciler) syncPairing(ctx context.Context, p model.Pairing) bool {
 		if changed, err := media.SavePeerServices(ctx, s.DB, p.ID, remote.OfferMedia); err == nil && changed {
 			s.Changed()
 		}
+		if changed, err := s.Relay.Heard(ctx, p, remote.Relay); err == nil && changed {
+			s.Changed()
+		}
 	}
 	services, err := model.CleanServices(remote.OfferServices)
 	if err != nil {

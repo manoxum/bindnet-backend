@@ -20,7 +20,8 @@ const DirectCertificateName = "bindnet-mesh-direct"
 // Host pairing.DirectDomain. A porta 443 (certificado da CA local, que o outro
 // lado recebeu no emparelhamento) serve os celulares: os servicos locais (nome
 // em X-Bindnet-Host, com o token do emparelhamento) e o canal da VPN, que nunca
-// vao em claro. O resto e so a API de emparelhamento, que se autentica sozinha
+// vao em claro. Por ela entram tambem os pedidos de um par a um servico que este
+// no lhe repassa (ver relay_location.go). O resto e so a API de emparelhamento, que se autentica sozinha
 // (pedido inicial aberto, o resto assinado).
 func RenderDirect(names, plain []Name, backendPort string) string {
 	certificate, key := sites.CertificatePaths(DirectCertificateName)
@@ -70,7 +71,7 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
     location /_bindnet/ { return 404; }
-%[6]s%[7]s}
+%[9]s%[6]s%[7]s}
 # Descarga do app Android pelo IP deste computador (QR do painel); mais nada.
 server {
     listen 80;
@@ -78,5 +79,5 @@ server {
     server_name "~^\d{1,3}(?:\.\d{1,3}){3}$";
 %[8]s    location / { return 404; }
 }
-`, pairing.DirectDomain, hostFromNginx, backendPort, certificate, key, exposure.AuthorizeLocation("$http_x_bindnet_host", "direct"), serviceLocation(names, plain), appLocation(backendPort))
+`, pairing.DirectDomain, hostFromNginx, backendPort, certificate, key, exposure.AuthorizeLocation("$http_x_bindnet_host", "direct"), serviceLocation(names, plain), appLocation(backendPort), relayLocation("direct", backendPort))
 }
