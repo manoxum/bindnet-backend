@@ -36,7 +36,8 @@ func TestLoginPersistentCookieAndLogout(t *testing.T) {
 
 	login := httptest.NewRecorder()
 	mux.ServeHTTP(login, httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"admin","password":"senha-de-teste"}`)))
-	if login.Code != http.StatusNoContent || len(login.Result().Cookies()) != 1 {
+	// A sessao vem primeiro; o segundo cookie so conta tentativas (ver device).
+	if login.Code != http.StatusNoContent || len(login.Result().Cookies()) != 2 {
 		t.Fatalf("login nao criou sessao: status=%d", login.Code)
 	}
 	cookie := login.Result().Cookies()[0]
@@ -121,7 +122,7 @@ func TestLogoutEndsEverySessionAndEndAllKeepsTheCaller(t *testing.T) {
 	}
 	var kept *http.Cookie
 	for _, cookie := range ended.Result().Cookies() {
-		if cookie.Value != "" {
+		if cookie.Value != "" && strings.HasSuffix(cookie.Name, sessionCookieName) {
 			kept = cookie
 		}
 	}

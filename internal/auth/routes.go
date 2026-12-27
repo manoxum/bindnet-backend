@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"time"
+
+	"bindnet/backend/internal/auth/device"
 )
 
 const maxLoginBody = 4 << 10
@@ -21,14 +23,19 @@ type auditRecorder interface {
 }
 
 func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder) {
-	limiter := &loginLimiter{}
+	limiter, known := &loginLimiter{}, &device.Known{}
 	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		var c credentials
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLoginBody)).Decode(&c); err != nil {
 			http.Error(w, "corpo invalido", http.StatusBadRequest)
 			return
 		}
-		if wait, ok := limiter.reserve(time.Now()); !ok {
+		// Um browser que ja entrou aqui tem conta propria: a global pode estar gasta por outros.
+		wait, ok, familiar := known.Reserve(r, admin.secret(), time.Now())
+		if !familiar {
+			wait, ok = limiter.reserve(time.Now())
+		}
+		if !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
 			http.Error(w, "muitas tentativas de login; aguarde um minuto e tente de novo", http.StatusTooManyRequests)
 			return
@@ -37,7 +44,9 @@ func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder)
 			http.Error(w, "usuario ou senha invalidos", http.StatusUnauthorized)
 			return
 		}
-		limiter.reset()
+		if !familiar {
+			limiter.reset()
+		}
 		opened, err := newSession(admin.Username)
 		if err == nil {
 			err = renew(w, r, admin, opened)
@@ -46,6 +55,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder)
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		known.Remember(w, r, admin.secret(), overTLS(r))
 		aud.Record(r.Context(), "login", admin.Username, nil)
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -79,6 +89,8 @@ func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder)
 			http.Error(w, "falha ao terminar as sessões", http.StatusInternalServerError)
 			return
 		}
+		// O segredo mudou: este browser continua conhecido, os outros deixam de o ser.
+		known.Remember(w, r, admin.secret(), overTLS(r))
 		aud.Record(r.Context(), "sessions_ended", admin.Username, nil)
 		w.WriteHeader(http.StatusNoContent)
 	}))

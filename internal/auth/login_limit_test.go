@@ -53,3 +53,36 @@ func TestLoginBlocksGuessing(t *testing.T) {
 		t.Fatalf("esperava 429 com Retry-After, recebeu %d", blocked.Code)
 	}
 }
+
+// Quem gasta a conta global, de fora, nao deixa a porta o browser que ja entrou.
+func TestAKnownBrowserStillEntersWhenTheGlobalCountIsSpent(t *testing.T) {
+	admin, err := newAdministrator("admin", "senha-de-teste")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	RegisterRoutes(mux, admin, &testAudit{})
+	login := func(username string, cookies []*http.Cookie) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(`{"username":"`+username+`","password":"senha-de-teste"}`))
+		for _, cookie := range cookies {
+			req.AddCookie(cookie)
+		}
+		recorder := httptest.NewRecorder()
+		mux.ServeHTTP(recorder, req)
+		return recorder
+	}
+	owner := login("admin", nil).Result().Cookies()
+	for i := 0; i < loginMaxFailures; i++ {
+		login("outro", nil)
+	}
+	if code := login("admin", nil).Code; code != http.StatusTooManyRequests {
+		t.Fatalf("um browser desconhecido devia esperar: %d", code)
+	}
+	if code := login("admin", owner).Code; code != http.StatusNoContent {
+		t.Fatalf("o browser que ja entrou ficou a porta: %d", code)
+	}
+	// Entrar com a conta propria nao devolve tentativas a quem esta de fora.
+	if code := login("admin", nil).Code; code != http.StatusTooManyRequests {
+		t.Fatalf("a conta global nao devia ter sido limpa: %d", code)
+	}
+}
