@@ -17,11 +17,10 @@ import (
 func TestPrepareSyntax(t *testing.T) {
 	node := filepath.Join(root(t), "syntax")
 	ca := newAuthority(t, "CA")
-	write(t, filepath.Join(node, "ssl", "peer.crt"), ca.pem)
 	save := func(name, content string) { write(t, filepath.Join(node, "conf.d", name+".conf"), content) }
 	for paths := 1; paths < 8; paths++ {
 		for _, relayed := range []string{"", fpC} {
-			tunnel := tunnels.Tunnel{Domain: fmt.Sprintf("p%d%s.bnet.com", paths, map[bool]string{true: "r"}[relayed != ""]), Owner: "Ana", Pairing: idAB, Token: pairing.Token(idAB, key), PeerCA: "/etc/nginx/ssl/peer.crt", RelayTo: relayed, Direct: paths&2 != 0, Neighbours: neighbours.List{Refused: []string{refused}}}
+			tunnel := tunnels.Tunnel{Domain: fmt.Sprintf("p%d%s.bnet.com", paths, map[bool]string{true: "r"}[relayed != ""]), Owner: "Ana", Pairing: idAB, Token: pairing.EdgeToken(idAB, key), RelayTo: relayed, Direct: paths&2 != 0, Neighbours: neighbours.List{Refused: []string{refused}}}
 			if paths&1 != 0 {
 				tunnel.Hops = []string{ipB, ipC}
 			}

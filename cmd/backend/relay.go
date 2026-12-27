@@ -11,7 +11,6 @@ import (
 	"bindnet/backend/internal/meshdirect"
 	"bindnet/backend/internal/meshrelay"
 	"bindnet/backend/internal/meshrelay/panel"
-	"bindnet/backend/internal/meshtunnel"
 	"bindnet/backend/internal/meshtunnel/entrances"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/remotecontrol"
@@ -20,8 +19,8 @@ import (
 // wireRelay liga a repartilha A->B->C e devolve o backend com ela a frente. Cada
 // mudanca nos emparelhamentos confere logo os pedidos em curso; o ciclo curto
 // apanha as validades que acabam sozinhas.
-func wireRelay(mux *http.ServeMux, admin *auth.Administrator, pairings *pairing.Service, tunnels *meshtunnel.Service, aud *audit.Client) http.Handler {
-	relay := meshrelay.New(pairings, tunnels.OwnerPath)
+func wireRelay(mux *http.ServeMux, admin *auth.Administrator, pairings *pairing.Service, aud *audit.Client) http.Handler {
+	relay := meshrelay.New(pairings)
 	panel.RegisterRoutes(mux, admin, pairings, relay, aud)
 	pairings.AfterChange(func() { relay.Recheck(context.Background()) })
 	go relay.Run(context.Background(), 5*time.Second)

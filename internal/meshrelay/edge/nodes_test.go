@@ -8,8 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -18,20 +16,30 @@ import (
 
 	"bindnet/backend/internal/meshrelay"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/signing"
+	"bindnet/backend/internal/pairing/ways"
 )
 
 // consent faz de emparelhamentos de B: um repasse, que se pode retirar.
 type consent struct {
+	ways.Ways
 	withdrawn atomic.Bool
-	ca        string
+	owner     pairing.Pairing
+}
+
+// holds: o pedido traz o token do emparelhamento id, preso ao certificado que o
+// nginx viu nesta ligacao TLS 1.3.
+func holds(r *http.Request, id string) bool {
+	certificate := signing.ClientCertificate(r.Header.Get(signing.HeaderClientCertificate))
+	return signing.HoldsBound(id, key, r.Header.Get(pairing.HeaderBound), certificate) && r.Header.Get("X-Bindnet-TLS-Version") == "TLSv1.3"
 }
 
 func (c *consent) Repass(ctx context.Context, r *http.Request) (pairing.RelayGrant, error) {
 	grant := pairing.RelayGrant{Host: r.Header.Get("X-Bindnet-Host")}
 	grant.PairingID, grant.Service, grant.OwnerFingerprint = idAB, service, r.Header.Get(pairing.HeaderRelayTo)
 	grant.To.PeerFingerprint = fpA
-	grant.Owner.ID, grant.Owner.SharedKey, grant.Owner.PeerCA = idBC, key, c.ca
-	if r.Header.Get(pairing.HeaderToken) != pairing.Token(idAB, key) || r.Header.Get(pairing.HeaderRelayFor) != "" || !slices.Contains([]string{"direct", "gateway"}, r.Header.Get("X-Bindnet-Entrance")) {
+	grant.Owner = c.owner
+	if !holds(r, idAB) || r.Header.Get(pairing.HeaderRelayFor) != "" || !slices.Contains([]string{"direct", "gateway"}, r.Header.Get("X-Bindnet-Entrance")) {
 		return grant, &pairing.RelayRefusal{Status: http.StatusForbidden, Message: "recusado"}
 	}
 	return c.RenewRelay(ctx, grant)
@@ -42,15 +50,6 @@ func (c *consent) RenewRelay(_ context.Context, grant pairing.RelayGrant) (pairi
 		return grant, &pairing.RelayRefusal{Status: http.StatusForbidden, Message: "retirado"}
 	}
 	return grant, nil
-}
-
-// Direct: neste ensaio so ha a rede.
-func (c *consent) Direct() pairing.Direct { return offline{} }
-
-type offline struct{ pairing.Direct }
-
-func (offline) RoundTrip(pairing.Pairing, *http.Request) (*http.Response, error) {
-	return nil, pairing.ErrNoDirect
 }
 
 type rig struct {
@@ -76,19 +75,18 @@ func serve(t *testing.T, address string, handler http.Handler) {
 
 func start(t *testing.T) *rig {
 	dir := root(t)
-	ca, err := os.ReadFile(filepath.Join(dir, "ca-c.pem"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	mine, _ := os.ReadFile(filepath.Join(dir, "ca-a.pem"))
-	r := &rig{consent: &consent{ca: string(ca)}, roots: x509.NewCertPool()}
-	r.roots.AppendCertsFromPEM(mine)
-	r.relay = meshrelay.New(r.consent, func(context.Context, pairing.Pairing) ([]string, string, error) { return []string{ipC}, "", nil })
+	mine, withC := asA(t, dir)
+	r := &rig{consent: &consent{owner: withC}, roots: x509.NewCertPool()}
+	r.roots.AppendCertsFromPEM([]byte(read(t, dir, "ca-a.pem")))
+	r.relay = meshrelay.New(r.consent)
+	serve(t, ipA+":8090", mine.Wrap(http.NotFoundHandler()))
 	serve(t, ipB+":8090", r.relay.Wrap(http.NotFoundHandler()))
 	serve(t, ipC+":8090", http.HandlerFunc(func(w http.ResponseWriter, ask *http.Request) {
-		r.mu.Lock()
-		r.asked = ask.Header.Clone()
-		r.mu.Unlock()
+		if ask.Header.Get(pairing.HeaderBound) != "" { // o site do servico pergunta outra vez, ja como local
+			r.mu.Lock()
+			r.asked = ask.Header.Clone()
+			r.mu.Unlock()
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	serve(t, ipC+":8000", http.HandlerFunc(r.serveOrigin))

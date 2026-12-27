@@ -44,11 +44,15 @@ func Render(fqdn, service string, originTLS, wildcard bool) string {
 	}
 	rewriteHeaders := fmt.Sprintf("    set $exposure_origin $http_origin;\n    if ($http_origin ~* \"^(https?)://%[1]s(?::[0-9]+)?$\") { set $exposure_origin \"$1://%[2]s%[3]s\"; }\n    set $exposure_referer $http_referer;\n    if ($http_referer ~* \"^(https?)://%[1]s(?::[0-9]+)?(/.*)?$\") { set $exposure_referer \"$1://%[2]s%[3]s$3\"; }\n", namePattern, "$2", service)
 
-	var upstream string
+	// Umas poucas ligacoes a este mesmo nginx ficam abertas: sem isto cada pedido
+	// pagava mais um aperto de mao TLS dentro do computador.
+	local := "bindnet_exposed_" + strings.ReplaceAll(fqdn, ".", "_")
+	port, upstream := "80", ""
 	if originTLS {
-		upstream = "        proxy_pass https://127.0.0.1:443;\n        proxy_ssl_server_name on;\n        proxy_ssl_name $exposure_host;\n        proxy_ssl_verify off;\n"
+		port = "443"
+		upstream = "        proxy_pass https://" + local + ";\n        proxy_ssl_server_name on;\n        proxy_ssl_name $exposure_host;\n        proxy_ssl_verify off;\n"
 	} else {
-		upstream = "        proxy_pass http://127.0.0.1:80;\n"
+		upstream = "        proxy_pass http://" + local + ";\n"
 	}
 	location := upstream + `        proxy_http_version 1.1;
         proxy_set_header Host $exposure_host;
@@ -71,6 +75,7 @@ func Render(fqdn, service string, originTLS, wildcard bool) string {
 
 	var body strings.Builder
 	fmt.Fprintf(&body, "# Gerado pelo Bindnet: expõe %s na malha como %s. Não editar à mão;\n# remova pela aba Serviços do nó local no painel.\n", service, exposed)
+	fmt.Fprintf(&body, "upstream %s {\n    server 127.0.0.1:%s;\n    keepalive 4;\n}\n", local, port)
 	for _, tls := range []bool{false, true} {
 		body.WriteString("server {\n")
 		if tls {
@@ -81,7 +86,7 @@ func Render(fqdn, service string, originTLS, wildcard bool) string {
 		fmt.Fprintf(&body, "    server_name %s;\n    client_max_body_size 128m;\n", serverName)
 		body.WriteString(hostLine)
 		body.WriteString(rewriteHeaders)
-		body.WriteString("    set $exposure_connection close;\n    if ($http_upgrade != \"\") { set $exposure_connection upgrade; }\n")
+		body.WriteString("    set $exposure_connection \"\";\n    if ($http_upgrade != \"\") { set $exposure_connection upgrade; }\n")
 		body.WriteString(AuthorizeLocation("$host", ""))
 		body.WriteString("    location / {\n" + authorizeDirectives + location + "    }\n}\n")
 	}

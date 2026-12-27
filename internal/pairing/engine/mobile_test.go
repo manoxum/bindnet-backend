@@ -77,10 +77,14 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	if w, body := call("/status"); w.Code != http.StatusOK || !strings.Contains(string(body), `"state":"active"`) {
 		t.Fatalf("status = %d %s", w.Code, body)
 	}
-	if !authorizeAs(s, signing.Token(id, shared), "app.a.bnet.com", "10.0.0.9") || authorizeAs(s, signing.Token(id, shared), "outro.a.bnet.com", "10.0.0.9") {
+	bound := boundTo(t, phone.Pairing)
+	if !authorizeWith(s, bound, "app.a.bnet.com", "10.0.0.9") || authorizeWith(s, bound, "outro.a.bnet.com", "10.0.0.9") {
 		t.Fatal("autorizacao do token do celular errada")
 	}
-	checkServicesChannel(t, s, signing.Token(id, shared))
+	if authorizeAs(s, signing.Token(id, shared), "app.a.bnet.com", "10.0.0.9") {
+		t.Fatal("um celular novo entrou com o token fixo, que se copia")
+	}
+	checkServicesChannel(t, s, bound)
 	checkPhoneCertificate(t, s, mux, phone)
 	// Um nome local que nao esta exposto na malha tambem pode ser libertado; tudo
 	// inclui o que o computador passar a resolver depois.
@@ -90,7 +94,7 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"loja.local.com"}, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
-	if token := signing.Token(id, shared); !authorizeAs(s, token, "loja.local.com", "10.0.0.9") || authorizeAs(s, token, "novo.local.com", "10.0.0.9") {
+	if !authorizeWith(s, bound, "loja.local.com", "10.0.0.9") || authorizeWith(s, bound, "novo.local.com", "10.0.0.9") {
 		t.Fatal("oferta parcial errada")
 	}
 	if p, err := s.Actions.UpdateOffer(ctx, id, nil, nil, true, nil); err != nil || !p.OfferEnabled || !p.OfferAll {
@@ -98,7 +102,7 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	}
 	catalog = append(catalog, model.ResolvedName{Name: "novo.local.com", Kind: model.NameLocal, Subdomains: true})
 	s.Node.Auth.Clear()
-	if token := signing.Token(id, shared); !authorizeAs(s, token, "a.novo.local.com", "10.0.0.9") || authorizeAs(s, token, "x.loja.local.com", "10.0.0.9") {
+	if !authorizeWith(s, bound, "a.novo.local.com", "10.0.0.9") || authorizeWith(s, bound, "x.loja.local.com", "10.0.0.9") {
 		t.Fatal("tudo devia seguir o que o computador resolve")
 	}
 	if _, body := call("/status"); !strings.Contains(string(body), `"loja.local.com","novo.local.com"`) {

@@ -92,7 +92,7 @@ func TestComputerRequestsPhone(t *testing.T) {
 		t.Fatal("o computador nao mostrou o numero que prometeu")
 	}
 	waiting, _ := store.Get(ctx, s.Node.DB, p.ID)
-	if waiting.State != model.StateConfirming || waiting.Handshake.Code != app.Code(reveal.Nonce) || authorizeAs(s, signing.Token(p.ID, shared), "loja.local.com", "10.0.0.9") {
+	if waiting.State != model.StateConfirming || waiting.Handshake.Code != app.Code(reveal.Nonce) || authorizeWith(s, boundTo(t, app.Pairing), "loja.local.com", "10.0.0.9") {
 		t.Fatalf("por confirmar = %s", waiting.State)
 	}
 	if _, err := s.Actions.Confirm(ctx, p.ID); err != nil {
@@ -105,7 +105,7 @@ func TestComputerRequestsPhone(t *testing.T) {
 	if err != nil || active.State != model.StateActive || !active.OfferAll || !active.OfferEnabled || active.PeerOfferEnabled || len(active.Channels) != 0 {
 		t.Fatalf("ativo = %+v, %v", active, err)
 	}
-	if !authorizeAs(s, signing.Token(p.ID, shared), "loja.local.com", "10.0.0.9") {
+	if !authorizeWith(s, boundTo(t, app.Pairing), "loja.local.com", "10.0.0.9") {
 		t.Fatal("o celular devia usar os servicos libertados")
 	}
 	if _, err := s.Phones.IssueToPhone(ctx, target, phoneID, model.Terms{OfferAll: true}); err == nil {

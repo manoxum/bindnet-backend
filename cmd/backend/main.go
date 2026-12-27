@@ -130,7 +130,7 @@ func main() {
 	wirePairingHost(pairings, worker)
 	pairing.RegisterRoutes(mux, admin, pairings, auditClient)
 	control := remotecontrol.NewService(database, pairings)
-	handler := wireDirect(mux, database, pairings, control, wireRelay(mux, admin, pairings, meshTunnels, auditClient))
+	handler := wireDirect(mux, database, pairings, control, wireRelay(mux, admin, pairings, auditClient))
 	pairings.SetNotifier(func(kind, title, message, link string, external bool) {
 		notify.Publish(context.Background(), database, kind, title, message, link, external)
 	})

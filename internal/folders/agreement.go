@@ -25,7 +25,7 @@ func (s *Service) send(ctx context.Context, p pairing.Pairing, m Message) error 
 	if p.Mobile { // o celular nao recebe ligacoes: le o que ha quando quer (ForPhone)
 		return nil
 	}
-	err := s.peers.CallPeer(ctx, p, http.MethodPost, "/"+p.ID+"/folders", m, nil)
+	err := s.peers.CallPeer(pairing.Repeatable(ctx), p, http.MethodPost, "/"+p.ID+"/folders", m, nil)
 	// Um Bindnet antigo nao tem a rota; um novo que ja nao conhece a partilha
 	// responde 410.
 	if pairing.PeerStatus(err) == http.StatusNotFound {

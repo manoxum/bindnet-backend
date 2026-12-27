@@ -41,7 +41,7 @@ func (s *Reconciler) syncPairing(ctx context.Context, p model.Pairing) bool {
 // pode ser de quem esta no meio, e apenas deixa o no como «sem resposta».
 func (s *Reconciler) syncActive(ctx context.Context, p model.Pairing, channels []string) bool {
 	var remote protocol.StatusMessage
-	err := protocol.CallPeer(ctx, channels, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p, &remote)
+	err := s.CallPeer(ctx, p, "GET", "/"+p.ID+"/status", nil, &remote)
 	if protocol.PeerGone(err) {
 		err = fmt.Errorf("quem respondeu não provou ser o outro Bindnet, por isso o emparelhamento mantém-se; se ele já o apagou, revogue-o aqui (%w)", err)
 	}

@@ -17,6 +17,7 @@ import (
 	"bindnet/backend/internal/files/peers/channel"
 	"bindnet/backend/internal/files/storage"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/sealed/sealedtest"
 )
 
 const (
@@ -28,8 +29,8 @@ const (
 
 // fakeOffice e o outro computador: tem um celular a mostra e partilha um
 // ficheiro. delivered fica com o ultimo envio que recebeu.
-func fakeOffice(key string, delivered *string) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func fakeOffice(t *testing.T, authority *sealedtest.Authority, key string, delivered *string) *httptest.Server {
+	return authority.Edge(t, false, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch suffix := strings.TrimPrefix(r.URL.Path, "/_bindnet/pairing/"+meshOffice+"/files/"); suffix {
 		case "phones":
 			_, _ = io.WriteString(w, `{"phones":[{"id":"far-phone","name":"Galaxy"}]}`)
@@ -56,7 +57,7 @@ func fakeOffice(key string, delivered *string) *httptest.Server {
 }
 
 // seedMesh limpa a base e emparelha os quatro nos do ensaio.
-func seedMesh(t *testing.T, db *sql.DB, key string) {
+func seedMesh(t *testing.T, db *sql.DB, key, ca string) {
 	t.Helper()
 	for _, q := range []string{`DELETE FROM mesh_pairings`, `DELETE FROM shared_files`, `DELETE FROM peer_files_in`, `DELETE FROM phone_mesh_visibility`} {
 		if _, err := db.Exec(q); err != nil {
@@ -67,8 +68,8 @@ func seedMesh(t *testing.T, db *sql.DB, key string) {
 		id, name    string
 		mobile, all bool
 	}{{meshPhone, "Pixel", true, true}, {meshTablet, "Tablet", true, true}, {meshGuest, "Convidado", true, false}, {meshOffice, "Escritorio", false, false}} {
-		if _, err := db.Exec(`INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name, shared_key, mobile, offer_enabled, offer_all, channels)
-			VALUES ($1::uuid, 'receiver', 'active', $2, $3, $4, $5, true, $6, ARRAY['127.0.0.1:1'])`, n.id, strings.Repeat(strconv.Itoa(i), 16), n.name, key, n.mobile, n.all); err != nil {
+		if _, err := db.Exec(`INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name, shared_key, mobile, offer_enabled, offer_all, channels, peer_ca)
+			VALUES ($1::uuid, 'receiver', 'active', $2, $3, $4, $5, true, $6, ARRAY['127.0.0.1:1'], $7)`, n.id, strings.Repeat(strconv.Itoa(i), 16), n.name, key, n.mobile, n.all, ca); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,7 +95,7 @@ func TestAForgedUploadIsRefusedBeforeItIsStored(t *testing.T) {
 	}
 	defer db.Close()
 	key := strings.Repeat("ab", 32)
-	seedMesh(t, db, key)
+	seedMesh(t, db, key, "")
 	peers := NewPeers(storage.NewService(db, blobstore.New(t.TempDir())), pairing.NewService(db, "", nil))
 	mux := http.NewServeMux()
 	peers.RegisterPeerRoutes(mux)

@@ -2,7 +2,6 @@ package channel
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,9 +13,6 @@ import (
 
 	"bindnet/backend/internal/pairing"
 )
-
-// Sem tempo-limite global (um ficheiro de 128 MB demora): o contexto manda.
-var HTTPClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // body conta o que do ficheiro ja foi lido para enviar.
 type body struct {
@@ -54,6 +50,11 @@ func (p *Channel) PeerRequest(ctx context.Context, pr pairing.Pairing, method, s
 			}
 		}
 		again := method == http.MethodGet || !sent.Maybe() || sending != nil && sending.read.Load() < sending.size
+		// Sem resposta ou com um erro do servidor, este caminho fica para o fim, mesmo
+		// que agora nao se possa repetir: o proximo envio ja nao cai nele.
+		if ctx.Err() == nil && (err != nil || resp.StatusCode >= 500) {
+			path.Missed()
+		}
 		switch {
 		case err == nil && (resp.StatusCode < 500 || !again):
 			return resp, nil
@@ -63,33 +64,25 @@ func (p *Channel) PeerRequest(ctx context.Context, pr pairing.Pairing, method, s
 			continue
 		case !again:
 			return nil, fmt.Errorf("%w (%v)", pairing.ErrMaybeDone, err)
-		case ctx.Err() == nil:
-			path.Missed()
 		}
 		failures = append(failures, err.Error())
 	}
 	if len(failures) == 0 {
-		return nil, errors.New("nenhum canal do outro Bindnet responde")
+		return nil, pairing.NoPath(pr)
 	}
 	return nil, fmt.Errorf("o outro Bindnet não respondeu (%s)", strings.Join(failures, "; "))
 }
 
 func (p *Channel) attempt(ctx context.Context, pr pairing.Pairing, path pairing.Path, method, suffix string, query url.Values, sigBody []byte, sending *body) (*http.Response, error) {
-	client, base := p.sealedBase(pr, path.Base)
-	if path.Over != nil {
-		client = &http.Client{CheckRedirect: HTTPClient.CheckRedirect, Transport: path.Over}
-	}
-	target := base + suffix
+	// Sem tempo-limite (um ficheiro de 128 MB demora): o contexto manda. Transport
+	// direto, e nao um cliente: um redirecionamento nunca se segue.
+	target := path.Base + suffix
 	if len(query) > 0 {
 		target += "?" + query.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, method, target, nil)
 	if err != nil {
 		return nil, err
-	}
-	// O nginx do outro no escolhe o site do canal direto pelo Host, em claro ou por TLS.
-	if pairing.ApplyHost(req); req.URL.Scheme == "https" && client != HTTPClient {
-		req.Host = pairing.DirectDomain
 	}
 	if sending != nil {
 		req.Body, req.ContentLength = io.NopCloser(sending), sending.size
@@ -99,7 +92,7 @@ func (p *Channel) attempt(ctx context.Context, pr pairing.Pairing, path pairing.
 	req.Header.Set(pairing.HeaderPairingID, pr.ID)
 	req.Header.Set(pairing.HeaderTimestamp, strconv.FormatInt(ts, 10))
 	req.Header.Set(pairing.HeaderSignature, pairing.Sign(pr.SharedKey, method, "/api/mesh/pairing"+suffix, ts, sigBody))
-	return client.Do(req)
+	return path.Over.RoundTrip(req)
 }
 
 func refused(resp *http.Response) error {

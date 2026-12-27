@@ -4,27 +4,19 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"bindnet/backend/internal/pairing"
-	"bindnet/backend/internal/pairing/reach"
+	"bindnet/backend/internal/pairing/media"
 )
 
 // flaky e o outro no com dois enderecos na rede local; handle ve cada tentativa.
 func flaky(t *testing.T, handle func(attempt int32, w http.ResponseWriter, r *http.Request)) (*node, *atomic.Int32) {
-	n, attempts := newNode(t, pairing.DirectDomain), &atomic.Int32{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { handle(attempts.Add(1), w, r) }))
-	t.Cleanup(server.Close)
-	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
-	}
-	HTTPClient, reach.Dial = &http.Client{Transport: &http.Transport{DialContext: dial}}, dial
-	n.pairing.PeerCA = "" // em claro: conta-se quantas vezes chegou, nao como
+	attempts := &atomic.Int32{}
+	n := newNode(t, pairing.DirectDomain, func(w http.ResponseWriter, r *http.Request) { handle(attempts.Add(1), w, r) })
 	n.pairing.Channels = []string{"192.0.2.1:8531", "192.0.2.2:8531"}
 	return n, attempts
 }
@@ -86,5 +78,30 @@ func TestReadsAreRepeated(t *testing.T) {
 	defer resp.Body.Close()
 	if text, _ := io.ReadAll(resp.Body); strings.TrimSpace(string(text)) != "ok" || attempts.Load() != 2 {
 		t.Fatal(string(text), attempts.Load())
+	}
+}
+
+// Um erro do servidor num envio que saiu inteiro nao se repete agora, mas o
+// caminho fica para o fim: o envio seguinte ja nao cai nele.
+func TestAServerErrorRestsThePath(t *testing.T) {
+	n, attempts := flaky(t, func(_ int32, w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(http.StatusBadGateway)
+	})
+	n.pairing.Channels = []string{"192.0.2.1:8531"}
+	first := func() string {
+		for path := range n.channel.Pairing.PeerPaths(context.Background(), n.pairing) {
+			return path.Medium
+		}
+		return ""
+	}
+	if got := first(); got != media.Network {
+		t.Fatal(got)
+	}
+	if err := n.put(n.pairing, 1024); err != nil || attempts.Load() != 1 {
+		t.Fatal(err, attempts.Load()) // a resposta 502 e de quem pediu
+	}
+	if got := first(); got != media.P2P {
+		t.Fatal("o endereco avariado continuava em primeiro:", got)
 	}
 }

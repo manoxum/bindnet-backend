@@ -3,7 +3,6 @@ package protocol
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"bindnet/backend/internal/pairing/lan"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/signing"
@@ -60,7 +58,8 @@ var httpClient = &http.Client{
 	},
 }
 
-// CallChannel faz um pedido a um canal de p; com chave partilhada assina-o.
+// CallChannel faz um pedido em claro a um canal, para quando ainda nao ha chave
+// nem CA com que o cifrar (pedido, identidade). O resto vai por ways.Call.
 func CallChannel(ctx context.Context, channel, panelPort, method, suffix string, body any, p model.Pairing, out any) error {
 	base := netaddr.Base(channel, panelPort)
 	if base == "" {
@@ -70,21 +69,11 @@ func CallChannel(ctx context.Context, channel, panelPort, method, suffix string,
 }
 
 // CallBase faz o mesmo com o endereco da API ja escolhido; over, quando existe,
-// e quem leva o pedido. Com chave, a rede local vai selada (ver lan.Seal) e out so
-// se preenche com uma resposta assinada pelo outro no.
+// e quem leva o pedido. Com chave, out so se preenche com uma resposta assinada
+// pelo outro no.
 func CallBase(ctx context.Context, over http.RoundTripper, base, method, suffix string, body any, p model.Pairing, out any) error {
 	client := *httpClient
 	client.Transport = over
-	var config *tls.Config
-	if over == nil {
-		sealed, checked, transport, err := lan.Seal(p, base)
-		if err != nil {
-			return err
-		}
-		if base, config = sealed, checked; config != nil {
-			client.Transport = transport
-		}
-	}
 	var payload []byte
 	if body != nil {
 		var err error
@@ -96,7 +85,7 @@ func CallBase(ctx context.Context, over http.RoundTripper, base, method, suffix 
 	if err != nil {
 		return err
 	}
-	toDirect(request, config != nil)
+	netaddr.ApplyHost(request)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(HeaderMedia, MediaKnown)
 	if p.SharedKey != "" {

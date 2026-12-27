@@ -29,8 +29,10 @@ const (
 	maxBackoff  = 3
 )
 
-// RegisterRoutes regista a apresentacao, pedida pelo outro no.
+// RegisterRoutes regista o que o outro no pede: a apresentacao e o fio de bytes
+// pelo gateway.
 func (s *Service) RegisterRoutes(mux *http.ServeMux) {
+	s.registerSealed(mux)
 	mux.HandleFunc("GET /api/mesh/pairing/{id}"+introduce, func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.pairings.SignedLive(r, r.PathValue("id"), nil)
 		switch {

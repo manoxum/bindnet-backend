@@ -3,24 +3,14 @@ package api
 import (
 	"bufio"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
-	"encoding/pem"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"bindnet/backend/internal/agentlink"
-	"bindnet/backend/internal/pairing"
 )
 
 const (
@@ -32,29 +22,6 @@ var (
 	sharedKey = strings.Repeat("ab", 32)
 	entrance  = agentlink.KeysOf(sharedKey).Entrance
 )
-
-func asPEM(der []byte) string {
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-}
-
-// directCertificate e o do canal direto, assinado por si proprio.
-func directCertificate(t *testing.T) (tls.Certificate, string) {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	ca := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, DNSNames: []string{pairing.DirectDomain}}
-	der, err := x509.CreateCertificate(rand.Reader, ca, ca, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, asPEM(der)
-}
-
-// sealed serve por TLS com o certificado do canal direto.
-func sealed(certificate tls.Certificate, handler http.Handler) *httptest.Server {
-	server := httptest.NewUnstartedServer(handler)
-	server.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}}
-	server.StartTLS()
-	return server
-}
 
 type stream struct {
 	net.Conn

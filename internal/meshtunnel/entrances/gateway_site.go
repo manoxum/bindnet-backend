@@ -16,6 +16,9 @@ import (
 // OwnNames): nunca o painel, os TLDs locais nem as zonas de outros nos.
 // A excecao e o celular do dono: com um emparelhado, entram tambem os nomes do
 // Catalog, que a autorizacao so deixa passar a quem os recebeu.
+// Um computador emparelhado so pede aqui um fio de bytes (/{id}/sealed), e por
+// dentro dele fala TLS com o canal direto: o servidor do Pangolin nao le nada. Os
+// pedidos de servicos que chegam a vista dele sao so os dos celulares.
 // Cada pedido passa ainda pela autorizacao do emparelhamento (token de um
 // Bindnet emparelhado a quem o nome foi oferecido). Pelo mesmo site o
 // vizinho consulta a descoberta (/_bindnet/discover/*, assinada), a CA
@@ -37,6 +40,7 @@ const (
 func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendPort string) string {
 	certificate, key := sites.CertificatePaths(GatewayCertificateName)
 	var body strings.Builder
+	body.WriteString(localOrigins("gateway"))
 	fmt.Fprintf(&body, "# Gerado pelo Bindnet: gateway reverso da malha (entrada publica %s).\n# Nao editar a mao: e refeito a partir das zonas e servicos expostos.\n", publicURL)
 	fmt.Fprintf(&body, `server {
     listen 80;
@@ -45,11 +49,13 @@ func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendP
     listen [::]:443 ssl;
     ssl_certificate %s;
     ssl_certificate_key %s;
-    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_protocols TLSv1.3;
     server_name ~^%s$;
     client_max_body_size 128m;
-    set $bindnet_connection close;
+    set $bindnet_connection "";
     if ($http_upgrade != "") { set $bindnet_connection upgrade; }
+    # A porta 443 e de todos os sites, e a versao pode ser a que outro aceita.
+    if ($ssl_protocol ~ "^TLSv1(\.[12])?$") { return 403; }
     location = /_bindnet/discover/info { proxy_pass http://%s:%s/discover/info; }
     location = /_bindnet/discover/routes { proxy_pass http://%s:%s/discover/routes; }
     location = /_bindnet/ca { proxy_pass http://%s:%s/api/mesh/ca; }
@@ -69,7 +75,7 @@ func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendP
         proxy_set_header X-Bindnet-Channel gateway;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
-    location ~ ^/_bindnet/pairing/[0-9a-f-]+/(ssh|vpn|agent|services|folder/[0-9a-f]+)$ {
+    location ~ ^/_bindnet/pairing/[0-9a-f-]+/(ssh|vpn|agent|services|sealed|folder/[0-9a-f]+)$ {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -103,6 +109,6 @@ func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendP
 %s%s%s}
 `, certificate, key, regexp.QuoteMeta(GatewayDomain), hostFromNginx, discoverPort, hostFromNginx, discoverPort, hostFromNginx, backendPort,
 		hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort,
-		appLocation(backendPort), relayLocation("gateway", backendPort), exposure.AuthorizeLocation("$http_x_bindnet_host", "gateway"), serviceLocation(names, plain))
+		appLocation(backendPort), relayLocation("gateway", backendPort), exposure.AuthorizeLocation("$http_x_bindnet_host", "gateway"), serviceLocation("gateway", names, plain))
 	return body.String()
 }

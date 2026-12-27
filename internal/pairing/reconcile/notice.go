@@ -15,7 +15,7 @@ func (s *Reconciler) retryNotice(ctx context.Context, p model.Pairing, channels 
 	if suffix == "" {
 		return false
 	}
-	err := protocol.CallPeer(ctx, channels, s.PanelPort, "POST", "/"+p.ID+suffix, nil, p, nil)
+	err := s.CallPeer(ctx, p, "POST", "/"+p.ID+suffix, nil, nil)
 	if err != nil && !protocol.PeerGone(err) {
 		_ = store.SetState(ctx, s.DB, p.ID, p.State, model.NoticePending+err.Error())
 		return false

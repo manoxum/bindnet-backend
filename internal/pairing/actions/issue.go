@@ -71,7 +71,7 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 	}
 	if peer.Protocol < signing.ProtocolVersion {
 		// Guardou o pedido, mas nunca o podia concluir: retira-se.
-		_ = protocol.CallPeer(ctx, netaddr.Ordered(p), s.PanelPort, "POST", "/"+p.ID+"/cancel", nil, p, nil)
+		_ = s.CallPeer(ctx, p, "POST", "/"+p.ID+"/cancel", nil, nil)
 		return model.Pairing{}, model.ErrOldPeer
 	}
 	p.PeerFingerprint, p.PeerName = peer.Fingerprint, model.CleanName(peer.NodeName)

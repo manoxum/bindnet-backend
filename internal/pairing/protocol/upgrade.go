@@ -2,7 +2,6 @@ package protocol
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -11,38 +10,25 @@ import (
 	"strings"
 	"time"
 
-	"bindnet/backend/internal/pairing/lan"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/reach"
+	"bindnet/backend/internal/pairing/signing"
 )
 
 // Upgrade abre, por um canal, uma ligacao de bytes ate ao outro no: um GET
 // assinado a /{id}{suffix} que muda de protocolo.
 func Upgrade(ctx context.Context, channel, panelPort string, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
-	stream, _, err := UpgradeResponse(ctx, channel, panelPort, p, suffix, name, patience)
-	return stream, err
-}
-
-// UpgradeResponse e o Upgrade para quem tambem precisa dos cabecalhos da resposta.
-func UpgradeResponse(ctx context.Context, channel, panelPort string, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, *http.Response, error) {
 	base := netaddr.Base(channel, panelPort)
 	if base == "" {
-		return nil, nil, fmt.Errorf("canal inválido: %s", channel)
+		return nil, fmt.Errorf("canal inválido: %s", channel)
 	}
-	return upgradeAt(ctx, base, p, suffix, name, patience)
+	return UpgradeAt(ctx, base, p, suffix, name, patience)
 }
 
-// UpgradeAt faz o mesmo com o endereco da API ja escolhido.
+// UpgradeAt faz o mesmo com o endereco da API ja escolhido. Na rede local (http)
+// ha pouco tempo para ligar: o endereco acabou de responder, ou nao serve.
 func UpgradeAt(ctx context.Context, base string, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
-	stream, _, err := upgradeAt(ctx, base, p, suffix, name, patience)
-	return stream, err
-}
-
-// upgradeAt: na rede local (http,
-// que lan.Seal passa a https) ha pouco tempo para ligar: o endereco acabou de
-// responder, ou nao serve.
-func upgradeAt(ctx context.Context, base string, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, *http.Response, error) {
 	limit := connectWait
 	if strings.HasPrefix(base, "http://") {
 		limit = reach.Wait
@@ -52,11 +38,8 @@ func upgradeAt(ctx context.Context, base string, p model.Pairing, suffix, name s
 		defer cancel()
 		return reach.Dial(ctx, network, address)
 	}
-	base, config, _, err := lan.Seal(p, base)
-	if err != nil {
-		return nil, nil, err
-	}
-	return upgrade(ctx, base, dial, config, p, suffix, name, patience)
+	stream, _, err := upgrade(ctx, base, dial, p, suffix, name, patience)
+	return stream, err
 }
 
 // connectWait: quanto o gateway tem para abrir a ligacao, e depois o TLS.
@@ -64,31 +47,37 @@ const connectWait = 5 * time.Second
 
 // UpgradeOver faz o mesmo por uma ligacao ja aberta ao canal direto do outro no.
 func UpgradeOver(ctx context.Context, conn net.Conn, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
+	stream, _, err := UpgradeOverResponse(ctx, conn, p, suffix, name, patience)
+	return stream, err
+}
+
+// UpgradeOverResponse serve a quem tambem precisa dos cabecalhos da resposta.
+func UpgradeOverResponse(ctx context.Context, conn net.Conn, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, *http.Response, error) {
 	once := func(context.Context, string, string) (net.Conn, error) { return conn, nil }
-	stream, _, err := upgrade(ctx, "http://"+netaddr.DirectDomain+"/_bindnet/pairing", once, nil, p, suffix, name, patience)
+	stream, response, err := upgrade(ctx, "http://"+netaddr.DirectDomain+"/_bindnet/pairing", once, p, suffix, name, patience)
 	if err != nil {
 		conn.Close()
 	}
-	return stream, err
+	return stream, response, err
 }
 
 type dialer = func(ctx context.Context, network, address string) (net.Conn, error)
 
-func upgrade(ctx context.Context, base string, dial dialer, config *tls.Config, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, *http.Response, error) {
+func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, *http.Response, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/"+p.ID+suffix, nil)
 	if err != nil {
 		return nil, nil, err
 	}
-	toDirect(request, config != nil)
+	netaddr.ApplyHost(request)
 	request.Header.Set("Connection", "Upgrade")
 	request.Header.Set("Upgrade", name)
 	SignRequest(request.Header, p, http.MethodGet, signedPrefix+"/"+p.ID+suffix, nil)
+	request.Header.Set(signing.HeaderChallenge, signing.NewChallenge())
 	client := &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			DisableKeepAlives:     true,
 			DialContext:           dial,
-			TLSClientConfig:       config,
 			TLSHandshakeTimeout:   connectWait,
 			ResponseHeaderTimeout: patience,
 		},
@@ -100,6 +89,7 @@ func upgrade(ctx context.Context, base string, dial dialer, config *tls.Config, 
 	if response.StatusCode != http.StatusSwitchingProtocols {
 		defer response.Body.Close()
 		data, _ := io.ReadAll(io.LimitReader(response.Body, 2<<10))
+		signing.SettleRefusal(response, request.Header, p.ID, p.SharedKey)
 		return nil, nil, &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data)), Final: Final(response, p.ID)}
 	}
 	stream, ok := response.Body.(io.ReadWriteCloser)
@@ -108,13 +98,4 @@ func upgrade(ctx context.Context, base string, dial dialer, config *tls.Config, 
 		return nil, nil, errors.New("o canal não suporta esta ligação")
 	}
 	return stream, response, nil
-}
-
-// toDirect poe o nome do canal direto nos pedidos pela rede local: o endereco do
-// pedido e um IP, e o nginx do outro no escolhe o site pelo nome.
-func toDirect(request *http.Request, sealed bool) {
-	netaddr.ApplyHost(request)
-	if sealed {
-		request.Host = netaddr.DirectDomain
-	}
 }

@@ -10,11 +10,19 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/ways"
 )
 
-// ErrMaybeDone: o pedido saiu e a resposta nao chegou. O outro no pode te-lo
-// feito, por isso nao se repete por outro caminho.
-var ErrMaybeDone = errors.New("a ligação caiu depois de o pedido sair e o outro Bindnet pode já o ter feito; confirme antes de repetir")
+// ErrMaybeDone: o pedido saiu e a resposta nao chegou (ver ways.ErrMaybeDone).
+var ErrMaybeDone = ways.ErrMaybeDone
+
+type repeatableKey struct{}
+
+// Repeatable marca os pedidos que o outro no aceita duas vezes sem mudar nada
+// (oferta, aceitacao, fim): sem resposta por um caminho, seguem pelo seguinte.
+func Repeatable(ctx context.Context) context.Context {
+	return context.WithValue(ctx, repeatableKey{}, true)
+}
 
 // DialAny abre uma ligacao de bytes ao outro no, a /{id}{suffix} da API entre
 // nos, pelo primeiro caminho que servir. Ha um so pedido de cada vez: o outro no
@@ -33,7 +41,7 @@ func (s *Service) DialAny(ctx context.Context, p Pairing, suffix, name string, p
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		if refused == nil {
+		if refused == nil || refused.Status >= 500 {
 			path.Missed()
 		}
 		failures = append(failures, err)
@@ -42,16 +50,16 @@ func (s *Service) DialAny(ctx context.Context, p Pairing, suffix, name string, p
 		return nil, ctx.Err()
 	}
 	if len(failures) == 0 {
+		if p.PeerCA == "" {
+			return nil, NoPath(p)
+		}
 		return nil, ErrNotLive
 	}
 	return nil, errors.Join(failures...)
 }
 
 func (s *Service) upgrade(ctx context.Context, p Pairing, path Path, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
-	if path.Over == nil {
-		return protocol.UpgradeAt(ctx, path.Base, p, suffix, name, patience)
-	}
-	conn, err := s.Direct().Dial(ctx, p)
+	conn, err := path.Dial(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -64,6 +72,8 @@ func (s *Service) upgrade(ctx context.Context, p Pairing, path Path, suffix, nam
 func (s *Service) CallPeer(ctx context.Context, p Pairing, method, suffix string, body, out any) error {
 	var failures []string
 	var refusal error
+	again, _ := ctx.Value(repeatableKey{}).(bool)
+	again = again || method == http.MethodGet
 	for path := range s.PeerPaths(ctx, p) {
 		var sent Sent
 		err := protocol.CallBase(sent.Watch(ctx), path.Over, path.Base, method, suffix, body, p, out)
@@ -79,11 +89,14 @@ func (s *Service) CallPeer(ctx context.Context, p Pairing, method, suffix string
 				refusal = err
 			}
 			continue
-		case method != http.MethodGet && sent.Maybe():
-			return fmt.Errorf("%w (%v)", ErrMaybeDone, err)
 		}
-		if refused == nil && ctx.Err() == nil {
+		// Sem resposta, ou um erro do servidor: este caminho fica para o fim, mesmo que
+		// nao se possa repetir agora. Um endereco que mudou de dono nao bloqueia tudo.
+		if ctx.Err() == nil {
 			path.Missed()
+		}
+		if !again && sent.Maybe() {
+			return fmt.Errorf("%w (%v)", ErrMaybeDone, err)
 		}
 		failures = append(failures, err.Error())
 	}
@@ -91,7 +104,7 @@ func (s *Service) CallPeer(ctx context.Context, p Pairing, method, suffix string
 	case refusal != nil:
 		return refusal
 	case len(failures) == 0:
-		return errors.New("nenhum canal do outro Bindnet responde")
+		return NoPath(p)
 	}
 	return fmt.Errorf("o outro Bindnet não respondeu (%s)", strings.Join(failures, "; "))
 }

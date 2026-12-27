@@ -37,7 +37,9 @@ func TestAMiddlemanCannotMatchTheCodes(t *testing.T) {
 	a, b, baseA, baseB := twoNodes(t)
 	middle := pairtest.NewMiddle(t)
 	middle.A, middle.B = baseA, baseB
-	a.Node.PanelPort, b.Node.PanelPort = pairtest.Port(middle.Server), pairtest.Port(middle.Server)
+	for _, one := range []*Engine{a, b} {
+		one.Node.PanelPort, one.Node.Ways.SealedPort = pairtest.Port(middle.Server), pairtest.Port(middle.Server)
+	}
 	ctx := context.Background()
 	issued, err := a.Actions.Issue(ctx, "127.0.0.1:8531", nil, model.Terms{Consume: true})
 	if err != nil {

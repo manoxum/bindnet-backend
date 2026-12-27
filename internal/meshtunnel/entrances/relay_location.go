@@ -1,6 +1,10 @@
 package entrances
 
-import "fmt"
+import (
+	"fmt"
+
+	"bindnet/backend/internal/exposure"
+)
 
 // RelayPath e o prefixo por onde o backend recebe um pedido a repassar.
 const RelayPath = "/_bindnet_relay"
@@ -24,11 +28,11 @@ func relayLocation(entrance, backendPort string) string {
         proxy_http_version 1.1;
         proxy_set_header X-Bindnet-Entrance %[5]s;
         proxy_set_header X-Original-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+%[6]s        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $bindnet_connection;
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
     }
-`, RelayPath, clear, hostFromNginx, backendPort, entrance)
+`, RelayPath, clear, hostFromNginx, backendPort, entrance, exposure.ConnectionHeaders("        "))
 }

@@ -16,45 +16,41 @@ func TestCertificateNameChangesWithCoverage(t *testing.T) {
 	}
 }
 
-func TestRenderBalancesAcrossAllChannels(t *testing.T) {
-	tunnel := Tunnel{Domain: "ahmed.bnet.com", Owner: "Ahmed", Hops: []string{"10.234.2.140", "192.168.15.1"}, Token: "id.tok", PeerCA: "/etc/nginx/ssl/bindnet-peer-id/ca.crt"}
+// Tudo segue pelo backend: o nginx nao guarda nenhum token que valha noutro no,
+// nem liga ele proprio a outro computador.
+func TestTheEdgeNeverSpeaksToAnotherNode(t *testing.T) {
+	tunnel := Tunnel{Domain: "ahmed.bnet.com", Owner: "Ahmed", Hops: []string{"10.234.2.140", "192.168.15.1"}, Gateway: "https://ahmed.example.org", Pairing: "id", Token: "segredo"}
 	site := Render(tunnel)
-	if strings.Contains(site, ":80 ") || strings.Contains(site, "proxy_pass http://") {
-		t.Fatalf("o token nunca pode seguir em HTTP simples:\n%s", site)
-	}
 	for _, want := range []string{
-		"upstream bindnet_tunnel_ahmed_bnet_com_443 {",
-		"server 10.234.2.140:443 max_fails=1 fail_timeout=30s;",
-		"server 192.168.15.1:443 max_fails=1 fail_timeout=30s;",
-		"proxy_set_header X-Bindnet-Pairing id.tok;",
-		"proxy_ssl_verify on;",
-		"proxy_ssl_trusted_certificate /etc/nginx/ssl/bindnet-peer-id/ca.crt;",
+		"server 10.91.0.1:8090;",
+		"proxy_pass http://bindnet_tunnel_ahmed_bnet_com/_bindnet_direct/id$request_uri;",
+		"proxy_set_header X-Bindnet-Edge segredo;",
+		`proxy_set_header X-Bindnet-Pairing "";`,
+		`proxy_set_header X-Bindnet-Relay-To "";`,
+		`proxy_set_header X-Bindnet-Relay-For "";`,
+		"proxy_set_header X-Bindnet-Host $host;",
 		`server_name ~^(?:[a-z0-9-]+\.)*ahmed\.bnet\.com$;`,
-		"proxy_pass https://bindnet_tunnel_ahmed_bnet_com_443;",
-		"proxy_ssl_name $host;",
 		"ssl_certificate /etc/nginx/ssl/" + CertificateName(tunnel) + "/server.crt;",
-		"proxy_next_upstream error timeout http_502 http_503 http_504;",
 	} {
 		if !strings.Contains(site, want) {
-			t.Fatalf("site sem %q:\n%s", want, site)
+			t.Errorf("site sem %q:\n%s", want, site)
 		}
+	}
+	if rest := site[strings.Index(site, "upstream"):]; strings.Contains(rest, "10.234.2.140") || strings.Contains(rest, "ahmed.example.org") || strings.Contains(rest, "https://") {
+		t.Errorf("o nginx liga a outro computador:\n%s", site)
 	}
 }
 
 func TestRenderRelayAsksThePeerForTheOwner(t *testing.T) {
 	owner := strings.Repeat("c", 32)
-	site := Render(Tunnel{Domain: "app.c.bnet.com", Owner: "C\n}\nserver {", Via: "B", Hops: []string{"10.0.0.2"}, Token: "id.tok", RelayTo: owner, PeerCA: "/ca.crt"})
-	for _, want := range []string{"X-Bindnet-Relay-To " + owner + ";", `X-Bindnet-Relay-For "";`, "proxy_ssl_name mesh-direct.bindnet.internal;", "proxy_ssl_verify on;", "X-Bindnet-Host $host;", "keepalive 16;"} {
+	site := Render(Tunnel{Domain: "app.c.bnet.com", Owner: "C\n}\nserver {", Via: "B", Hops: []string{"10.0.0.2"}, Token: "id.tok", RelayTo: owner})
+	for _, want := range []string{"X-Bindnet-Relay-To " + owner + ";", `X-Bindnet-Relay-For "";`, "X-Bindnet-Host $host;"} {
 		if !strings.Contains(site, want) {
 			t.Errorf("falta %q:\n%s", want, site)
 		}
 	}
 	if strings.Count(site, "\nserver {") != 2 || strings.Count(site, "\n}\n") != 3 {
 		t.Errorf("o nome do dono saiu do comentario:\n%s", site)
-	}
-	// Um tunel direto nunca deixa este computador falar em nome de outro no.
-	if direct := Render(Tunnel{Domain: "app.c.bnet.com", Hops: []string{"10.0.0.2"}, Token: "id.tok"}); !strings.Contains(direct, `X-Bindnet-Relay-To "";`) || !strings.Contains(direct, `X-Bindnet-Relay-For "";`) {
-		t.Errorf("tunel direto sem limpar a repartilha:\n%s", direct)
 	}
 }
 

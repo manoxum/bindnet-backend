@@ -72,13 +72,16 @@ func (b *Bridges) Carry(parent context.Context, key string, agent, peer io.ReadW
 
 // Switch muda de protocolo num pedido ja conferido do outro no; depois disto
 // so passam bytes.
-func Switch(w http.ResponseWriter) (io.ReadWriteCloser, error) {
+func Switch(w http.ResponseWriter) (io.ReadWriteCloser, error) { return SwitchTo(w, Upgrade) }
+
+// SwitchTo faz o mesmo com outro protocolo.
+func SwitchTo(w http.ResponseWriter, name string) (io.ReadWriteCloser, error) {
 	conn, buffered, err := http.NewResponseController(w).Hijack()
 	if err != nil {
 		return nil, err
 	}
 	_ = conn.SetDeadline(time.Time{})
-	if _, err := io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: "+Upgrade+"\r\nConnection: Upgrade\r\n\r\n"); err != nil {
+	if _, err := io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: "+name+"\r\nConnection: Upgrade\r\n\r\n"); err != nil {
 		conn.Close()
 		return nil, err
 	}

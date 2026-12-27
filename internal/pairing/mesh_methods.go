@@ -21,6 +21,11 @@ func (s *Service) SignedLive(r *http.Request, id string, body []byte) (Pairing, 
 	return s.e.Node.SignedLive(r, id, body)
 }
 
+// RefuseEnded prova a recusa a quem ja nao esta emparelhado (ver node.RefuseEnded).
+func (s *Service) RefuseEnded(w http.ResponseWriter, r *http.Request, id string, status int) {
+	s.e.Node.RefuseEnded(w, r, id, status)
+}
+
 // SignedMobile confere um pedido assinado de um celular.
 func (s *Service) SignedMobile(r *http.Request, id string, body []byte) (Pairing, error) {
 	return s.e.Phones.SignedMobile(r, id, body)

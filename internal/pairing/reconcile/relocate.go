@@ -74,7 +74,7 @@ func (s *Reconciler) adoptChannel(ctx context.Context, p model.Pairing, address 
 		return false
 	}
 	var remote protocol.StatusMessage
-	err := protocol.CallChannel(ctx, channel, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p, &remote)
+	err := s.Ways.CallAt(ctx, p, channel, s.PanelPort, "GET", "/"+p.ID+"/status", nil, &remote)
 	if err == nil && (!remote.Authenticated || remote.Fingerprint != p.PeerFingerprint || remote.State != model.StateActive) {
 		err = errors.New("o canal não provou a chave do emparelhamento")
 	}

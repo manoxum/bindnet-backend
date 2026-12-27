@@ -7,7 +7,6 @@ import (
 
 	"bindnet/backend/internal/pairing/agree"
 	"bindnet/backend/internal/pairing/model"
-	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
 )
@@ -18,7 +17,7 @@ func (s *Actions) agreeOn(ctx context.Context, p *model.Pairing, me protocol.Ide
 	if !p.Mobile {
 		// A resposta traz o numero de quem pediu, que so agora conhece o deste no.
 		var reveal protocol.RevealMessage
-		if err := protocol.CallPeer(ctx, netaddr.Ordered(*p), s.PanelPort, "POST", "/"+p.ID+"/accept", message, *p, &reveal); err != nil {
+		if err := s.CallPeer(ctx, *p, "POST", "/"+p.ID+"/accept", message, &reveal); err != nil {
 			return err
 		}
 		if err := agree.Revealed(p, me, reveal.Nonce); err != nil {
@@ -55,6 +54,6 @@ func (s *Actions) Confirm(ctx context.Context, id string) (model.Pairing, error)
 	}
 	call, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	_ = protocol.CallPeer(call, netaddr.Ordered(p), s.PanelPort, "POST", "/"+p.ID+"/confirm", nil, p, nil)
+	_ = s.CallPeer(call, p, "POST", "/"+p.ID+"/confirm", nil, nil)
 	return p, nil
 }

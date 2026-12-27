@@ -31,23 +31,19 @@ func (s *Service) syncDirect(ctx context.Context, settings map[string]string) (c
 	return true, sites.Write(s.root, entrances.DirectSiteName, site)
 }
 
-// directNames sao os nomes a abrir aos computadores que chegam pela internet
-// direta: o agente so entrega ligacoes a este canal. Os mesmos do gateway, e
-// cada pedido passa pela mesma autorizacao. Sem nenhum, nada se abre.
+// directNames sao os nomes a abrir aos computadores emparelhados, que entram todos
+// por este canal, seja qual for o meio. Os mesmos do gateway, e cada pedido passa
+// pela mesma autorizacao. Sem nenhum computador, nada se abre.
 func (s *Service) directNames(ctx context.Context, settings map[string]string) ([]entrances.Name, error) {
 	if s.pairings == nil {
 		return nil, nil
-	}
-	direct, err := s.pairings.DirectServices(ctx)
-	if err != nil || len(direct) == 0 {
-		return nil, err
 	}
 	live, err := s.pairings.Live(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range live {
-		if !p.Mobile && direct[p.ID] {
+		if !p.Mobile {
 			return s.ownNames(ctx, settings)
 		}
 	}

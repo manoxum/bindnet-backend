@@ -10,44 +10,51 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/netaddr"
-	"bindnet/backend/internal/pairing/pairtest"
+	"bindnet/backend/internal/pairing/sealed/sealedtest"
 )
 
-// listen publica o no: a API entre nos em api (em claro e por TLS) e os servicos (TLS) em secure.
+// listen publica o no: a API entre nos, em claro, em api, e o canal direto (TLS)
+// em secure.
 func (n *testNode) listen(t *testing.T, api, secure string) {
-	n.Node.PanelPort, n.relay.routes.port = api, secure
+	n.Node.PanelPort, n.Node.Ways.SealedPort = api, secure
 	mux := http.NewServeMux()
 	n.RegisterPeerRoutes(mux)
-	certificate := n.leaf(netaddr.DirectDomain, "*.c.bnet.com", "*.b.bnet.com", "*.a.bnet.com")
-	start := func(port string, wrap func(net.Listener) net.Listener, handler http.Handler) {
+	start := func(port string, config *tls.Config, handler http.Handler) {
 		listener, err := net.Listen("tcp", n.ip+":"+port)
 		if err != nil {
 			t.Fatal(err)
 		}
-		listener = wrap(listener)
+		if config != nil {
+			listener = tls.NewListener(listener, config)
+		}
 		server := &httptest.Server{Listener: listener, Config: &http.Server{Handler: handler}}
 		server.Start()
 		t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
 	}
-	// Como as portas 80 e 443 do nginx: o pedido em claro, e o resto por TLS.
-	both := func(l net.Listener) net.Listener { return pairtest.Both(l, certificate) }
-	only := func(l net.Listener) net.Listener {
-		return tls.NewListener(l, &tls.Config{Certificates: []tls.Certificate{certificate}})
-	}
-	start(api, both, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	peers := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/api/mesh/pairing" + strings.TrimPrefix(r.URL.Path, "/_bindnet/pairing")
 		if n.old {
 			w = &withoutRelay{ResponseWriter: w, node: n, request: r}
 		}
 		mux.ServeHTTP(w, r)
-	}))
-	start(secure, only, http.HandlerFunc(n.edge))
+	})
+	start(api, nil, peers)
+	config := &tls.Config{Certificates: []tls.Certificate{n.ca.Leaf(t, netaddr.DirectDomain)}, MinVersion: tls.VersionTLS13, ClientAuth: tls.RequestClientCert}
+	start(secure, config, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { n.edge(w, r, peers) }))
 }
 
-// edge imita os sites do nginx: entrada direta (repasse) e site exposto.
-func (n *testNode) edge(w http.ResponseWriter, r *http.Request) {
+// edge imita o canal direto do nginx: a API entre nos, o repasse e os servicos.
+func (n *testNode) edge(w http.ResponseWriter, r *http.Request, peers http.Handler) {
 	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if r.Host == netaddr.DirectDomain && r.Header.Get(pairing.HeaderRelayTo) != "" {
+	sealedtest.Tell(r)
+	switch {
+	case strings.HasPrefix(r.URL.Path, "/_bindnet/pairing/"):
+		peers.ServeHTTP(w, r)
+		return
+	case r.URL.Path == "/_bindnet/sealed":
+		w.WriteHeader(map[bool]int{true: http.StatusNotFound, false: http.StatusNoContent}[n.old])
+		return
+	case r.Header.Get(pairing.HeaderRelayTo) != "":
 		if n.old {
 			w.WriteHeader(http.StatusMisdirectedRequest)
 			return
@@ -60,8 +67,10 @@ func (n *testNode) edge(w http.ResponseWriter, r *http.Request) {
 	}
 	ask := httptest.NewRequest("GET", "/", nil)
 	ask.Header = r.Header.Clone()
-	ask.Header.Set("X-Original-Host", r.Host)
+	ask.Header.Set("X-Original-Host", r.Header.Get("X-Bindnet-Host"))
 	ask.Header.Set("X-Original-IP", ip)
+	ask.Header.Set("X-Bindnet-Via-Gateway", "1")
+	ask.Header.Set("X-Bindnet-Entrance", "direct")
 	if !n.Gate.Authorize(r.Context(), ask) {
 		w.WriteHeader(http.StatusForbidden)
 		return

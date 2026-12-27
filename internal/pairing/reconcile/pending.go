@@ -21,7 +21,7 @@ var pendingEnd = map[string]map[string]string{
 // assinado: o pior que alguem no meio consegue e fazer desistir de um pedido.
 func (s *Reconciler) syncPending(ctx context.Context, p model.Pairing, channels []string) bool {
 	var remote protocol.StatusMessage
-	err := protocol.CallPeer(ctx, channels, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p, &remote)
+	err := s.CallPeer(ctx, p, "GET", "/"+p.ID+"/status", nil, &remote)
 	if protocol.PeerGone(err) && !s.peerIsExpected(ctx, p, channels) {
 		err = errors.New("os canais guardados respondem por outro servidor: o pedido mantém-se até o reencontrar")
 	}
@@ -47,7 +47,7 @@ func (s *Reconciler) syncPending(ctx context.Context, p model.Pairing, channels 
 // outro lado ja confirmou ou desistiu.
 func (s *Reconciler) syncConfirming(ctx context.Context, p model.Pairing, channels []string) bool {
 	var remote protocol.StatusMessage
-	err := protocol.CallPeer(ctx, channels, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p, &remote)
+	err := s.CallPeer(ctx, p, "GET", "/"+p.ID+"/status", nil, &remote)
 	if err != nil || remote.Fingerprint != p.PeerFingerprint {
 		return false // ate ao prazo, volta-se a tentar
 	}

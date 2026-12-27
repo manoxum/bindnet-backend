@@ -24,6 +24,7 @@ import (
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/reach"
+	"bindnet/backend/internal/pairing/sealed/sealedtest"
 )
 
 // O computador serve de ponte: o celular ve os outros nos, envia-lhes, traz o
@@ -43,22 +44,15 @@ func TestMeshFilesThroughTheComputer(t *testing.T) {
 	key := strings.Repeat("ab", 32)
 
 	var delivered string
-	office := fakeOffice(key, &delivered)
-	defer office.Close()
-	// O canal direto e sempre a porta 80: liga-se ao servidor de teste.
-	real := channel.HTTPClient
-	defer func() { channel.HTTPClient = real }()
-	channel.HTTPClient = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, office.Listener.Addr().String())
-	}}}
-
+	authority := sealedtest.New(t)
+	office := fakeOffice(t, authority, key, &delivered)
 	probe := reach.Dial
 	defer func() { reach.Dial = probe }()
 	reach.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, office.Listener.Addr().String())
 	}
 
-	seedMesh(t, db, key)
+	seedMesh(t, db, key, authority.PEM)
 	peers := NewPeers(storage.NewService(db, blobstore.New(t.TempDir())), pairing.NewService(db, "", nil))
 	mux := http.NewServeMux()
 	peers.RegisterPeerRoutes(mux)

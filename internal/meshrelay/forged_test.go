@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/sealed/sealedtest"
+	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -26,9 +28,10 @@ func TestMiddleRefusesForgedRequests(t *testing.T) {
 		change func(*http.Request)
 		status int
 	}{
-		"sem token":                {set(pairing.HeaderToken), 403},
-		"token de outro par":       {set(pairing.HeaderToken, n.bc+".0000"), 403},
-		"token partido":            {set(pairing.HeaderToken, "';--"), 403},
+		"sem token":                {set(pairing.HeaderBound), 403},
+		"token de outro par":       {set(pairing.HeaderBound, n.bc+".0000"), 403},
+		"token partido":            {set(pairing.HeaderBound, "';--"), 403},
+		"token de outra ligacao":   {set(pairing.HeaderBound, signing.Bound(n.ab, n.key(t), []byte("outro certificado"))), 403},
 		"nome nao repassado":       {set("X-Bindnet-Host", "outro.c.bnet.com"), 403},
 		"nome de B":                {set("X-Bindnet-Host", "app.b.bnet.com"), 403},
 		"sem nome":                 {set("X-Bindnet-Host"), 403},
@@ -47,6 +50,14 @@ func TestMiddleRefusesForgedRequests(t *testing.T) {
 	}
 }
 
+func (n *nodes) key(t *testing.T) string {
+	p, err := store.Get(context.Background(), n.a.Node.DB, n.ab)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p.SharedKey
+}
+
 // O que C recusa a B: um B alterado nao faz passar o que C nao autorizou.
 func TestOwnerRefusesWhatItDidNotAllow(t *testing.T) {
 	n := three(t)
@@ -56,7 +67,7 @@ func TestOwnerRefusesWhatItDidNotAllow(t *testing.T) {
 	}
 	ask := func(origins ...string) bool {
 		r := httptest.NewRequest("GET", "/", nil)
-		r.Header.Set(pairing.HeaderToken, pairing.Token(p.ID, p.SharedKey))
+		sealedtest.Show(r.Header, p.ID, p.SharedKey, n.b.ca.Leaf(t, "B").Certificate[0])
 		r.Header.Set("X-Original-Host", service)
 		r.Header.Set("X-Original-IP", n.b.ip)
 		for _, origin := range origins {

@@ -13,7 +13,6 @@ import (
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/pairtest"
 	"bindnet/backend/internal/pairing/protocol"
-	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -31,12 +30,12 @@ func TestMeshModeStopsSending(t *testing.T) {
 	a, b, id, _ := pairedNodes(t)
 	ctx := context.Background()
 	pb, _ := store.Get(ctx, b.Node.DB, id)
-	token := signing.Token(pb.ID, pb.SharedKey)
+	token := boundTo(t, pb)
 	t.Cleanup(func() { setMeshMode(t, a, "both") })
 
 	for _, mode := range []string{"receive", "off"} {
 		setMeshMode(t, a, mode)
-		if authorizeAs(a, token, "flowcore.a.bnet.com", "10.0.0.5") {
+		if authorizeWith(a, token, "flowcore.a.bnet.com", "10.0.0.5") {
 			t.Fatalf("modo %s: o token do outro continua a passar", mode)
 		}
 		b.Reconciler.SyncOnce(ctx)
@@ -45,7 +44,7 @@ func TestMeshModeStopsSending(t *testing.T) {
 		}
 	}
 	setMeshMode(t, a, "send")
-	if !authorizeAs(a, token, "flowcore.a.bnet.com", "10.0.0.5") {
+	if !authorizeWith(a, token, "flowcore.a.bnet.com", "10.0.0.5") {
 		t.Fatal("modo send: devia voltar a passar")
 	}
 	b.Reconciler.SyncOnce(ctx)

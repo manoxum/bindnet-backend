@@ -97,7 +97,9 @@ func pair(t *testing.T) (a, b *bindnet, id string) {
 	netaddr.IsHostOwn = func(net.IP) bool { return false }
 	t.Cleanup(func() { netaddr.IsHostOwn = netaddr.HostOwnIP })
 	a, b = start(t, dsnA, strings.Repeat("a", 32)), start(t, dsnB, strings.Repeat("b", 32))
-	a.Node.PanelPort, b.Node.PanelPort = pairtest.Port(b.mesh), pairtest.Port(a.mesh)
+	for one, other := range map[*bindnet]*bindnet{a: b, b: a} {
+		one.Node.PanelPort, one.Node.Ways.SealedPort = pairtest.Port(other.mesh), pairtest.Port(other.mesh)
+	}
 	ctx := context.Background()
 	issued, err := a.Actions.Issue(ctx, "127.0.0.1:8531", nil, model.Terms{Consume: true, OfferEnabled: true, OfferServices: []string{exposed}})
 	if err != nil {
