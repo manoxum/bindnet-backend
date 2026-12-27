@@ -16,6 +16,7 @@ type table struct {
 // ligacoes IP->plano (republicadas a cada 15 s) e ficheiros partilhados
 // (os metadados nao servem sem os ficheiros em disco). backup_config tambem
 // fica de fora: restaurar nao mexe nos destinos nem na frase-passe atuais.
+// admin_second_step_* tambem: restaurar noutro computador deixava o dono de fora.
 var tables = []table{
 	{name: "ca"},
 	{name: "certificates"},

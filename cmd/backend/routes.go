@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"log"
 	"net/http"
 
 	"bindnet/backend/internal/audit"
@@ -9,6 +10,7 @@ import (
 	"bindnet/backend/internal/dns"
 	"bindnet/backend/internal/hotspot"
 	"bindnet/backend/internal/hotspot/store"
+	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -46,4 +48,12 @@ func registerDNS(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB
 	dns.RegisterDNSPeerRoutes(mux, admin, database, worker, auditClient)
 	dns.RegisterDNSRecordRoutes(mux, admin, database, auditClient)
 	dns.RegisterLocalTLDRoutes(mux, admin, database, auditClient)
+}
+
+func serve(mux *http.ServeMux) {
+	port := config.Getenv("BACKEND_PORT", "8090")
+	log.Println("[backend] ouvindo em :" + port)
+	if err := http.ListenAndServe(":"+port, mux); err != nil {
+		log.Fatalf("[backend] erro no servidor: %v", err)
+	}
 }

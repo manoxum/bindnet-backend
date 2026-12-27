@@ -5,23 +5,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
-)
 
-func TestLoginLimiterWindow(t *testing.T) {
-	limiter, now := &loginLimiter{}, time.Now()
-	for i := 0; i < loginMaxFailures; i++ {
-		if _, ok := limiter.reserve(now); !ok {
-			t.Fatalf("tentativa %d deveria passar", i+1)
-		}
-	}
-	if wait, ok := limiter.reserve(now.Add(time.Second)); ok || wait != loginWindow-time.Second {
-		t.Fatalf("deveria recusar ate ao fim da janela: ok=%v espera=%v", ok, wait)
-	}
-	if _, ok := limiter.reserve(now.Add(loginWindow)); !ok {
-		t.Fatal("a janela seguinte deveria aceitar de novo")
-	}
-}
+	"bindnet/backend/internal/auth/limits"
+)
 
 func TestLoginBlocksGuessing(t *testing.T) {
 	admin, err := newAdministrator("admin", "senha-de-teste")
@@ -42,7 +28,7 @@ func TestLoginBlocksGuessing(t *testing.T) {
 	if login("admin", "10.0.0.1").Code != http.StatusNoContent {
 		t.Fatal("um erro isolado nao pode impedir o login")
 	}
-	for i := 0; i < loginMaxFailures; i++ {
+	for i := 0; i < limits.WindowAttempts; i++ {
 		if code := login("outro", "10.0.0.1").Code; code != http.StatusUnauthorized {
 			t.Fatalf("tentativa %d: status %d", i+1, code)
 		}

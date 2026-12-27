@@ -5,50 +5,14 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"strconv"
-	"time"
 )
-
-const maxLoginBody = 4 << 10
-
-type credentials struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-}
 
 type auditRecorder interface {
 	Record(context.Context, string, string, map[string]any)
 }
 
 func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder) {
-	limiter := &loginLimiter{}
-	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
-		var c credentials
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLoginBody)).Decode(&c); err != nil {
-			http.Error(w, "corpo invalido", http.StatusBadRequest)
-			return
-		}
-		if wait, ok := limiter.reserve(time.Now()); !ok {
-			w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-			http.Error(w, "muitas tentativas de login; aguarde um minuto e tente de novo", http.StatusTooManyRequests)
-			return
-		}
-		if c.Username != admin.Username || !admin.validPassword(c.Password) {
-			http.Error(w, "usuario ou senha invalidos", http.StatusUnauthorized)
-			return
-		}
-		limiter.reset()
-		opened, err := newSession(admin.Username)
-		if err == nil {
-			err = renew(w, r, admin, opened)
-		}
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		aud.Record(r.Context(), "login", admin.Username, nil)
-		w.WriteHeader(http.StatusNoContent)
-	})
+	registerLogin(mux, admin, aud)
 
 	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		leaving, _ := current(r, admin)
