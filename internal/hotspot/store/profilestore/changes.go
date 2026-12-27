@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 
-	"bindnet/backend/internal/hotspot/store/commstore"
 	"bindnet/backend/internal/hotspot/store/limitstore"
 	"bindnet/backend/internal/hotspot/store/pgerr"
 )
@@ -13,12 +12,6 @@ import (
 // quando o nome ja esta em uso por outro perfil (violacao da constraint
 // UNIQUE em hotspot_profiles.name) - o handler HTTP traduz isso pra 409.
 var ErrNameTaken = errors.New("ja existe um perfil com esse nome")
-
-// ErrIsDefault e devolvido por DeleteProfile quando o
-// alvo e o perfil "Padrao" semeado pela migration - protegido a nivel
-// de app (nao ha CHECK no banco que impeca deletar a linha is_default,
-// so o indice unico que garante no maximo um is_default=true).
-var ErrIsDefault = errors.New("o perfil padrao nao pode ser removido")
 
 func InsertProfile(db *sql.DB, req ProfileRequest) (Profile, error) {
 	req.Limits = limitstore.NormalizeDeviceLimitUnits(req.Limits)
@@ -76,40 +69,4 @@ func UpdateProfile(db *sql.DB, id string, req ProfileRequest) (Profile, bool, er
 		return Profile{}, false, err
 	}
 	return profile, true, nil
-}
-
-// DeleteProfile reatribui todo dispositivo vinculado ao perfil Padrao
-// antes de apagar - nunca deixa hotspot_device_info.profile_id
-// apontando para um perfil que nao existe mais.
-func DeleteProfile(db *sql.DB, id string) error {
-	var isDefault bool
-	if err := db.QueryRow(`SELECT is_default FROM hotspot_profiles WHERE id = $1`, id).Scan(&isDefault); err == sql.ErrNoRows {
-		return nil
-	} else if err != nil {
-		return err
-	}
-	if isDefault {
-		return ErrIsDefault
-	}
-
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.Exec(`UPDATE hotspot_device_info SET profile_id = $1 WHERE profile_id = $2`, DefaultProfileID, id); err != nil {
-		return err
-	}
-	// Regras de comunicacao que referenciam o perfil sao removidas na
-	// mesma transacao (refs polimorficas, sem FK no banco - ver
-	// store/commstore/rules.go): regra orfa apontando pra perfil apagado
-	// nunca deve sobrar avaliavel no motor de isolamento.
-	if err := commstore.DeleteCommRulesForProfileTx(tx, id); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM hotspot_profiles WHERE id = $1`, id); err != nil {
-		return err
-	}
-	return tx.Commit()
 }

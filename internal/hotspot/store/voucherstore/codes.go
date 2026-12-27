@@ -9,14 +9,12 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
-	"fmt"
+	"errors"
 	"strings"
-
-	"bindnet/backend/internal/hotspot/store/pgerr"
 )
 
 // generateVoucherCode gera um codigo de 12 caracteres hexadecimais
-// (96 bits de entropia via crypto/rand, mesma primitiva usada em
+// (48 bits de entropia via crypto/rand, mesma primitiva usada em
 // admin.go para segredos), formatado em grupos de 4 pra facilitar
 // digitacao manual: XXXX-XXXX-XXXX.
 func generateVoucherCode() (string, error) {
@@ -40,30 +38,27 @@ func GenerateBatchID() (string, error) {
 	return hex.EncodeToString(raw), nil
 }
 
-// InsertWithRetry tenta algumas vezes em caso de colisao de
-// codigo (extremamente improvavel com 96 bits de entropia, mas o custo
-// de tratar e minimo) antes de desistir.
-func InsertWithRetry(db *sql.DB, batchID string, amountBytes int64, note string) (Voucher, error) {
-	var lastErr error
+// Insert grava um voucher novo do lote. Uma colisao de codigo (extremamente
+// improvavel) tenta outro; ON CONFLICT evita que ela estrague a transacao.
+func Insert(tx *sql.Tx, batchID string, terms Terms, note string) (Voucher, error) {
 	for attempt := 0; attempt < 5; attempt++ {
 		code, err := generateVoucherCode()
 		if err != nil {
 			return Voucher{}, err
 		}
-		var v Voucher
-		err = db.QueryRow(`
-			INSERT INTO hotspot_vouchers (code, batch_id, amount_bytes, note)
-			VALUES ($1, $2, $3, NULLIF($4, ''))
-			RETURNING code, batch_id, amount_bytes, status, COALESCE(note, ''), created_at
-		`, code, batchID, amountBytes, note).Scan(&v.Code, &v.BatchID, &v.AmountBytes, &v.Status, &v.Note, &v.CreatedAt)
-		if err == nil {
-			return v, nil
-		}
-		if pgerr.IsUniqueViolation(err) {
-			lastErr = err
+		v := Voucher{Code: code, BatchID: batchID, Terms: terms, Note: note}
+		err = tx.QueryRow(`
+			INSERT INTO hotspot_vouchers (code, batch_id, amount_bytes, note, profile_id, activation_expires_at,
+			                              subscription_duration_value, subscription_duration_unit)
+			VALUES ($1, $2, $3, NULLIF($4, ''), $5, $6, $7, $8)
+			ON CONFLICT (code) DO NOTHING
+			RETURNING status, created_at
+		`, code, batchID, terms.AmountBytes, note, terms.ProfileID, terms.ActivationExpiresAt,
+			terms.SubscriptionDurationValue, terms.SubscriptionDurationUnit).Scan(&v.Status, &v.CreatedAt)
+		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
-		return Voucher{}, err
+		return v, err
 	}
-	return Voucher{}, fmt.Errorf("falha ao gerar codigo de voucher unico: %w", lastErr)
+	return Voucher{}, errors.New("falha ao gerar codigo de voucher unico")
 }

@@ -40,7 +40,10 @@ func StartLoop(db *sql.DB, worker *workerapi.Client, audit *audit.Client, interv
 }
 
 func reconcileHotspotOnce(ctx context.Context, db *sql.DB, worker *workerapi.Client, audit *audit.Client, startingSince *time.Time) {
-	// Estado do servico primeiro: nao ha o que reconciliar por dispositivo
+	// Antes de tudo, e mesmo com o hotspot parado: o prazo de uma subscricao e
+	// uma data. O resto do ciclo aplica logo o perfil que ficou.
+	expireSubscriptions(ctx, db, audit)
+	// Estado do servico a seguir: nao ha o que reconciliar por dispositivo
 	// enquanto o AP nao estiver realmente no ar.
 	if !reconcileHotspotService(ctx, db, worker, audit, startingSince) {
 		return

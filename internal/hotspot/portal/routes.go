@@ -24,13 +24,15 @@ import (
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/hotspot/credit"
 	"bindnet/backend/internal/hotspot/credit/ledger"
-	"bindnet/backend/internal/hotspot/store/limitstore"
 	"bindnet/backend/internal/hotspot/vouchers"
+	"bindnet/backend/internal/hotspot/vouchers/redemption"
 	"bindnet/backend/internal/workerapi"
 )
 
 type hotspotPortalRedeemRequest struct {
 	Code string `json:"code"`
+	// ConfirmSwitch: a pessoa ja aceitou perder o perfil que tem.
+	ConfirmSwitch bool `json:"confirmSwitch"`
 }
 
 func RegisterRoutes(mux *http.ServeMux, db *sql.DB, worker *workerapi.Client, audit *audit.Client) {
@@ -60,8 +62,16 @@ func RegisterRoutes(mux *http.ServeMux, db *sql.DB, worker *workerapi.Client, au
 			http.Error(w, "campo 'code' obrigatorio", http.StatusBadRequest)
 			return
 		}
-		account, err := redeemPortalVoucher(r.Context(), db, worker, audit, req.Code, mac)
-		if errors.Is(err, vouchers.ErrInvalid) {
+		result, err := redeemPortalVoucher(r.Context(), db, worker, audit, req.Code, mac, req.ConfirmSwitch)
+		var conflict *redemption.Conflict
+		if errors.As(err, &conflict) {
+			// O campo "conflict" distingue este 409 do de codigo invalido.
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			_ = json.NewEncoder(w).Encode(conflict)
+			return
+		}
+		if errors.Is(err, vouchers.ErrInvalid) || errors.Is(err, vouchers.ErrNotSpent) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		}
@@ -70,9 +80,7 @@ func RegisterRoutes(mux *http.ServeMux, db *sql.DB, worker *workerapi.Client, au
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		// vouchers.Redeem ja forca o dispositivo para o tipo credito (ver
-		// vouchers/routes.go) - sem necessidade de reler profilestore.EffectiveDeviceLimits.
-		_ = json.NewEncoder(w).Encode(credit.NewResponse(account, limitstore.LimitTypeCredit))
+		_ = json.NewEncoder(w).Encode(credit.NewResponse(result.Account, result.LimitType))
 	})
 
 	mux.HandleFunc("GET /api/hotspot/portal/credit/history", func(w http.ResponseWriter, r *http.Request) {
@@ -96,17 +104,20 @@ func RegisterRoutes(mux *http.ServeMux, db *sql.DB, worker *workerapi.Client, au
 // voucherGuesses: o codigo tem 48 bits e o portal nao pede sessao.
 var voucherGuesses = &vouchers.Guesses{}
 
-func redeemPortalVoucher(ctx context.Context, db *sql.DB, worker *workerapi.Client, audit *audit.Client, code, mac string) (ledger.Account, error) {
+func redeemPortalVoucher(ctx context.Context, db *sql.DB, worker *workerapi.Client, audit *audit.Client, code, mac string, confirmSwitch bool) (redemption.Result, error) {
 	now := time.Now()
 	if voucherGuesses.Blocked(mac, now) {
-		return ledger.Account{}, vouchers.ErrTooManyGuesses
+		return redemption.Result{}, vouchers.ErrTooManyGuesses
 	}
-	account, err := vouchers.Redeem(ctx, db, worker, strings.TrimSpace(code), mac)
+	result, err := redemption.Redeem(ctx, db, worker, strings.TrimSpace(code), mac, confirmSwitch)
 	if errors.Is(err, vouchers.ErrInvalid) {
 		voucherGuesses.Wrong(mac, now)
 	}
 	if err == nil {
 		audit.Record(ctx, "voucher_redeemed", mac, map[string]any{"code": code})
+		for _, event := range result.Events {
+			audit.Record(ctx, event.Type, mac, event.Details)
+		}
 	}
-	return account, err
+	return result, err
 }

@@ -3,6 +3,7 @@ package portal
 import (
 	"context"
 	"database/sql"
+	"time"
 
 	"bindnet/backend/internal/hotspot/blocklist"
 	"bindnet/backend/internal/hotspot/credit"
@@ -10,6 +11,7 @@ import (
 	"bindnet/backend/internal/hotspot/store/devicestore"
 	"bindnet/backend/internal/hotspot/store/limitstore"
 	"bindnet/backend/internal/hotspot/store/profilestore"
+	"bindnet/backend/internal/hotspot/store/subscriptionstore"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -23,6 +25,8 @@ type hotspotPortalMeResponse struct {
 	BalanceBytes    int64                  `json:"balanceBytes"`
 	PlafondBytes    *int64                 `json:"plafondBytes"`
 	QuotaPeriods    []quota.PeriodResponse `json:"quotaPeriods,omitempty"`
+	// Fim do perfil comprado com voucher; ausente = sem prazo.
+	SubscriptionExpiresAt *time.Time `json:"subscriptionExpiresAt,omitempty"`
 }
 
 func portalMeResponse(ctx context.Context, db *sql.DB, worker *workerapi.Client, mac string) (hotspotPortalMeResponse, error) {
@@ -67,6 +71,13 @@ func portalMeResponse(ctx context.Context, db *sql.DB, worker *workerapi.Client,
 		BalanceBytes:    account.BalanceBytes,
 		PlafondBytes:    account.PlafondBytes,
 		QuotaPeriods:    quotaPeriods,
+	}
+	subscription, err := subscriptionstore.Active(db, mac)
+	if err != nil {
+		return hotspotPortalMeResponse{}, err
+	}
+	if subscription != nil {
+		response.SubscriptionExpiresAt = subscription.ExpiresAt
 	}
 	if info.Alias.Valid {
 		response.Alias = info.Alias.String

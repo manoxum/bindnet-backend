@@ -1,7 +1,6 @@
-// vouchers/batches.go gerencia a emissao em lote de vouchers -
-// um lote agrupa todos os vouchers criados numa mesma chamada de
-// emissao (vouchers/routes.go) para permitir listar e imprimir a
-// emissao inteira de uma vez no painel.
+// vouchers/batches.go le os lotes de vouchers - um lote agrupa todos os
+// vouchers criados numa mesma emissao (vouchers/issue.go) para permitir listar
+// e imprimir a emissao inteira de uma vez no painel.
 package vouchers
 
 import (
@@ -12,8 +11,8 @@ import (
 )
 
 type hotspotVoucherBatch struct {
-	ID            string    `json:"id"`
-	AmountBytes   int64     `json:"amountBytes"`
+	ID string `json:"id"`
+	voucherstore.Terms
 	AmountUnit    string    `json:"amountUnit"`
 	Quantity      int       `json:"quantity"`
 	Note          string    `json:"note,omitempty"`
@@ -21,19 +20,29 @@ type hotspotVoucherBatch struct {
 	ActiveCount   int       `json:"activeCount"`
 	RedeemedCount int       `json:"redeemedCount"`
 	RevokedCount  int       `json:"revokedCount"`
+	ExpiredCount  int       `json:"expiredCount"`
+}
+
+const batchQuery = `
+	SELECT t.id, t.amount_unit, t.quantity, COALESCE(t.note, ''), t.created_at,
+	       c.active, c.redeemed, c.revoked, c.expired, ` + voucherstore.TermsColumns + `
+	FROM hotspot_voucher_batches t
+	LEFT JOIN hotspot_profiles p ON p.id = t.profile_id
+	CROSS JOIN LATERAL (
+		SELECT COUNT(*) FILTER (WHERE s = 'active') AS active, COUNT(*) FILTER (WHERE s = 'redeemed') AS redeemed,
+		       COUNT(*) FILTER (WHERE s = 'revoked') AS revoked, COUNT(*) FILTER (WHERE s = 'expired') AS expired
+		FROM (SELECT ` + voucherstore.StatusSQL + ` AS s FROM hotspot_vouchers v WHERE v.batch_id = t.id) states
+	) c`
+
+func scanBatch(row interface{ Scan(...any) error }) (hotspotVoucherBatch, error) {
+	var b hotspotVoucherBatch
+	err := row.Scan(append([]any{&b.ID, &b.AmountUnit, &b.Quantity, &b.Note, &b.CreatedAt,
+		&b.ActiveCount, &b.RedeemedCount, &b.RevokedCount, &b.ExpiredCount}, b.Terms.Dest()...)...)
+	return b, err
 }
 
 func listVoucherBatches(db *sql.DB) ([]hotspotVoucherBatch, error) {
-	rows, err := db.Query(`
-		SELECT b.id, b.amount_bytes, b.amount_unit, b.quantity, COALESCE(b.note, ''), b.created_at,
-		       COUNT(*) FILTER (WHERE v.status = 'active') AS active_count,
-		       COUNT(*) FILTER (WHERE v.status = 'redeemed') AS redeemed_count,
-		       COUNT(*) FILTER (WHERE v.status = 'revoked') AS revoked_count
-		FROM hotspot_voucher_batches b
-		LEFT JOIN hotspot_vouchers v ON v.batch_id = b.id
-		GROUP BY b.id
-		ORDER BY b.created_at DESC
-	`)
+	rows, err := db.Query(batchQuery + ` ORDER BY t.created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -41,9 +50,8 @@ func listVoucherBatches(db *sql.DB) ([]hotspotVoucherBatch, error) {
 
 	batches := []hotspotVoucherBatch{}
 	for rows.Next() {
-		var b hotspotVoucherBatch
-		if err := rows.Scan(&b.ID, &b.AmountBytes, &b.AmountUnit, &b.Quantity, &b.Note, &b.CreatedAt,
-			&b.ActiveCount, &b.RedeemedCount, &b.RevokedCount); err != nil {
+		b, err := scanBatch(rows)
+		if err != nil {
 			return nil, err
 		}
 		batches = append(batches, b)
@@ -52,49 +60,15 @@ func listVoucherBatches(db *sql.DB) ([]hotspotVoucherBatch, error) {
 }
 
 func getVoucherBatch(db *sql.DB, id string) (hotspotVoucherBatch, error) {
-	var b hotspotVoucherBatch
-	err := db.QueryRow(`
-		SELECT b.id, b.amount_bytes, b.amount_unit, b.quantity, COALESCE(b.note, ''), b.created_at,
-		       COUNT(*) FILTER (WHERE v.status = 'active') AS active_count,
-		       COUNT(*) FILTER (WHERE v.status = 'redeemed') AS redeemed_count,
-		       COUNT(*) FILTER (WHERE v.status = 'revoked') AS revoked_count
-		FROM hotspot_voucher_batches b
-		LEFT JOIN hotspot_vouchers v ON v.batch_id = b.id
-		WHERE b.id = $1
-		GROUP BY b.id
-	`, id).Scan(&b.ID, &b.AmountBytes, &b.AmountUnit, &b.Quantity, &b.Note, &b.CreatedAt,
-		&b.ActiveCount, &b.RedeemedCount, &b.RevokedCount)
-	return b, err
+	return scanBatch(db.QueryRow(batchQuery+` WHERE t.id = $1`, id))
 }
 
-// insertVoucherBatch cria o registro do lote e, em seguida, os
-// vouchers vinculados a ele - agrupamento que permite listar e
-// imprimir a emissao inteira de uma vez (ver HotspotVouchersCard e
-// HotspotVoucherBatchDetail no frontend).
-func insertVoucherBatch(db *sql.DB, quantity int, amountBytes int64, amountUnit, note string) (hotspotVoucherBatch, []voucherstore.Voucher, error) {
-	batchID, err := voucherstore.GenerateBatchID()
-	if err != nil {
-		return hotspotVoucherBatch{}, nil, err
-	}
-	var batch hotspotVoucherBatch
-	err = db.QueryRow(`
-		INSERT INTO hotspot_voucher_batches (id, amount_bytes, amount_unit, quantity, note)
-		VALUES ($1, $2, $3, $4, NULLIF($5, ''))
-		RETURNING id, amount_bytes, amount_unit, quantity, COALESCE(note, ''), created_at
-	`, batchID, amountBytes, amountUnit, quantity, note).Scan(
-		&batch.ID, &batch.AmountBytes, &batch.AmountUnit, &batch.Quantity, &batch.Note, &batch.CreatedAt)
-	if err != nil {
-		return hotspotVoucherBatch{}, nil, err
-	}
-	batch.ActiveCount = quantity
-
-	vouchers := make([]voucherstore.Voucher, 0, quantity)
-	for i := 0; i < quantity; i++ {
-		voucher, err := voucherstore.InsertWithRetry(db, batchID, amountBytes, note)
-		if err != nil {
-			return hotspotVoucherBatch{}, nil, err
-		}
-		vouchers = append(vouchers, voucher)
-	}
-	return batch, vouchers, nil
+func insertBatch(tx *sql.Tx, b *hotspotVoucherBatch) error {
+	return tx.QueryRow(`
+		INSERT INTO hotspot_voucher_batches (id, amount_bytes, amount_unit, quantity, note, profile_id, activation_expires_at,
+		                                     subscription_duration_value, subscription_duration_unit)
+		VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8, $9)
+		RETURNING created_at
+	`, b.ID, b.AmountBytes, b.AmountUnit, b.Quantity, b.Note, b.ProfileID, b.ActivationExpiresAt,
+		b.SubscriptionDurationValue, b.SubscriptionDurationUnit).Scan(&b.CreatedAt)
 }
