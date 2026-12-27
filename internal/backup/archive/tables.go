@@ -72,6 +72,8 @@ var tables = []table{
 	{name: "mesh_session_media"},
 	{name: "mesh_relay_offers"},
 	{name: "mesh_relay_peers", where: "FALSE"},
+	// A camara e o micro autorizam-se outra vez no celular: uma copia antiga nao pode repor o que ele revogou.
+	{name: "mesh_phone_devices", where: "FALSE"},
 	{name: "phone_mesh_visibility"},
 	{name: "app_integrations"},
 	{name: "vpn_settings"},
