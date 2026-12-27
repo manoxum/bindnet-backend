@@ -2,7 +2,6 @@ package remotecontrol
 
 import (
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 
@@ -10,7 +9,6 @@ import (
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/remotecontrol/history"
-	"bindnet/backend/internal/remotecontrol/sound"
 	"bindnet/backend/internal/remotecontrol/stun"
 )
 
@@ -51,10 +49,8 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 	registerActions(mux, admin, s, s.display, aud)
 	registerActions(mux, admin, s, s, aud)
 	mux.HandleFunc("GET /api/remote-control", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
-		nodes, err := s.Nodes(r.Context())
-		screens, screensErr := s.HomeScreens(r.Context())
-		group, soundErr := sound.Load(r.Context(), s.db)
-		reply(w, map[string]any{"nodes": nodes, "agent": s.Status(), "screens": screens, "sound": group}, errors.Join(err, screensErr, soundErr))
+		everything, err := s.overview(r.Context())
+		reply(w, everything, err)
 	}))
 	registerScreens(mux, admin, s, aud)
 	registerSound(mux, admin, s, aud)
@@ -80,6 +76,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 	}))
 	registerVault(mux, admin, s, aud)
 	registerSpeed(mux, admin, s, aud)
+	registerGuests(mux, admin, s, aud)
 	registerMedia(mux, admin, s, pairings, aud)
 	registerGateway(mux, s, pairings)
 	stun.RegisterRoutes(mux, admin, s.db, aud, s.wake)
