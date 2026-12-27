@@ -14,7 +14,6 @@ import (
 	"bindnet/backend/internal/files/peers/mailbox"
 	"bindnet/backend/internal/files/reply"
 	"bindnet/backend/internal/files/storage"
-	"bindnet/backend/internal/pairing"
 )
 
 type countReader struct {
@@ -43,9 +42,14 @@ func (p *Peers) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proof := r.URL.Query().Get(channel.ClipQuery)
-	// Quem diz o SHA-256 prova quem e antes de ocupar disco; os outros so no fim.
+	// Prova quem e antes de ocupar disco. Uma versao que nao diga o SHA-256 so se
+	// podia conferir no fim, depois de guardar ate 128 MB de quem quisesse.
 	announced, err := channel.Announced(pr, r, name, size, to, started)
-	if err != nil || (announced != "" && proof != "" && !channel.ClipProven(pr, channel.Canonical(name, size, announced, to), proof)) {
+	if err == nil && announced == "" {
+		http.Error(w, "o envio não traz o SHA-256 do conteúdo: atualize o Bindnet que envia", http.StatusUpgradeRequired)
+		return
+	}
+	if err != nil || (proof != "" && !channel.ClipProven(pr, channel.Canonical(name, size, announced, to), proof)) {
 		http.Error(w, "assinatura inválida", http.StatusUnauthorized)
 		return
 	}
@@ -71,12 +75,9 @@ func (p *Peers) receive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "envio interrompido", http.StatusBadRequest)
 		return
 	}
-	digest := hex.EncodeToString(hasher.Sum(nil))
-	signed := channel.Canonical(name, size, digest, to)
-	sigErr := pairing.SignedAt(pr, r.Method, r.URL.Path, r.Header.Get(pairing.HeaderTimestamp), r.Header.Get(pairing.HeaderSignature), signed, started)
-	if counted.n != size || sigErr != nil || (announced != "" && announced != digest) || (proof != "" && !channel.ClipProven(pr, signed, proof)) {
+	if counted.n != size || hex.EncodeToString(hasher.Sum(nil)) != announced {
 		_ = p.Store.Blobs.Delete(storage.Bucket, key)
-		http.Error(w, "assinatura ou tamanho inválidos", http.StatusUnauthorized)
+		http.Error(w, "o conteúdo não é o que foi anunciado", http.StatusUnauthorized)
 		return
 	}
 	contentType := naming.ContentTypeOf(name)

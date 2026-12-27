@@ -107,9 +107,14 @@ func TestAForgedUploadIsRefusedBeforeItIsStored(t *testing.T) {
 		signature, query string
 		want             int
 		read             bool
-	}{{strings.Repeat("00", 32), "", http.StatusUnauthorized, false}, {good, "&clip=" + strings.Repeat("00", 32), http.StatusUnauthorized, false}, {good, "&clip=" + proof, http.StatusOK, true}} {
+	}{
+		{good, "", http.StatusUpgradeRequired, false}, // sem o SHA-256 anunciado nada se guarda
+		{strings.Repeat("00", 32), "&sha256=" + digest, http.StatusUnauthorized, false},
+		{good, "&sha256=" + digest + "&clip=" + strings.Repeat("00", 32), http.StatusUnauthorized, false},
+		{good, "&sha256=" + digest + "&clip=" + proof, http.StatusOK, true},
+	} {
 		body := &watchedBody{}
-		r := httptest.NewRequest("PUT", path+"?name=a.jpg&size=4&sha256="+digest+c.query, io.LimitReader(body, 4))
+		r := httptest.NewRequest("PUT", path+"?name=a.jpg&size=4"+c.query, io.LimitReader(body, 4))
 		r.ContentLength = 4
 		r.Header.Set(pairing.HeaderPairingID, meshPhone)
 		r.Header.Set(pairing.HeaderTimestamp, strconv.FormatInt(now, 10))
