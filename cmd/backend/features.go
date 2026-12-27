@@ -72,6 +72,7 @@ func registerFeatures(deps featureDeps) {
 	go control.History().Run(ctx, 5*time.Second)
 	go control.RunGateway(ctx, deps.pairings, 5*time.Second)
 	go control.Displays().RunLoop(ctx, 5*time.Second)
+	registerFolders(ctx, deps)
 	mobileapp.RegisterRoutes(deps.mux, deps.admin, deps.pairings, "/usr/local/share/bindnet/mobileapp")
 	mobileportal.RegisterRoutes(deps.mux, deps.pairings, hotspot.NewPortal(deps.db, deps.worker, deps.audit))
 	notify.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
