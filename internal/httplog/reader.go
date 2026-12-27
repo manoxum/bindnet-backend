@@ -80,26 +80,38 @@ func (s *Service) Read(cursor int64, filter Filter, limit int) ([]Request, int64
 	if cursor == 0 && size > maxScanBytes {
 		start = size - maxScanBytes
 	}
-	if _, err := file.Seek(start, io.SeekStart); err != nil {
-		return nil, cursor, err
-	}
 	requests := []Request{}
-	reader := bufio.NewReaderSize(io.LimitReader(file, size-start), 64<<10)
-	read := start
-	for {
-		line, err := reader.ReadBytes('\n')
-		if err != nil {
-			break // linha incompleta: fica para o proximo pedido
-		}
-		read += int64(len(line))
-		if r, ok := parseLine(line); ok && filter.match(r) {
+	read, err := scanLines(file, start, size, func(r Request) {
+		if filter.match(r) {
 			requests = append(requests, r)
 		}
+	})
+	if err != nil {
+		return nil, cursor, err
 	}
 	if len(requests) > limit {
 		requests = requests[len(requests)-limit:]
 	}
 	return requests, read, nil
+}
+
+// scanLines entrega cada pedido entre start e size e devolve onde parou.
+func scanLines(file *os.File, start, size int64, visit func(Request)) (int64, error) {
+	if _, err := file.Seek(start, io.SeekStart); err != nil {
+		return start, err
+	}
+	reader := bufio.NewReaderSize(io.LimitReader(file, size-start), 64<<10)
+	read := start
+	for {
+		line, err := reader.ReadBytes('\n')
+		if err != nil {
+			return read, nil // linha incompleta: fica para o proximo pedido
+		}
+		read += int64(len(line))
+		if r, ok := parseLine(line); ok {
+			visit(r)
+		}
+	}
 }
 
 func parseLine(line []byte) (Request, bool) {

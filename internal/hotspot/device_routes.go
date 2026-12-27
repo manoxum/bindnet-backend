@@ -51,7 +51,8 @@ func RegisterHotspotDeviceSpeedHistoryRoutes(mux *http.ServeMux, admin *auth.Adm
 	speed.RegisterHistoryRoutes(mux, admin, store)
 }
 
-// RegisterHotspotDailyUsageRoutes regista o consumo diario.
+// RegisterHotspotDailyUsageRoutes regista o consumo por dia e por hora da semana.
 func RegisterHotspotDailyUsageRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB) {
 	usage.RegisterDailyRoutes(mux, admin, db)
+	usage.RegisterWeeklyRoutes(mux, admin, db)
 }

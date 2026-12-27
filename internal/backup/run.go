@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"bindnet/backend/internal/backup/history"
 	"bindnet/backend/internal/backup/settings"
 	"bindnet/backend/internal/backup/targets"
 	"bindnet/backend/internal/notify"
@@ -30,7 +31,7 @@ func (s *Service) RunNow(ctx context.Context) error {
 	}
 	data, err := s.Build(ctx, cfg.Passphrase)
 	if err != nil {
-		settings.RecordRunResult(ctx, s.db, err.Error())
+		s.recordResult(ctx, err.Error(), 0)
 		return err
 	}
 	name := fileName(time.Now())
@@ -46,12 +47,21 @@ func (s *Service) RunNow(ctx context.Context) error {
 		s.prune(ctx, dest, cfg.KeepCount)
 	}
 	errText := strings.Join(failures, "; ")
-	settings.RecordRunResult(ctx, s.db, errText)
+	s.recordResult(ctx, errText, len(data))
 	if errText != "" {
 		notify.Send(ctx, s.db, "⚠️ Cópia de segurança com falhas", errText)
 		return errors.New(errText)
 	}
 	return nil
+}
+
+// recordResult guarda o resultado na configuracao e no historico. Uma falha a
+// gravar o historico nao torna a copia falhada.
+func (s *Service) recordResult(ctx context.Context, errText string, sizeBytes int) {
+	settings.RecordRunResult(ctx, s.db, errText)
+	if err := history.Record(ctx, s.db, errText, sizeBytes, time.Now()); err != nil {
+		log.Printf("[backend] copias: falha ao gravar o historico: %v", err)
+	}
 }
 
 // prune apaga, no destino, as copias alem das keep mais recentes.

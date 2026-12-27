@@ -12,7 +12,8 @@ type table struct {
 // do schema sao pangolin_account_* -> pangolin_accounts e
 // hotspot_vouchers -> hotspot_voucher_batches). Ficam de fora, de
 // proposito: trafego, historicos, sessoes, consultas DNS, eventos do
-// monitor, consumo diario, simulacoes de rede, peers descobertos,
+// monitor, consumo por dia e por hora, contagens de consultas e de
+// verificacoes, resultados das copias, simulacoes de rede, peers descobertos,
 // ligacoes IP->plano (republicadas a cada 15 s) e ficheiros partilhados
 // (os metadados nao servem sem os ficheiros em disco). backup_config tambem
 // fica de fora: restaurar nao mexe nos destinos nem na frase-passe atuais.
