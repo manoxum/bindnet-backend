@@ -37,7 +37,7 @@ func (s *Service) Integrate(ctx context.Context, appID string, replace bool) (Vi
 	if !instance.Running {
 		return View{}, fmt.Errorf("%w: o container %s está parado", ErrInvalid, instance.Container)
 	}
-	zone, err := s.primaryZone(ctx)
+	zone, err := s.PrimaryZone(ctx)
 	if err != nil {
 		return View{}, err
 	}

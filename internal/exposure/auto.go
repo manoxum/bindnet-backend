@@ -63,6 +63,7 @@ func (s *Service) Reconcile(ctx context.Context) (ReconcileResult, error) {
 	if registry.AutoExposeEnabled(config) {
 		hosts, wildcards := dns.NginxNames(s.root)
 		desired = desiredAuto(append(hosts, wildcards...), naming.LocalTLDs(config[dns.KeyLocalTLDs]), zones)
+		s.dropExcluded(ctx, desired)
 	}
 
 	taken := takenNames(existing)
