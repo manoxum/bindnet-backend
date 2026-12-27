@@ -3,6 +3,7 @@ package inbound
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/respond"
@@ -16,7 +17,12 @@ func registerInbox(mux *http.ServeMux, s *Inbound) {
 			http.Error(w, "corpo inválido", http.StatusBadRequest)
 			return
 		}
-		identity, status, err := s.Request(r.Context(), protocol.RequestSource(r), m)
+		source := protocol.RequestSource(r)
+		if !s.requests.allow(source, time.Now()) {
+			http.Error(w, "pedidos de emparelhamento demais; tente daqui a uns minutos", http.StatusTooManyRequests)
+			return
+		}
+		identity, status, err := s.Request(r.Context(), source, m)
 		if err != nil {
 			http.Error(w, err.Error(), status)
 			return

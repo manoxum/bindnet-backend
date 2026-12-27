@@ -14,6 +14,7 @@ func TestRenderPicksUpstreamByOriginTLS(t *testing.T) {
 		"proxy_ssl_name $exposure_host;",
 		"proxy_set_header Host $exposure_host;",
 		"ssl_certificate /etc/nginx/ssl/tomatos.xcosta.bnet.com/server.crt;",
+		"proxy_set_header X-Bindnet-TLS-Name $ssl_server_name;",
 	} {
 		if !strings.Contains(tls, want) {
 			t.Fatalf("config TLS sem %q:\n%s", want, tls)

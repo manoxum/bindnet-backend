@@ -11,7 +11,8 @@ import (
 // expostos na malha so atendem este computador e Bindnets emparelhados a
 // quem o nome foi oferecido. hostVar e a variavel com o nome pedido;
 // entrance diz por que entrada do emparelhamento veio o pedido: "gateway"
-// (internet) ou "direct" (nunca contam como locais); "" num site comum.
+// (internet) ou "direct" (nunca contam como locais); "" num site comum. O
+// nome com que o TLS foi aberto vai junto: o Host la dentro pode ser outro.
 func AuthorizeLocation(hostVar, entrance string) string {
 	via := ""
 	if entrance != "" {
@@ -24,6 +25,7 @@ func AuthorizeLocation(hostVar, entrance string) string {
         proxy_set_header Content-Length "";
         proxy_set_header X-Original-Host %s;
         proxy_set_header X-Original-IP $remote_addr;
+        proxy_set_header X-Bindnet-TLS-Name $ssl_server_name;
         proxy_set_header X-Bindnet-Pairing $http_x_bindnet_pairing;
 %s    }
 `, config.Getenv("BACKEND_PORT", "8090"), hostVar, via)

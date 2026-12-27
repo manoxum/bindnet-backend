@@ -2,6 +2,8 @@ package auth
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
+	"encoding/hex"
 	"maps"
 	"net/http"
 	"strings"
@@ -69,4 +71,26 @@ func (a *Administrator) markEnded(s session) error {
 		return nil
 	}
 	return saveAdmin(a.path, a)
+}
+
+// endAll termina todas as sessoes de uma vez: troca o segredo que assina os
+// tokens. E a unica forma de acabar com os tokens antigos, sem identificador.
+func (a *Administrator) endAll() error {
+	secret := make([]byte, 32)
+	if _, err := rand.Read(secret); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	previous, ended := a.SecretHex, a.Ended
+	a.SecretHex, a.Ended = hex.EncodeToString(secret), nil
+	if a.path == "" {
+		return nil
+	}
+	// Sem ficar guardado, um reinicio devolvia a validade aos tokens antigos.
+	if err := saveAdmin(a.path, a); err != nil {
+		a.SecretHex, a.Ended = previous, ended
+		return err
+	}
+	return nil
 }

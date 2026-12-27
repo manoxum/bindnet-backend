@@ -75,14 +75,24 @@ func sign(payloadB64 string, secret []byte) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// current e a sessao do pedido, se ainda valer.
-func current(r *http.Request, admin *Administrator) (session, bool) {
+// sessions devolve todas as sessoes ainda validas que o pedido traz: o browser
+// pode ter os dois nomes de cookie, cada um com a sua.
+func sessions(r *http.Request, admin *Administrator) []session {
+	var valid []session
 	for _, name := range []string{secureCookieName, sessionCookieName} {
 		if cookie, err := r.Cookie(name); err == nil {
 			if s, ok := validateToken(cookie.Value, admin.secret(), time.Now()); ok && !admin.ended(s.ID) && !admin.legacyClosed(r, s) {
-				return s, true
+				valid = append(valid, s)
 			}
 		}
+	}
+	return valid
+}
+
+// current e a sessao do pedido, se ainda valer.
+func current(r *http.Request, admin *Administrator) (session, bool) {
+	if valid := sessions(r, admin); len(valid) > 0 {
+		return valid[0], true
 	}
 	return session{}, false
 }

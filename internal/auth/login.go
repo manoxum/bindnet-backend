@@ -1,12 +1,9 @@
 package auth
 
 import (
-	"encoding/json"
 	"net/http"
-	"strconv"
-	"time"
 
-	"bindnet/backend/internal/auth/limits"
+	"bindnet/backend/internal/auth/device"
 	"bindnet/backend/internal/auth/secondstep"
 )
 
@@ -36,10 +33,10 @@ func UseSecondStep(mux *http.ServeMux, admin *Administrator, step *secondstep.Se
 
 // registerLogin liga a entrada: a senha primeiro, sempre; so depois se diz se
 // falta o segundo passo e que meios ha.
-func registerLogin(mux *http.ServeMux, admin *Administrator, aud auditRecorder) {
-	limiter := &limits.Window{}
+func registerLogin(mux *http.ServeMux, admin *Administrator, known *device.Known, aud auditRecorder) {
+	gate := &gate{known: known}
 	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
-		c, ok := checkPassword(w, r, admin, limiter)
+		c, ok := gate.check(w, r, admin)
 		if !ok {
 			return
 		}
@@ -62,6 +59,7 @@ func registerLogin(mux *http.ServeMux, admin *Administrator, aud auditRecorder) 
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		known.Remember(w, r, admin.secret(), overTLS(r))
 		aud.Record(r.Context(), "login", admin.Username, details)
 		w.WriteHeader(http.StatusNoContent)
 	})
@@ -69,7 +67,7 @@ func registerLogin(mux *http.ServeMux, admin *Administrator, aud auditRecorder) 
 	// Desafio para a passkey: tambem so depois da senha, para ninguem de fora
 	// saber que chaves ha.
 	mux.HandleFunc("POST /api/auth/login/passkey", func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := checkPassword(w, r, admin, limiter); !ok {
+		if _, ok := gate.check(w, r, admin); !ok {
 			return
 		}
 		if admin.step == nil {
@@ -83,23 +81,4 @@ func registerLogin(mux *http.ServeMux, admin *Administrator, aud auditRecorder) 
 		}
 		secondstep.Reply(w, offer)
 	})
-}
-
-func checkPassword(w http.ResponseWriter, r *http.Request, admin *Administrator, limiter *limits.Window) (credentials, bool) {
-	var c credentials
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLoginBody)).Decode(&c); err != nil {
-		http.Error(w, "corpo invalido", http.StatusBadRequest)
-		return c, false
-	}
-	if wait, ok := limiter.Reserve(time.Now()); !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		http.Error(w, "muitas tentativas de login; aguarde um minuto e tente de novo", http.StatusTooManyRequests)
-		return c, false
-	}
-	if c.Username != admin.Username || !admin.validPassword(c.Password) {
-		http.Error(w, "usuario ou senha invalidos", http.StatusUnauthorized)
-		return c, false
-	}
-	limiter.Reset()
-	return c, true
 }

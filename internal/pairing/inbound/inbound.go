@@ -20,6 +20,8 @@ type Inbound struct {
 	*node.Node
 	Sync  *reconcile.Reconciler
 	Relay *relay.Relay
+	// requests: o pedido de emparelhamento e a unica escrita aberta a quem nao esta emparelhado.
+	requests requestPace
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {

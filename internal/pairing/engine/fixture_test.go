@@ -122,3 +122,29 @@ func serveOn(t *testing.T, ip, port string, handler http.Handler) {
 	server.Start()
 	t.Cleanup(server.Close)
 }
+
+// checkServicesChannel: o que o agente traz dos celulares chega ao nginx com o
+// endereco deste computador. So conta como local o que nao veio pelo canal dos
+// emparelhados; por ele, cada site continua a pedir o token e a oferta.
+func checkServicesChannel(t *testing.T, s *Engine, token string) {
+	t.Helper()
+	netaddr.IsHostOwn = func(net.IP) bool { return true }
+	defer func() { netaddr.IsHostOwn = func(net.IP) bool { return false } }()
+	ask := func(token, host, tlsName string) bool {
+		r := httptest.NewRequest("GET", "/api/mesh/pairing/authorize", nil)
+		r.Header.Set(signing.HeaderToken, token)
+		r.Header.Set("X-Original-Host", host)
+		r.Header.Set("X-Original-IP", "10.91.0.1")
+		r.Header.Set("X-Bindnet-TLS-Name", tlsName)
+		return s.Gate.Authorize(context.Background(), r)
+	}
+	if !ask("", "outro.a.bnet.com", "outro.a.bnet.com") || !ask("", "outro.a.bnet.com", "") {
+		t.Fatal("o browser deste computador tem de passar sem token")
+	}
+	if ask("", "outro.a.bnet.com", netaddr.DirectDomain) || ask(token, "outro.a.bnet.com", netaddr.DirectDomain) {
+		t.Fatal("pelo canal dos emparelhados passou um nome que nao foi oferecido")
+	}
+	if !ask(token, "app.a.bnet.com", netaddr.DirectDomain) {
+		t.Fatal("pelo canal dos emparelhados, o nome oferecido tem de passar com o token")
+	}
+}

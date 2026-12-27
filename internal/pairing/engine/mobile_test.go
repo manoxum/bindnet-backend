@@ -91,6 +91,7 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	if !authorizeAs(s, signing.Token(id, shared), "app.a.bnet.com", "10.0.0.9") || authorizeAs(s, signing.Token(id, shared), "outro.a.bnet.com", "10.0.0.9") {
 		t.Fatal("autorizacao do token do celular errada")
 	}
+	checkServicesChannel(t, s, signing.Token(id, shared))
 	checkPhoneCertificate(t, s, mux, id, shared)
 	// Um nome local que nao esta exposto na malha tambem pode ser libertado; tudo
 	// inclui o que o computador passar a resolver depois.
