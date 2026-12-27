@@ -2,12 +2,12 @@ package engine
 
 import (
 	"context"
+	"net"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"testing"
 
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/pairtest"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -16,9 +16,8 @@ import (
 func TestAddChannelChecksReachability(t *testing.T) {
 	a, _, id, serverB := pairedNodes(t)
 	ctx := context.Background()
-	target, _ := url.Parse(serverB.URL)
-	serveOn(t, "127.0.0.4", a.Node.PanelPort, httputil.NewSingleHostReverseProxy(target)) // chega a B
-	serveOn(t, "127.0.0.6", a.Node.PanelPort, http.NotFoundHandler())                     // outro servidor
+	pairtest.Forward(t, "127.0.0.4:"+a.Node.PanelPort, serverB.Listener.Addr().String()) // chega a B
+	serveOn(t, "127.0.0.6", a.Node.PanelPort, http.NotFoundHandler())                    // outro servidor
 
 	if _, err := a.Actions.AddChannel(ctx, id, "127.0.0.5:8531"); err == nil {
 		t.Fatal("canal sem ninguem a escutar foi aceite")
@@ -57,4 +56,16 @@ func TestProbeChannelsMarksWorkingOne(t *testing.T) {
 			t.Fatalf("canal %s: funcional=%v erro=%q", status.Channel, status.Working, status.Error)
 		}
 	}
+}
+
+// privateIPv4 e um endereco de rede deste computador (o pedido so vai a esses).
+func privateIPv4(t *testing.T) string {
+	addresses, _ := net.InterfaceAddrs()
+	for _, address := range addresses {
+		if network, ok := address.(*net.IPNet); ok && network.IP.To4() != nil && network.IP.IsPrivate() {
+			return network.IP.String()
+		}
+	}
+	t.Skip("sem endereco de rede privado")
+	return ""
 }

@@ -15,6 +15,9 @@ import (
 // aceitacao fica guardada e ele le-a aqui; depois assina os pedidos (status,
 // /discover/routes) e envia o token do emparelhamento como os outros nos.
 
+// Esta leitura vai sem assinatura: ainda nao ha chave. Trocar o que ela diz nao
+// serve de nada, porque o codigo deixava de coincidir (ou a prova do QR falhava).
+
 // AcceptReply e a resposta a GET /{id}/accept: o estado e, quando o
 // pedido ja foi aceite, a aceitacao (chave publica, CA, oferta, canais).
 type AcceptReply struct {
@@ -31,7 +34,7 @@ func (s *Phones) Accepted(ctx context.Context, id string) (AcceptReply, int) {
 		return AcceptReply{}, http.StatusNotFound
 	}
 	reply := AcceptReply{State: p.State}
-	if p.State == model.StateActive && p.MobileAccept != "" {
+	if (p.State == model.StateActive || p.State == model.StateConfirming) && p.MobileAccept != "" {
 		var message protocol.AcceptMessage
 		if json.Unmarshal([]byte(p.MobileAccept), &message) != nil {
 			return AcceptReply{}, http.StatusInternalServerError

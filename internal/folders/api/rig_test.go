@@ -2,7 +2,6 @@ package api
 
 import (
 	"context"
-	"crypto/tls"
 	"database/sql"
 	"encoding/json"
 	"net"
@@ -84,6 +83,8 @@ func (r *rig) entrance(name, channel, source string) http.Handler {
 func newRig(t *testing.T) *rig {
 	r, ctx := &rig{}, t.Context()
 	certificate, ca := directCertificate(t)
+	// Cada um tem o seu papel: a assinatura de um lado nao serve ao outro.
+	roles := map[**side]string{&r.a: "issuer", &r.b: "receiver"}
 	for name, one := range map[string]**side{"BINDNET_TEST_DATABASE_URL_A": &r.a, "BINDNET_TEST_DATABASE_URL_B": &r.b} {
 		if os.Getenv(name) == "" {
 			t.Skip(name + " nao definido")
@@ -94,7 +95,7 @@ func newRig(t *testing.T) *rig {
 		}
 		t.Cleanup(func() { db.Close() })
 		run(t, db, `DELETE FROM mesh_pairings`)
-		run(t, db, `INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name, shared_key, peer_ca) VALUES ($1::uuid, 'issuer', 'active', 'cccccccccccccccc', 'outro', $2, $3)`, pairID, sharedKey, ca)
+		run(t, db, `INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name, shared_key, peer_ca) VALUES ($1::uuid, $4, 'active', 'cccccccccccccccc', 'outro', $2, $3)`, pairID, sharedKey, ca, roles[one])
 		s := &side{db: db, pairings: pairing.NewService(db, "", nil)}
 		s.folders = folders.NewService(db, s.pairings)
 		s.direct = meshdirect.New(s.pairings, func() json.RawMessage { return status(r.up.Load()) }, func(context.Context) bool { return true })
@@ -108,10 +109,10 @@ func newRig(t *testing.T) *rig {
 	r.accept(t, r.a, media.Default())
 	r.accept(t, r.b, media.Default())
 
-	lan := httptest.NewServer(r.entrance("direct", "direct", "192.0.2.9"))
-	r.front = httptest.NewUnstartedServer(r.entrance("p2p", "direct", "10.91.0.1"))
-	r.front.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}}
-	r.front.StartTLS()
+	// A porta 80 so responde a prova de ligacao: o pedido vai pela 443, com TLS.
+	lan := httptest.NewServer(http.NotFoundHandler())
+	secure := sealed(certificate, r.entrance("direct", "direct", "192.0.2.9"))
+	r.front = sealed(certificate, r.entrance("p2p", "direct", "10.91.0.1"))
 	r.plain = httptest.NewServer(r.entrance("agente", "direct", "10.91.0.1"))
 	gateway := httptest.NewTLSServer(r.entrance("gateway", "gateway", "10.91.0.1"))
 	// O gateway confere-se pelas autoridades do sistema: aqui, a do servidor de teste.
@@ -127,7 +128,7 @@ func newRig(t *testing.T) *rig {
 	agentlink.Address = r.agent.Address
 	netaddr.IsHostOwn = func(ip net.IP) bool { return ip.String() == "10.91.0.1" }
 	reach.Dial = func(ctx context.Context, network, to string) (net.Conn, error) {
-		for host, server := range map[string]*httptest.Server{"192.0.2.7:80": lan, "example.com:443": gateway} {
+		for host, server := range map[string]*httptest.Server{"192.0.2.7:80": lan, "192.0.2.7:443": secure, "example.com:443": gateway} {
 			if to == host {
 				return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
 			}
@@ -137,7 +138,7 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() {
 		agentlink.Address, reach.Dial, netaddr.IsHostOwn = address, dial, netaddr.HostOwnIP
-		for _, server := range []*httptest.Server{lan, r.front, r.plain, gateway} {
+		for _, server := range []*httptest.Server{lan, secure, r.front, r.plain, gateway} {
 			server.CloseClientConnections()
 			server.Close()
 		}

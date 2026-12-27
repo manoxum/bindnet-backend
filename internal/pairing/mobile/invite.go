@@ -4,7 +4,9 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"time"
 
+	"bindnet/backend/internal/pairing/invites"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
@@ -18,6 +20,12 @@ type Invite struct {
 	Gateway      string   `json:"gateway,omitempty"`
 	Channels     []string `json:"channels"`
 	DiscoverPort string   `json:"discoverPort"`
+	// CAKey (resumo da chave da CA) e Secret (uso unico, ate ExpiresAt) fazem o
+	// celular e o computador conferirem-se sem codigo. So existem no QR: nunca em
+	// registos, nem para quem nao tem sessao no painel.
+	CAKey     string    `json:"caKey"`
+	Secret    string    `json:"secret"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // Invite devolve os dados de convite deste Bindnet. Os canais seguem mesmo
@@ -27,14 +35,23 @@ func (s *Phones) Invite(ctx context.Context) (Invite, error) {
 	if err != nil {
 		return Invite{}, err
 	}
-	invite := Invite{Version: 1, NodeName: me.NodeName, Fingerprint: me.Fingerprint, Gateway: me.Gateway, DiscoverPort: me.DiscoverPort, Channels: []string{}}
+	invite := Invite{Version: 2, NodeName: me.NodeName, Fingerprint: me.Fingerprint, Gateway: me.Gateway, DiscoverPort: me.DiscoverPort, Channels: hostChannels(ctx, me)}
+	if invite.CAKey, err = invites.CAKey(me.CA); err != nil {
+		return Invite{}, err
+	}
+	invite.Secret, invite.ExpiresAt = s.Invites.New(time.Now())
+	return invite, nil
+}
+
+// hostChannels sao os enderecos deste computador na rede local.
+func hostChannels(ctx context.Context, me protocol.Identity) []string {
+	channels := []string{}
 	if info, ok := netaddr.LookupHost(ctx, ""); ok {
 		for _, address := range info.Addresses {
-			invite.Channels = append(invite.Channels, net.JoinHostPort(address, me.DiscoverPort))
+			channels = append(channels, net.JoinHostPort(address, me.DiscoverPort))
 		}
-		invite.Channels = netaddr.Clean(invite.Channels)
 	}
-	return invite, nil
+	return netaddr.Clean(channels)
 }
 
 // SignedMobile confere um pedido assinado vindo de um celular emparelhado e

@@ -16,7 +16,7 @@ const pairingColumns = `id, role, state, peer_fingerprint, peer_name, COALESCE(a
 	COALESCE(array_to_string(peer_offer_services, ','), ''), expires_at, peer_expires_at,
 	last_contact_at, last_error, created_at, updated_at, COALESCE(array_to_string(manual_channels, ','), ''),
 	COALESCE(array_to_string(offer_reshare_services, ','), ''), COALESCE(array_to_string(peer_offer_reshare_services, ','), ''),
-	mobile, mobile_accept, offer_all, offer_expires_at`
+	mobile, mobile_accept, offer_all, offer_expires_at, signature_version, handshake`
 
 func splitList(value string) []string {
 	if value == "" {
@@ -29,14 +29,19 @@ type scanner interface{ Scan(...any) error }
 
 func scanPairing(row scanner) (model.Pairing, error) {
 	var p model.Pairing
-	var channels, offer, peerOffer, manual, reshare, peerReshare string
+	var channels, offer, peerOffer, manual, reshare, peerReshare, handshake string
 	err := row.Scan(&p.ID, &p.Role, &p.State, &p.PeerFingerprint, &p.PeerName, &channels, &p.PeerGateway, &p.PeerCA,
 		&p.PrivateKey, &p.PublicKey, &p.PeerPublicKey, &p.SharedKey, &p.OfferEnabled, &offer, &p.PeerOfferEnabled,
-		&peerOffer, &p.ExpiresAt, &p.PeerExpiresAt, &p.LastContactAt, &p.LastError, &p.CreatedAt, &p.UpdatedAt, &manual, &reshare, &peerReshare, &p.Mobile, &p.MobileAccept, &p.OfferAll, &p.OfferExpiresAt)
+		&peerOffer, &p.ExpiresAt, &p.PeerExpiresAt, &p.LastContactAt, &p.LastError, &p.CreatedAt, &p.UpdatedAt, &manual, &reshare, &peerReshare, &p.Mobile, &p.MobileAccept, &p.OfferAll, &p.OfferExpiresAt,
+		&p.SignatureVersion, &handshake)
+	if err != nil {
+		return p, err
+	}
 	p.Channels, p.OfferServices, p.PeerOfferServices = splitList(channels), splitList(offer), splitList(peerOffer)
 	p.ManualChannels = splitList(manual)
 	p.OfferReshare, p.PeerOfferReshare = splitList(reshare), splitList(peerReshare)
 	p.ExpireOffer(time.Now())
+	p.Handshake, err = model.ReadHandshake(handshake)
 	return p, err
 }
 

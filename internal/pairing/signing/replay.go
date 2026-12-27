@@ -29,12 +29,21 @@ type Replays struct {
 	seen map[string]map[string]seenSignature
 }
 
-// Seen guarda os pedidos que mudam alguma coisa neste no.
+// Seen guarda os pedidos aceites por este no.
 var Seen = &Replays{}
 
 // Fresh diz se um pedido ja conferido, do emparelhamento pairing, e novo. A
 // repeticao imediata do mesmo pedido ainda passa.
 func (r *Replays) Fresh(pairing, signature, timestampRaw string, now time.Time) bool {
+	return r.fresh(pairing, signature, timestampRaw, now, repeatGrace)
+}
+
+// Once e o mesmo para uma prova com numero proprio: nunca serve duas vezes.
+func (r *Replays) Once(pairing, proof, timestampRaw string, now time.Time) bool {
+	return r.fresh(pairing, proof, timestampRaw, now, -1)
+}
+
+func (r *Replays) fresh(pairing, signature, timestampRaw string, now time.Time, grace time.Duration) bool {
 	timestamp, err := strconv.ParseInt(timestampRaw, 10, 64)
 	if err != nil {
 		return false
@@ -43,7 +52,7 @@ func (r *Replays) Fresh(pairing, signature, timestampRaw string, now time.Time) 
 	defer r.mu.Unlock()
 	seen := r.seen[pairing]
 	if known, found := seen[signature]; found && now.Before(known.until) {
-		return now.Sub(known.first) <= repeatGrace
+		return now.Sub(known.first) <= grace
 	}
 	if len(seen) >= maxPerPairing {
 		for key, known := range seen {

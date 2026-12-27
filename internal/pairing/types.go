@@ -38,6 +38,7 @@ type (
 const (
 	StatePendingOut      = model.StatePendingOut
 	StatePendingIn       = model.StatePendingIn
+	StateConfirming      = model.StateConfirming
 	StateActive          = model.StateActive
 	StateDeclinedLocal   = model.StateDeclinedLocal
 	StateDeclinedRemote  = model.StateDeclinedRemote

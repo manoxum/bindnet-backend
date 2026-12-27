@@ -23,10 +23,16 @@ type RequestMessage struct {
 	// Mobile: o emissor e o app Android, que nao recebe ligacoes; a aceitacao
 	// fica guardada aqui para ele a ler (GET /{id}/accept).
 	Mobile bool `json:"mobile,omitempty"`
+	// Commitment prende o emissor ao numero que so mostra depois da aceitacao;
+	// InviteProof prova que leu o QR deste no (ver signing). Um no antigo nao
+	// manda nenhum, e o pedido dele nao se aceita.
+	Commitment  string `json:"commitment,omitempty"`
+	InviteProof string `json:"inviteProof,omitempty"`
 }
 
-// acceptMessage e a resposta do recetor que aceitou (assinada com a chave
-// partilhada, derivada da PublicKey que vem nela).
+// acceptMessage e a resposta do recetor que aceitou. Vem assinada com a chave
+// partilhada, mas essa sai da PublicKey que vem nela: quem ela e so o codigo
+// (Nonce) ou o convite (InviteProof) dizem.
 type AcceptMessage struct {
 	Fingerprint   string     `json:"fingerprint"`
 	NodeName      string     `json:"nodeName"`
@@ -39,18 +45,32 @@ type AcceptMessage struct {
 	OfferReshare  []string   `json:"offerReshare,omitempty"`
 	Consume       bool       `json:"consume"`
 	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
+	Nonce         string     `json:"nonce,omitempty"`
+	InviteProof   string     `json:"inviteProof,omitempty"`
+}
+
+// RevealMessage mostra o numero do emissor: na resposta a aceitacao, ou no
+// pedido POST /{id}/reveal de um celular, que le a aceitacao em vez de a receber.
+type RevealMessage struct {
+	Nonce string `json:"nonce"`
 }
 
 // identityMessage identifica o recetor na resposta ao pedido.
 type IdentityMessage struct {
 	Fingerprint string `json:"fingerprint"`
 	NodeName    string `json:"nodeName"`
+	Protocol    int    `json:"protocol,omitempty"`
 }
 
 // statusMessage e o estado do emparelhamento visto pelo outro lado.
 type StatusMessage struct {
-	State         string     `json:"state"`
-	Fingerprint   string     `json:"fingerprint,omitempty"`
+	State       string `json:"state"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// Protocol, Role e Confirmed so seguem em respostas assinadas: a assinatura
+	// que este no conhece, o papel dele, e se a pessoa dele ja confirmou o codigo.
+	Protocol      int        `json:"protocol,omitempty"`
+	Role          string     `json:"role,omitempty"`
+	Confirmed     bool       `json:"confirmed,omitempty"`
 	OfferEnabled  bool       `json:"offerEnabled,omitempty"`
 	OfferServices []string   `json:"offerServices,omitempty"`
 	OfferReshare  []string   `json:"offerReshare,omitempty"`

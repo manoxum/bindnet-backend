@@ -5,20 +5,22 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"bindnet/backend/internal/pairing/model"
 )
 
 // CallPeer tenta os canais do outro no por ordem (diretos, depois o
 // gateway) e devolve o primeiro que responder. Uma recusa explicita (4xx) de
 // um canal so conta se nenhum outro canal responder: um IP guardado pode ter
 // passado para outro servidor.
-func CallPeer(ctx context.Context, channels []string, panelPort, method, suffix string, body any, pairingID, sharedKey string, out any) error {
+func CallPeer(ctx context.Context, channels []string, panelPort, method, suffix string, body any, p model.Pairing, out any) error {
 	if len(channels) == 0 {
 		return errors.New("nenhum canal conhecido para o outro Bindnet")
 	}
 	var failures []string
 	var refusal error
 	for _, channel := range channels {
-		err := CallChannel(ctx, channel, panelPort, method, suffix, body, pairingID, sharedKey, out)
+		err := CallChannel(ctx, channel, panelPort, method, suffix, body, p, out)
 		if err == nil {
 			return nil
 		}

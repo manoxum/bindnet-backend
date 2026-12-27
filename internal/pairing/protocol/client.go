@@ -3,15 +3,17 @@ package protocol
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
+	"bindnet/backend/internal/pairing/lan"
+	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/signing"
 )
@@ -37,7 +39,8 @@ func (e *PeerError) Error() string {
 	return fmt.Sprintf("o outro Bindnet respondeu %d: %s", e.Status, e.Message)
 }
 
-// PeerGone informa se o outro lado ja nao reconhece o emparelhamento.
+// PeerGone informa se o outro lado ja nao reconhece o emparelhamento. A recusa nao
+// vem assinada: so conta enquanto o pedido esta pendente, nunca depois de ativo.
 func PeerGone(err error) bool {
 	var refused *PeerError
 	if !errors.As(err, &refused) {
@@ -57,20 +60,31 @@ var httpClient = &http.Client{
 	},
 }
 
-// callChannel faz um pedido a um canal; com sharedKey assina-o.
-func CallChannel(ctx context.Context, channel, panelPort, method, suffix string, body any, pairingID, sharedKey string, out any) error {
+// CallChannel faz um pedido a um canal de p; com chave partilhada assina-o.
+func CallChannel(ctx context.Context, channel, panelPort, method, suffix string, body any, p model.Pairing, out any) error {
 	base := netaddr.Base(channel, panelPort)
 	if base == "" {
 		return fmt.Errorf("canal inválido: %s", channel)
 	}
-	return CallBase(ctx, nil, base, method, suffix, body, pairingID, sharedKey, out)
+	return CallBase(ctx, nil, base, method, suffix, body, p, out)
 }
 
 // CallBase faz o mesmo com o endereco da API ja escolhido; over, quando existe,
-// e quem leva o pedido.
-func CallBase(ctx context.Context, over http.RoundTripper, base, method, suffix string, body any, pairingID, sharedKey string, out any) error {
+// e quem leva o pedido. Com chave, a rede local vai selada (ver lan.Seal) e out so
+// se preenche com uma resposta assinada pelo outro no.
+func CallBase(ctx context.Context, over http.RoundTripper, base, method, suffix string, body any, p model.Pairing, out any) error {
 	client := *httpClient
 	client.Transport = over
+	var config *tls.Config
+	if over == nil {
+		sealed, checked, transport, err := lan.Seal(p, base)
+		if err != nil {
+			return err
+		}
+		if base, config = sealed, checked; config != nil {
+			client.Transport = transport
+		}
+	}
 	var payload []byte
 	if body != nil {
 		var err error
@@ -82,14 +96,11 @@ func CallBase(ctx context.Context, over http.RoundTripper, base, method, suffix 
 	if err != nil {
 		return err
 	}
-	netaddr.ApplyHost(request)
+	toDirect(request, config != nil)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(HeaderMedia, MediaKnown)
-	if sharedKey != "" {
-		timestamp := time.Now().Unix()
-		request.Header.Set(signing.HeaderPairingID, pairingID)
-		request.Header.Set(signing.HeaderTimestamp, strconv.FormatInt(timestamp, 10))
-		request.Header.Set(signing.HeaderSignature, signing.Sign(sharedKey, method, "/api/mesh/pairing"+suffix, timestamp, payload))
+	if p.SharedKey != "" {
+		SignRequest(request.Header, p, method, signedPrefix+suffix, payload)
 	}
 	response, err := client.Do(request)
 	if err != nil {
@@ -101,31 +112,22 @@ func CallBase(ctx context.Context, over http.RoundTripper, base, method, suffix 
 		return err
 	}
 	if response.StatusCode >= 300 {
-		return &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data)), Final: Final(response, pairingID)}
+		return &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data)), Final: Final(response, p.ID)}
 	}
-	if out != nil && len(data) > 0 {
-		if err := json.Unmarshal(data, out); err != nil {
-			return err
-		}
-		if status, ok := out.(*StatusMessage); ok && sharedKey != "" {
-			return checkSignedStatus(response, sharedKey, "/api/mesh/pairing"+suffix, data, status)
-		}
-	}
-	return nil
-}
-
-// checkSignedStatus confere a assinatura da resposta de status. Sem
-// assinatura (Bindnet mais antigo) a resposta vale so pelo estado: os canais
-// e a CA que trouxesse nao sao aproveitados.
-func checkSignedStatus(response *http.Response, sharedKey, path string, body []byte, status *StatusMessage) error {
-	signature := response.Header.Get(signing.HeaderSignature)
-	if signature == "" {
-		status.Channels, status.CA = nil, ""
+	status, _ := out.(*StatusMessage)
+	if out == nil || len(data) == 0 && (status == nil || p.SharedKey == "") {
 		return nil
 	}
-	if err := signing.Verify(sharedKey, signing.ResponseMethod, path, response.Header.Get(signing.HeaderTimestamp), signature, body, time.Now()); err != nil {
-		return fmt.Errorf("resposta do outro Bindnet sem assinatura válida: %w", err)
+	if p.SharedKey != "" {
+		if err := CheckAnswer(response.Header, p, signedPrefix+suffix, request.Header.Get(signing.HeaderProof), data); err != nil {
+			return fmt.Errorf("resposta do outro Bindnet sem assinatura válida: %w", err)
+		}
 	}
-	status.Authenticated = true
+	if err := json.Unmarshal(data, out); err != nil {
+		return err
+	}
+	if status != nil {
+		status.Authenticated = p.SharedKey != ""
+	}
 	return nil
 }

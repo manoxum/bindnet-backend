@@ -27,7 +27,7 @@ func (s *Reconciler) SetLocator(locate model.Locator) { s.locate = locate }
 func (s *Reconciler) peerIsExpected(ctx context.Context, p model.Pairing, channels []string) bool {
 	for _, channel := range channels {
 		var identity protocol.IdentityMessage
-		if err := protocol.CallChannel(ctx, channel, s.PanelPort, "GET", "/identity", nil, "", "", &identity); err == nil && identity.Fingerprint == p.PeerFingerprint {
+		if err := protocol.CallChannel(ctx, channel, s.PanelPort, "GET", "/identity", nil, model.Pairing{}, &identity); err == nil && identity.Fingerprint == p.PeerFingerprint {
 			return true
 		}
 	}
@@ -74,7 +74,7 @@ func (s *Reconciler) adoptChannel(ctx context.Context, p model.Pairing, address 
 		return false
 	}
 	var remote protocol.StatusMessage
-	err := protocol.CallChannel(ctx, channel, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p.ID, p.SharedKey, &remote)
+	err := protocol.CallChannel(ctx, channel, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p, &remote)
 	if err == nil && (!remote.Authenticated || remote.Fingerprint != p.PeerFingerprint || remote.State != model.StateActive) {
 		err = errors.New("o canal não provou a chave do emparelhamento")
 	}

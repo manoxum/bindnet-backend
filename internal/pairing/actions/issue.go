@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"bindnet/backend/internal/pairing/agree"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
@@ -55,6 +56,9 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 			p.Channels = netaddr.Merge(p.Channels, []string{item})
 		}
 	}
+	p.Handshake.Nonce = signing.NewNonce(signing.NonceSize)
+	mine, _ := agree.Parties(p, me, "")
+	p.Handshake.Commitment = signing.Commitment(p.ID, mine)
 	peer, err := s.sendRequest(ctx, p, me, terms)
 	if err != nil {
 		return model.Pairing{}, err
@@ -64,6 +68,11 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 	}
 	if peer.Fingerprint == me.Fingerprint {
 		return model.Pairing{}, errors.New("este endereço é o próprio Bindnet")
+	}
+	if peer.Protocol < signing.ProtocolVersion {
+		// Guardou o pedido, mas nunca o podia concluir: retira-se.
+		_ = protocol.CallPeer(ctx, netaddr.Ordered(p), s.PanelPort, "POST", "/"+p.ID+"/cancel", nil, p, nil)
+		return model.Pairing{}, model.ErrOldPeer
 	}
 	p.PeerFingerprint, p.PeerName = peer.Fingerprint, model.CleanName(peer.NodeName)
 	if err := store.SupersedePending(ctx, s.DB, p.PeerFingerprint); err != nil {

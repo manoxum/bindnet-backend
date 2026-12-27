@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/respond"
 )
@@ -39,7 +40,15 @@ func registerInbox(mux *http.ServeMux, s *Inbound) {
 		var status int
 		switch action {
 		case "accept":
-			status, err = s.Accept(r.Context(), r, id, body)
+			var p model.Pairing
+			if p, status, err = s.Accept(r.Context(), r, id, body); err == nil {
+				protocol.WriteSigned(w, r, p, protocol.RevealMessage{Nonce: p.Handshake.Nonce})
+				return
+			}
+		case "reveal":
+			status, err = s.Reveal(r.Context(), r, id, body)
+		case "confirm":
+			status, err = s.Confirm(r.Context(), r, id, body)
 		case "decline", "cancel", "revoke":
 			status, err = s.End(r.Context(), r, id, action, body)
 		default:

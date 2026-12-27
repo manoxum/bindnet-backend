@@ -34,7 +34,7 @@ func (s *Node) PushChanged(p model.Pairing) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = protocol.CallPeer(ctx, channels, s.PanelPort, "POST", "/"+p.ID+"/changed", nil, p.ID, p.SharedKey, nil)
+		_ = protocol.CallPeer(ctx, channels, s.PanelPort, "POST", "/"+p.ID+"/changed", nil, p, nil)
 	}()
 }
 

@@ -36,6 +36,17 @@ func Sign(keyHex, method, path string, timestamp int64, body []byte) string {
 	return signing.Sign(keyHex, method, path, timestamp, body)
 }
 
+// SignRequest assina um pedido de p das duas maneiras (antiga e nova).
+func SignRequest(header http.Header, p Pairing, method, path string, body []byte) {
+	protocol.SignRequest(header, p, method, path, body)
+}
+
+// CheckAnswer confere a resposta ao pedido que levou a prova request
+// (signing.HeaderProof); com um no atualizado so passa a que responde a esse pedido.
+func CheckAnswer(header http.Header, p Pairing, path, request string, body []byte) error {
+	return protocol.CheckAnswer(header, p, path, request, body)
+}
+
 // Verify confere a assinatura e a janela de tempo.
 func Verify(keyHex, method, path, timestampRaw, signature string, body []byte, now time.Time) error {
 	return signing.Verify(keyHex, method, path, timestampRaw, signature, body, now)

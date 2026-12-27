@@ -73,19 +73,15 @@ const ResponseMethod = "RESPONSE"
 
 // Sign assina um pedido entre nos (metodo, caminho, instante e corpo).
 func Sign(keyHex, method, path string, timestamp int64, body []byte) string {
-	sum := sha256.Sum256(body)
-	return mac(keyHex, method, path, strconv.FormatInt(timestamp, 10), hex.EncodeToString(sum[:]))
+	return mac(keyHex, method, path, strconv.FormatInt(timestamp, 10), digest(body))
 }
 
 // Verify confere a assinatura e a janela de tempo (contra repeticoes antigas).
 func Verify(keyHex, method, path, timestampRaw, signature string, body []byte, now time.Time) error {
-	timestamp, err := strconv.ParseInt(timestampRaw, 10, 64)
-	if err != nil {
-		return errors.New("instante da assinatura inválido")
+	if err := inWindow(timestampRaw, now); err != nil {
+		return err
 	}
-	if delta := now.Sub(time.Unix(timestamp, 0)); delta > signatureWindow || delta < -signatureWindow {
-		return errors.New("assinatura fora da janela de tempo (relógios desacertados?)")
-	}
+	timestamp, _ := strconv.ParseInt(timestampRaw, 10, 64)
 	if !hmac.Equal([]byte(Sign(keyHex, method, path, timestamp, body)), []byte(signature)) {
 		return errors.New("assinatura inválida")
 	}
@@ -98,8 +94,8 @@ func Token(id, sharedKey string) string {
 	return id + "." + mac(sharedKey, "http-token", id)[:48]
 }
 
-// VerificationCode e o codigo mostrado nos dois paineis para confirmar que
-// as chaves sao as mesmas dos dois lados (sem intermediario).
+// VerificationCode e o codigo dos emparelhamentos feitos antes do compromisso
+// (ver Code): so informa, porque um intermediario o podia forcar a coincidir.
 func VerificationCode(publicA, publicB string) string {
 	keys := []string{publicA, publicB}
 	sort.Strings(keys)

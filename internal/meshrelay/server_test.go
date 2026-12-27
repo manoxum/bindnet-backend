@@ -10,33 +10,38 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/pairtest"
 )
 
-// listen publica o no: a API entre nos em api e os servicos (TLS) em secure.
+// listen publica o no: a API entre nos em api (em claro e por TLS) e os servicos (TLS) em secure.
 func (n *testNode) listen(t *testing.T, api, secure string) {
 	n.Node.PanelPort, n.relay.routes.port = api, secure
 	mux := http.NewServeMux()
 	n.RegisterPeerRoutes(mux)
-	start := func(port string, config *tls.Config, handler http.Handler) {
+	certificate := n.leaf(netaddr.DirectDomain, "*.c.bnet.com", "*.b.bnet.com", "*.a.bnet.com")
+	start := func(port string, wrap func(net.Listener) net.Listener, handler http.Handler) {
 		listener, err := net.Listen("tcp", n.ip+":"+port)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if config != nil {
-			listener = tls.NewListener(listener, config)
-		}
+		listener = wrap(listener)
 		server := &httptest.Server{Listener: listener, Config: &http.Server{Handler: handler}}
 		server.Start()
 		t.Cleanup(func() { server.CloseClientConnections(); server.Close() })
 	}
-	start(api, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// Como as portas 80 e 443 do nginx: o pedido em claro, e o resto por TLS.
+	both := func(l net.Listener) net.Listener { return pairtest.Both(l, certificate) }
+	only := func(l net.Listener) net.Listener {
+		return tls.NewListener(l, &tls.Config{Certificates: []tls.Certificate{certificate}})
+	}
+	start(api, both, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/api/mesh/pairing" + strings.TrimPrefix(r.URL.Path, "/_bindnet/pairing")
 		if n.old {
-			w = &withoutRelay{ResponseWriter: w, node: n, path: r.URL.Path}
+			w = &withoutRelay{ResponseWriter: w, node: n, request: r}
 		}
 		mux.ServeHTTP(w, r)
 	}))
-	start(secure, &tls.Config{Certificates: []tls.Certificate{n.leaf(netaddr.DirectDomain, "*.c.bnet.com", "*.b.bnet.com", "*.a.bnet.com")}}, http.HandlerFunc(n.edge))
+	start(secure, only, http.HandlerFunc(n.edge))
 }
 
 // edge imita os sites do nginx: entrada direta (repasse) e site exposto.

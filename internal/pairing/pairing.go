@@ -3,7 +3,9 @@
 // rotas, tuneis e acessos aos servicos expostos. Cada lado decide o que
 // oferece ao outro (e por quanto tempo) e qualquer lado revoga quando quiser.
 //
-// Os dois nos trocam chaves X25519 no pedido e na aceitacao; da chave
+// Os dois nos trocam chaves X25519 no pedido e na aceitacao, com compromisso
+// previo, e as duas pessoas confirmam o mesmo codigo (ou o celular le o QR) antes de
+// o emparelhamento valer: ver signing/agreement.go e agree. Da chave
 // partilhada saem a assinatura HMAC dos pedidos entre os nos (descoberta,
 // estado, revogacao) e o token que o tunel envia ao nginx do outro no.
 package pairing

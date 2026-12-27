@@ -11,12 +11,21 @@ type Public struct {
 	Pairing
 	Status           string     `json:"status"`
 	EffectiveExpires *time.Time `json:"effectiveExpiresAt,omitempty"`
-	VerificationCode string     `json:"verificationCode,omitempty"`
+	// VerificationCode compara-se nos dois lados; em "confirming" sem codigo,
+	// falta o celular mostrar o numero dele.
+	VerificationCode string `json:"verificationCode,omitempty"`
+	// VerifiedBy: "code", "invite" (QR), ou vazio nos anteriores a isto.
+	VerifiedBy     string     `json:"verifiedBy,omitempty"`
+	ConfirmedHere  bool       `json:"confirmedHere,omitempty"`
+	ConfirmedThere bool       `json:"confirmedThere,omitempty"`
+	ConfirmUntil   *time.Time `json:"confirmUntil,omitempty"`
 }
 
 func (p Pairing) Public(now time.Time) Public {
 	view := Public{Pairing: p, Status: p.Status(now), EffectiveExpires: p.EffectiveExpiry()}
-	if p.PublicKey != "" && p.PeerPublicKey != "" {
+	view.VerificationCode, view.VerifiedBy, view.ConfirmUntil = p.Handshake.Code, p.Handshake.Method, p.Handshake.Until
+	view.ConfirmedHere, view.ConfirmedThere = p.Handshake.Here, p.Handshake.There
+	if p.Handshake.Method == "" && p.SharedKey != "" && p.PublicKey != "" && p.PeerPublicKey != "" {
 		view.VerificationCode = signing.VerificationCode(p.PublicKey, p.PeerPublicKey)
 	}
 	if view.Channels == nil {

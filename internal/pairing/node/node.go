@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"bindnet/backend/internal/pairing/invites"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/store"
@@ -23,6 +24,7 @@ type Node struct {
 	Auth     AuthCache
 	Modes    ModeCache
 	Reach    Reach
+	Invites  invites.Invites
 	notifier Notifier
 	catalog  model.Catalog
 	after    []func()

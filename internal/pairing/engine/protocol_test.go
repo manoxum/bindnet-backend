@@ -43,9 +43,10 @@ func TestPairingProtocolEndToEnd(t *testing.T) {
 	if _, err := b.Actions.Accept(ctx, issued.ID, model.Terms{OfferEnabled: true, OfferServices: []string{"app.b.bnet.com"}, Consume: true, ExpiresAt: &inHalf}); err != nil {
 		t.Fatal(err)
 	}
+	confirmBoth(t, a, b, issued.ID)
 	pa, _ := store.Get(ctx, a.Node.DB, issued.ID)
 	pb, _ := store.Get(ctx, b.Node.DB, issued.ID)
-	if pa.State != model.StateActive || pb.State != model.StateActive || pa.SharedKey == "" || pa.SharedKey != pb.SharedKey {
+	if pa.State != model.StateActive || pb.State != model.StateActive || pa.SharedKey == "" || pa.SharedKey != pb.SharedKey || pa.PrivateKey != "" || pb.PrivateKey != "" {
 		t.Fatalf("estados/chaves: A=%s B=%s", pa.State, pb.State)
 	}
 	if strings.Join(pa.PeerOfferServices, ",") != "app.b.bnet.com" || strings.Join(pb.PeerOfferServices, ",") != "flowcore.a.bnet.com" {
