@@ -2,6 +2,7 @@ package protocol
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -74,9 +75,19 @@ func WriteSigned(w http.ResponseWriter, r *http.Request, p model.Pairing, value 
 	_, _ = w.Write(body)
 }
 
-// SignedAt confere a assinatura de um pedido que ja chegou ao fim, contando a
-// janela de tempo a partir de quando o pedido comecou (uma transferencia
-// longa nao pode falhar por demorar).
-func SignedAt(p model.Pairing, method, path, timestamp, signature string, body []byte, started time.Time) error {
-	return signing.Verify(p.SharedKey, method, path, timestamp, signature, body, started)
+// SignedAt confere a assinatura de um envio, contando a janela de tempo a partir de
+// quando o pedido comecou (uma transferencia longa nao pode falhar por demorar).
+// body e o que a assinatura cobre. A antiga so serve a quem nunca mostrou a nova.
+func SignedAt(r *http.Request, p model.Pairing, body []byte, started time.Time) error {
+	timestamp, proof := r.Header.Get(signing.HeaderTimestamp), r.Header.Get(signing.HeaderProof)
+	if proof == "" && p.SignatureVersion < signing.ProtocolVersion {
+		return signing.Verify(p.SharedKey, r.Method, r.URL.Path, timestamp, r.Header.Get(signing.HeaderSignature), body, started)
+	}
+	if err := signing.CheckRequest(p.SharedKey, p.PeerRole(), r.Method, r.URL.Path, timestamp, proof, body, started); err != nil {
+		return err
+	}
+	if !signing.Seen.Once(p.ID, proof, timestamp, started) {
+		return errors.New("este pedido já foi feito")
+	}
+	return nil
 }

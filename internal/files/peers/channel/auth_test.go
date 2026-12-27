@@ -19,9 +19,10 @@ func TestSendSignatureBindsNameSizeAndDigest(t *testing.T) {
 	started := time.Now()
 	ts := started.Unix()
 	sig := pairing.Sign(key, "PUT", path, ts, Canonical("a.txt", 10, "dead", ""))
-	ok := func(body []byte, at time.Time) error {
-		return pairing.SignedAt(p, "PUT", path, strconv.FormatInt(ts, 10), sig, body, at)
-	}
+	r := httptest.NewRequest("PUT", path, nil)
+	r.Header.Set(pairing.HeaderTimestamp, strconv.FormatInt(ts, 10))
+	r.Header.Set(pairing.HeaderSignature, sig)
+	ok := func(body []byte, at time.Time) error { return pairing.SignedAt(r, p, body, at) }
 	if err := ok(Canonical("a.txt", 10, "dead", ""), started); err != nil {
 		t.Fatal(err)
 	}
@@ -36,6 +37,32 @@ func TestSendSignatureBindsNameSizeAndDigest(t *testing.T) {
 	}
 	if ok(Canonical("a.txt", 10, "dead", ""), started.Add(10*time.Minute)) == nil {
 		t.Fatal("um pedido antigo devia ser recusado")
+	}
+}
+
+// Quem ja mostrou a segunda assinatura so entra com ela, uma vez, e nunca com um
+// pedido deste no devolvido a si proprio.
+func TestASendIsSignedByWhoSendsIt(t *testing.T) {
+	sender := pairing.Pairing{ID: "envio", Role: "issuer", SharedKey: strings.Repeat("ab", 32), SignatureVersion: 2}
+	receiver := sender
+	receiver.Role = "receiver"
+	const path = "/api/mesh/pairing/envio/files/inbox"
+	body, now := Canonical("a.txt", 10, "dead", ""), time.Now()
+	r := httptest.NewRequest("PUT", path, nil)
+	pairing.SignRequest(r.Header, sender, "PUT", path, body)
+	if pairing.SignedAt(r, sender, body, now) == nil {
+		t.Fatal("aceitou de volta o que ele proprio enviou")
+	}
+	if err := pairing.SignedAt(r, receiver, body, now); err != nil {
+		t.Fatal(err)
+	}
+	if pairing.SignedAt(r, receiver, body, now) == nil {
+		t.Fatal("o mesmo envio serviu duas vezes")
+	}
+	pairing.SignRequest(r.Header, sender, "PUT", path, body)
+	r.Header.Del("X-Bindnet-Proof")
+	if pairing.SignedAt(r, receiver, body, now) == nil {
+		t.Fatal("desceu a assinatura antiga")
 	}
 }
 

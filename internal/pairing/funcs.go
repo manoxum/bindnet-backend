@@ -50,8 +50,8 @@ func Verify(keyHex, method, path, timestampRaw, signature string, body []byte, n
 }
 
 // SignedAt confere a assinatura contando a janela a partir do inicio do pedido.
-func SignedAt(p Pairing, method, path, timestamp, signature string, body []byte, started time.Time) error {
-	return protocol.SignedAt(p, method, path, timestamp, signature, body, started)
+func SignedAt(r *http.Request, p Pairing, body []byte, started time.Time) error {
+	return protocol.SignedAt(r, p, body, started)
 }
 
 // Token e o valor do cabecalho X-Bindnet-Pairing que o tunel envia.
