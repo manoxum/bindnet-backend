@@ -57,6 +57,11 @@ func receive(pairings Pairings, store *Store) http.HandlerFunc {
 			http.Error(w, "corpo inválido", http.StatusBadRequest)
 			return
 		}
+		// O gateway abre o TLS a meio do caminho: por ele só entra o «desligado», que apaga tudo.
+		if snapshot.Rev != "" && pairing.RequestSource(r) == "" {
+			http.Error(w, "os avisos não passam pelo gateway", http.StatusForbidden)
+			return
+		}
 		orders := store.Put(phone.ID, phone.PeerName, snapshot)
 		pairing.WriteSigned(w, r, phone, map[string]any{"orders": orders})
 	}

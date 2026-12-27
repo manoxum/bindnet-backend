@@ -46,3 +46,27 @@ func TestOnlyASignedPhoneWritesAndUnpairingForgets(t *testing.T) {
 		t.Fatal("desemparelhar devia apagar tudo")
 	}
 }
+
+func TestTheGatewayOnlyCarriesTheEnd(t *testing.T) {
+	store, pairings := NewStore(), &fakePairings{live: true}
+	send := func(channel, body string) int {
+		request := httptest.NewRequest(http.MethodPut, "/api/mesh/pairing/p/notices", strings.NewReader(body))
+		request.SetPathValue("id", "p")
+		request.Header.Set("X-Test", "signed")
+		request.Header.Set("X-Bindnet-Channel", channel)
+		request.Header.Set("X-Forwarded-For", "192.0.2.7")
+		response := httptest.NewRecorder()
+		receive(pairings, store)(response, request)
+		return response.Code
+	}
+	const notices = `{"rev":"r1","notices":[{"id":"a"}]}`
+	if send("gateway", notices) != http.StatusForbidden || len(store.Views()) != 0 {
+		t.Fatal("os avisos não podem entrar pelo gateway")
+	}
+	if send("direct", notices) != http.StatusOK || len(store.Views()) != 1 {
+		t.Fatal("na rede local deviam entrar")
+	}
+	if send("gateway", `{"rev":""}`) != http.StatusOK || len(store.Views()) != 0 {
+		t.Fatal("desligar longe de casa devia apagar tudo")
+	}
+}
