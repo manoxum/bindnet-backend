@@ -2,11 +2,13 @@ package access
 
 import (
 	"context"
+	"net"
 	"testing"
 
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/node"
+	"bindnet/backend/internal/pairing/ways"
 )
 
 // carried faz de agente: diz por que meio traz o celular.
@@ -62,5 +64,32 @@ func TestAComputerBehindTheBridge(t *testing.T) {
 		if got := gate.Medium(context.Background(), asking(bridge), model.Pairing{ID: "computador"}); got != want {
 			t.Error(yes, got)
 		}
+	}
+}
+
+// O que vem por dentro de um fio aberto pelo gateway conta como gateway, por muito
+// que o agente e os cabecalhos digam que e a internet direta.
+func TestWhatComesInsideTheGatewayIsTheGateway(t *testing.T) {
+	ownAddress(t)
+	nginx, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nginx.Close()
+	edge := ways.Edge
+	ways.Edge = nginx.Addr().String()
+	defer func() { ways.Edge = edge }()
+	gate, p := &Gate{Node: &node.Node{}}, model.Pairing{ID: "computador"}
+	gate.SetDirect(&arrived{yes: true})
+	conn, err := gate.Tunnels.Join(context.Background(), p.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(conn.LocalAddr().String())
+	r := asking("10.91.0.1", headerEntrance, "direct", "X-Bindnet-Channel", "direct", "X-Forwarded-For", "10.91.0.1", headerOriginalPort, port)
+	service, peer := gate.Medium(context.Background(), r, p), gate.PeerMedium(context.Background(), r, p)
+	gate.Tunnels.Drop(conn)
+	if service != media.Gateway || peer != media.Gateway || gate.Medium(context.Background(), r, p) != media.P2P {
+		t.Fatal(service, peer)
 	}
 }

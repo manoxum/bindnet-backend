@@ -57,6 +57,8 @@ const (
 	HeaderTimestamp = signing.HeaderTimestamp
 	HeaderSignature = signing.HeaderSignature
 	HeaderToken     = signing.HeaderToken
+	HeaderBound     = signing.HeaderBound
+	HeaderEdge      = signing.HeaderEdge
 )
 
 const (

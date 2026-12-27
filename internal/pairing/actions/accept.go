@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/model"
-	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
@@ -66,7 +65,7 @@ func (s *Actions) Accept(ctx context.Context, id string, terms model.Terms) (mod
 			return p, err
 		}
 		p.MobileAccept = string(raw)
-	} else if err := protocol.CallPeer(ctx, netaddr.Ordered(p), s.PanelPort, "POST", "/"+p.ID+"/accept", message, p.ID, shared, nil); err != nil {
+	} else if err := s.CallPeer(ctx, p, "POST", "/"+p.ID+"/accept", message, shared, nil); err != nil {
 		store.TouchContact(ctx, s.DB, p.ID, err)
 		return p, err
 	}

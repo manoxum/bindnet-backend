@@ -67,6 +67,7 @@ func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suf
 	request.Header.Set("Upgrade", name)
 	timestamp := time.Now().Unix()
 	request.Header.Set(signing.HeaderPairingID, p.ID)
+	request.Header.Set(signing.HeaderChallenge, signing.NewChallenge())
 	request.Header.Set(signing.HeaderTimestamp, strconv.FormatInt(timestamp, 10))
 	request.Header.Set(signing.HeaderSignature, signing.Sign(p.SharedKey, http.MethodGet, "/api/mesh/pairing/"+p.ID+suffix, timestamp, nil))
 	client := &http.Client{
@@ -85,6 +86,7 @@ func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suf
 	if response.StatusCode != http.StatusSwitchingProtocols {
 		defer response.Body.Close()
 		data, _ := io.ReadAll(io.LimitReader(response.Body, 2<<10))
+		signing.SettleRefusal(response, request.Header, p.ID, p.SharedKey)
 		return nil, &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data)), Final: Final(response, p.ID)}
 	}
 	stream, ok := response.Body.(io.ReadWriteCloser)

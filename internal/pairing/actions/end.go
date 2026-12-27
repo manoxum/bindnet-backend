@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"bindnet/backend/internal/pairing/model"
-	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/store"
 )
@@ -32,7 +31,7 @@ func (s *Actions) End(ctx context.Context, id string) (model.Pairing, error) {
 	}
 	var notifyErr error
 	if !p.Mobile { // o celular le o fim no proximo status
-		notifyErr = protocol.CallPeer(ctx, netaddr.Ordered(p), s.PanelPort, "POST", "/"+p.ID+suffix, nil, p.ID, key, nil)
+		notifyErr = s.CallPeer(ctx, p, "POST", "/"+p.ID+suffix, nil, key, nil)
 	}
 	message := ""
 	if notifyErr != nil && !protocol.PeerGone(notifyErr) {

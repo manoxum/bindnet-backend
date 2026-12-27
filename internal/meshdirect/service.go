@@ -1,11 +1,8 @@
-// Package meshdirect leva os pedidos a outro computador emparelhado pela
-// internet direta, sem passar pelo gateway. O caminho e do agente: este backend
-// pede-lhe uma ligacao (agentlink), abre la dentro o TLS com o canal direto do
-// outro no, conferido pela CA dele, e envia o token do emparelhamento como em
-// qualquer outro caminho. O agente so ve bytes cifrados.
-//
-// Tudo o que falha antes de o pedido sair devolve pairing.ErrNoDirect: quem
-// chama segue pelo caminho seguinte.
+// Package meshdirect leva os pedidos aos servicos de outros computadores
+// emparelhados. O nginx deste no entrega-lhe os pedidos (Wrap), pairing.Carry
+// escolhe o caminho e cifra-os; daqui sai a internet direta, que e do agente (este
+// backend pede-lhe um fio de bytes, agentlink), e a entrada de quem vem pelo
+// gateway (sealed.go). Quem leva os bytes nunca os sabe ler.
 package meshdirect
 
 import (
@@ -29,6 +26,8 @@ type Pairings interface {
 	SignedLive(r *http.Request, id string, body []byte) (pairing.Pairing, error)
 	DialPeer(ctx context.Context, p pairing.Pairing, suffix, name string) (io.ReadWriteCloser, error)
 	DirectServices(ctx context.Context) (map[string]bool, error)
+	Carry(p pairing.Pairing, host string, r *http.Request) (*http.Response, error)
+	Tunnels() *pairing.Tunnels
 }
 
 // Service sabe com que nos ha internet direta e mantem-na enquanto e usada.
@@ -41,51 +40,20 @@ type Service struct {
 	bridges  agentlink.Bridges
 
 	mu       sync.Mutex
-	routes   map[string]*route
 	wanted   map[string]time.Time // ultima vez que alguem quis este caminho
 	accepted map[string]bool
 	readAt   time.Time
+	pairs    map[string]kept // emparelhamentos vivos ja lidos
+}
+
+type kept struct {
+	p  pairing.Pairing
+	at time.Time
 }
 
 // New monta o servico.
 func New(pairings Pairings, status func() json.RawMessage, callable func(context.Context) bool) *Service {
-	return &Service{pairings: pairings, status: status, callable: callable, routes: map[string]*route{}, wanted: map[string]time.Time{}}
-}
-
-// acceptedTTL poupa duas consultas a base por pedido; uma mudanca nos
-// emparelhamentos ou nos meios esquece logo o que se sabia (Forget).
-const acceptedTTL = 2 * time.Second
-
-// Forget volta a perguntar que nos aceitam a internet direta.
-func (s *Service) Forget() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.readAt = time.Time{}
-}
-
-// accepts: os dois nos aceitam os servicos por aqui.
-func (s *Service) accepts(ctx context.Context, id string) bool {
-	s.mu.Lock()
-	known, fresh := s.accepted, time.Since(s.readAt) < acceptedTTL
-	s.mu.Unlock()
-	if fresh {
-		return known[id]
-	}
-	started := time.Now()
-	both, err := s.pairings.DirectServices(ctx)
-	if err != nil {
-		return false
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.accepted, s.readAt = both, started
-	return both[id]
-}
-
-// usable: este par pode usar a internet direta (sem a CA dele nao se saberia
-// quem responde).
-func (s *Service) usable(ctx context.Context, p pairing.Pairing) bool {
-	return !p.Mobile && p.PeerCA != "" && p.SharedKey != "" && s.accepts(ctx, p.ID)
+	return &Service{pairings: pairings, status: status, callable: callable, wanted: map[string]time.Time{}}
 }
 
 // up: o agente tem agora um canal direto com esse no.

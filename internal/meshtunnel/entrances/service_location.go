@@ -9,7 +9,7 @@ import (
 // X-Bindnet-Host, depois de o backend confirmar que o emparelhamento do token
 // o pode usar. names sao os nomes aceites; plain os que so tem site em HTTP
 // (em HTTPS cairiam no default_server do nginx).
-func serviceLocation(names, plain []Name) string {
+func serviceLocation(entrance string, names, plain []Name) string {
 	if len(names) == 0 {
 		return "    location / {\n        return 421;\n    }\n"
 	}
@@ -17,15 +17,16 @@ func serviceLocation(names, plain []Name) string {
 	fmt.Fprintf(&body, `    location / {
         set $bindnet_target $http_x_bindnet_host;
         if ($bindnet_target !~* "%s") { return 421; }
-        set $bindnet_origin https://127.0.0.1:443;
-`, pattern(names))
+        set $bindnet_origin https://bindnet_%s_tls;
+`, pattern(names), entrance)
 	if len(plain) > 0 {
-		fmt.Fprintf(&body, "        if ($bindnet_target ~* \"%s\") { set $bindnet_origin http://127.0.0.1:80; }\n", pattern(plain))
+		fmt.Fprintf(&body, "        if ($bindnet_target ~* \"%s\") { set $bindnet_origin http://bindnet_%s_plain; }\n", pattern(plain), entrance)
 	}
 	body.WriteString(`        auth_request /_bindnet_authz;
         client_max_body_size 0;
         proxy_request_buffering off;
         proxy_set_header X-Bindnet-Pairing "";
+        proxy_set_header X-Bindnet-Bound "";
         proxy_pass $bindnet_origin;
         proxy_ssl_server_name on;
         proxy_ssl_name $bindnet_target;
@@ -49,4 +50,18 @@ func serviceLocation(names, plain []Name) string {
 // ver internal/mobileapp).
 func appLocation(backendPort string) string {
 	return fmt.Sprintf("    location = /_bindnet/app/bindnet.apk { proxy_pass http://%s:%s/api/mesh/app/bindnet.apk; }\n", hostFromNginx, backendPort)
+}
+
+// localOrigins guarda abertas umas poucas ligacoes aos sites deste nginx: sem isto
+// cada pedido pagava aqui mais um aperto de mao TLS, dentro do mesmo computador.
+func localOrigins(entrance string) string {
+	return fmt.Sprintf(`upstream bindnet_%[1]s_tls {
+    server 127.0.0.1:443;
+    keepalive 4;
+}
+upstream bindnet_%[1]s_plain {
+    server 127.0.0.1:80;
+    keepalive 2;
+}
+`, entrance)
 }

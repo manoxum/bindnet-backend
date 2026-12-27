@@ -29,6 +29,34 @@ var Dial = (&net.Dialer{}).DialContext
 type Memory struct {
 	mu     sync.Mutex
 	missed map[string]time.Time
+	worked map[string]time.Time
+}
+
+// warm: um canal que serviu ha tao pouco nao precisa de prova: a ligacao dele
+// ainda esta aberta, e provar custava uma volta por pedido.
+const warm = 30 * time.Second
+
+// Worked lembra que o canal acabou de servir.
+func (m *Memory) Worked(channel string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.worked == nil || len(m.worked) >= maxKnown {
+		m.worked = map[string]time.Time{}
+	}
+	m.worked[channel] = time.Now()
+}
+
+func (m *Memory) warmFirst(channels []string) (known string, rest []string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, channel := range channels {
+		if at, ok := m.worked[channel]; known == "" && ok && time.Since(at) < warm {
+			known = channel
+		} else {
+			rest = append(rest, channel)
+		}
+	}
+	return known, rest
 }
 
 // Miss lembra que o canal nao serviu.
@@ -39,6 +67,7 @@ func (m *Memory) Miss(channel string) {
 		m.missed = map[string]time.Time{}
 	}
 	m.missed[channel] = time.Now()
+	delete(m.worked, channel)
 }
 
 // Split separa os canais a tentar ja dos que falharam ha pouco: esses so se
@@ -65,6 +94,10 @@ type answer struct {
 // da o endereco HTTP de um canal ("" se for invalido).
 func (m *Memory) Open(ctx context.Context, channels []string, baseOf func(string) string) iter.Seq[string] {
 	return func(yield func(string) bool) {
+		known, channels := m.warmFirst(channels)
+		if known != "" && !yield(known) {
+			return
+		}
 		probing, cancel := context.WithTimeout(ctx, Wait)
 		defer cancel()
 		answers, asked := make(chan answer, len(channels)), 0

@@ -23,9 +23,14 @@ const DirectCertificateName = "bindnet-mesh-direct"
 // vao em claro. Por ela entram tambem os pedidos de um par a um servico que este
 // no lhe repassa (ver relay_location.go). O resto e so a API de emparelhamento, que se autentica sozinha
 // (pedido inicial aberto, o resto assinado).
+//
+// Entre computadores tudo entra pela 443, venha da rede local, do agente ou do
+// gateway (por dentro de um fio de bytes, ver meshdirect): pede-se o certificado a
+// quem liga, sem autoridade nenhuma, porque o token do emparelhamento e que o
+// confirma (pairing/signing/bound.go). /_bindnet/sealed diz que este no o faz.
 func RenderDirect(names, plain []Name, backendPort string) string {
 	certificate, key := sites.CertificatePaths(DirectCertificateName)
-	return fmt.Sprintf(`# Gerado pelo Bindnet: canal direto do emparelhamento entre Bindnets da rede.
+	return localOrigins("direct") + fmt.Sprintf(`# Gerado pelo Bindnet: canal direto do emparelhamento entre Bindnets da rede.
 # Nao editar a mao: e refeito pelo backend.
 server {
     listen 80;
@@ -34,17 +39,22 @@ server {
     listen [::]:443 ssl;
     ssl_certificate %[4]s;
     ssl_certificate_key %[5]s;
-    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_protocols TLSv1.3;
+    ssl_session_tickets off;
+    ssl_verify_client optional_no_ca;
     server_name %[1]s;
     client_max_body_size 128m;
-    set $bindnet_connection close;
+    set $bindnet_connection "";
     if ($http_upgrade != "") { set $bindnet_connection upgrade; }
+    # A porta 443 e de todos os sites, e a versao pode ser a que outro aceita.
+    if ($ssl_protocol ~ "^TLSv1(\.[12])?$") { return 403; }
     set $bindnet_clear $scheme$uri;
     if ($bindnet_clear ~ "^http/(?!_bindnet/)") { return 404; }
     location /_bindnet/pairing/ {
         client_max_body_size 64k;
         proxy_pass http://%[2]s:%[3]s/api/mesh/pairing/;
         proxy_set_header X-Bindnet-Channel direct;
+        proxy_set_header X-Original-Port $remote_port;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
     location ~ ^/_bindnet/pairing/[0-9a-f-]+/files/ {
@@ -55,6 +65,7 @@ server {
         rewrite ^/_bindnet/pairing/(.*)$ /api/mesh/pairing/$1 break;
         proxy_pass http://%[2]s:%[3]s;
         proxy_set_header X-Bindnet-Channel direct;
+        proxy_set_header X-Original-Port $remote_port;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
     location ~ ^/_bindnet/pairing/[0-9a-f-]+/(ssh|vpn|folder/[0-9a-f]+)$ {
@@ -68,8 +79,10 @@ server {
         rewrite ^/_bindnet/pairing/(.*)$ /api/mesh/pairing/$1 break;
         proxy_pass http://%[2]s:%[3]s;
         proxy_set_header X-Bindnet-Channel direct;
+        proxy_set_header X-Original-Port $remote_port;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
+    location = /_bindnet/sealed { return 204; }
     location /_bindnet/ { return 404; }
 %[9]s%[6]s%[7]s}
 # Descarga do app Android pelo IP deste computador (QR do painel); mais nada.
@@ -79,5 +92,5 @@ server {
     server_name "~^\d{1,3}(?:\.\d{1,3}){3}$";
 %[8]s    location / { return 404; }
 }
-`, pairing.DirectDomain, hostFromNginx, backendPort, certificate, key, exposure.AuthorizeLocation("$http_x_bindnet_host", "direct"), serviceLocation(names, plain), appLocation(backendPort), relayLocation("direct", backendPort))
+`, pairing.DirectDomain, hostFromNginx, backendPort, certificate, key, exposure.AuthorizeLocation("$http_x_bindnet_host", "direct"), serviceLocation("direct", names, plain), appLocation(backendPort), relayLocation("direct", backendPort))
 }

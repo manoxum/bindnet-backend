@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
@@ -51,6 +50,9 @@ func mediumFrom(address string) string {
 // (""); de um computador so traz a internet direta, e e a ele que se pergunta
 // se o esta a fazer. Nenhum cabecalho do pedido o pode dizer.
 func (s *Gate) Medium(ctx context.Context, r *http.Request, p model.Pairing) string {
+	if s.tunnelled(r) {
+		return media.Gateway
+	}
 	return s.arrivedBy(ctx, p, mediumOf(r))
 }
 
@@ -79,12 +81,15 @@ func (s *Gate) arrivedBy(ctx context.Context, p model.Pairing, seen string) stri
 // mediumFor e Medium para quem ainda so traz um token. So se pergunta ao agente
 // por quem provou ter um emparelhamento; sem token valido, o pedido vai ser
 // recusado de qualquer maneira.
-func (s *Gate) mediumFor(ctx context.Context, r *http.Request, token string) string {
+func (s *Gate) mediumFor(ctx context.Context, r *http.Request, shown credential) string {
+	if s.tunnelled(r) {
+		return media.Gateway
+	}
 	medium := mediumOf(r)
 	if medium != "" && medium != bridged {
 		return medium
 	}
-	p, ok := s.holder(ctx, token)
+	p, ok := s.holder(ctx, shown)
 	if !ok {
 		return media.Gateway
 	}
@@ -101,31 +106,6 @@ func allows(services []string, medium string) bool {
 	return medium == "" || slices.Contains(services, medium)
 }
 
-// arrivalTTL poupa uma pergunta ao agente por pedido. So se guarda o sim: uma
-// ligacao acabada de abrir nao pode ser recusada pelo nao de ha pouco.
-const arrivalTTL = time.Second
-
-type arrivals struct {
-	mu   sync.Mutex
-	seen map[string]time.Time
-}
-
-func (a *arrivals) recent(id string, now time.Time) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	at, ok := a.seen[id]
-	return ok && now.Sub(at) < arrivalTTL
-}
-
-func (a *arrivals) saw(id string, now time.Time) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.seen == nil || len(a.seen) > 1024 {
-		a.seen = map[string]time.Time{}
-	}
-	a.seen[id] = now
-}
-
 const headerChannel = "X-Bindnet-Channel"
 
 // PeerMedium e Medium para a API entre nos, onde o nginx diz a entrada em
@@ -135,6 +115,8 @@ const headerChannel = "X-Bindnet-Channel"
 func (s *Gate) PeerMedium(ctx context.Context, r *http.Request, p model.Pairing) string {
 	ip := net.ParseIP(protocol.RequestSource(r))
 	switch {
+	case s.tunnelled(r):
+		return media.Gateway
 	case ip == nil || r.Header.Get(headerChannel) != "direct":
 		return media.Gateway // tambem quando o nginx nao disse por onde entrou
 	case netaddr.IsHostOwn(ip) || media.Bridge(ip.String()):

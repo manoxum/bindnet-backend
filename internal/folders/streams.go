@@ -75,7 +75,9 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, one *relay.Strea
 	}
 	if err != nil {
 		if err != errByGateway && err != errByMedium {
-			w.Header().Set(pairing.HeaderFinal, one.Pairing) // quem liga nao tenta outro caminho
+			if p, known := s.peers.LiveByID(r.Context(), one.Pairing); known == nil {
+				w = pairing.Refusing(w, r, p) // quem liga nao tenta outro caminho
+			}
 		}
 		http.Error(w, err.Error(), StatusOf(err))
 	}
@@ -126,7 +128,8 @@ func (s *Service) settle(ctx context.Context) {
 func (s *Service) sendEnd(ctx context.Context, f Folder) {
 	p, err := s.peers.LiveByID(ctx, f.PairingID)
 	if err == nil {
-		// Uma resposta, seja qual for, ja chegou la; so a falta dela se repete.
+		// Uma resposta, seja qual for, ja chegou la: vem por dentro do TLS conferido com
+		// a CA do no, nunca de outro servidor. So a falta dela se repete.
 		if err := s.send(ctx, p, Message{Action: "end", ShareID: f.ID}); err != nil && pairing.PeerStatus(err) == 0 && !errors.Is(err, errTooOld) {
 			return
 		}

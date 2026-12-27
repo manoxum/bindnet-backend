@@ -2,13 +2,14 @@ package pairing
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"net/http"
-	"strings"
 
-	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/sealed"
+	"bindnet/backend/internal/pairing/ways"
 )
 
 // Os caminhos ate aos servicos e a API de outro no, sempre pela mesma ordem:
@@ -23,80 +24,55 @@ var ErrNoDirect = node.ErrNoDirect
 // Sent diz se um pedido ao outro no chegou a ter ligacao.
 type Sent = protocol.Sent
 
-// HeaderFinal marca uma recusa que vale por qualquer caminho.
-const HeaderFinal = protocol.HeaderFinal
-
 // SetDirect liga a internet direta.
 func (s *Service) SetDirect(direct Direct) { s.e.Node.SetDirect(direct) }
 
 // Direct devolve a internet direta.
 func (s *Service) Direct() Direct { return s.e.Node.Direct() }
 
-// Path e um caminho ate a API do outro no; Over, quando existe, e quem leva os
-// pedidos (senao, o cliente de quem chama).
-type Path struct {
-	Base   string
-	Over   http.RoundTripper
-	missed func()
-}
-
-// Missed lembra que por aqui nao houve resposta: por um bocado, fica para o fim.
-func (p Path) Missed() {
-	if p.missed != nil {
-		p.missed()
-	}
-}
-
-type overDirect struct {
-	direct Direct
-	p      Pairing
-}
-
-func (o overDirect) RoundTrip(r *http.Request) (*http.Response, error) {
-	return o.direct.RoundTrip(o.p, r)
-}
+// Path e um caminho cifrado ate a API do outro no (ver ways).
+type Path = ways.Path
 
 // PeerPaths da os caminhos para a API do outro no, a medida que sao precisos.
-// Acrescente o sufixo a Base (por exemplo "/<id>/files/shared"). Os enderecos da
-// rede local tentam-se ao mesmo tempo e so vem os que aceitam ligacoes; os que
-// falharam ha pouco so se tentam outra vez se nada mais servir.
+// Acrescente o sufixo a Base (por exemplo "/<id>/files/shared").
 func (s *Service) PeerPaths(ctx context.Context, p Pairing) iter.Seq[Path] {
-	baseOf := func(channel string) string { return netaddr.Base(channel, s.e.Node.PanelPort) }
-	return func(yield func(Path) bool) {
-		lan, gateways := channels(p)
-		fresh, resting := s.lan.Split(lan)
-		local := func(list []string) bool {
-			for channel := range s.lan.Open(ctx, list, baseOf) {
-				if !yield(Path{Base: baseOf(channel), missed: func() { s.lan.Miss(channel) }}) {
-					return false
-				}
-			}
-			return true
-		}
-		if !local(fresh) {
-			return
-		}
-		if !p.Mobile && !yield(Path{Base: "https://" + DirectDomain + "/_bindnet/pairing", Over: overDirect{s.Direct(), p}}) {
-			return
-		}
-		for _, channel := range gateways {
-			if base := baseOf(channel); base != "" && !yield(Path{Base: base}) {
-				return
-			}
-		}
-		local(resting)
-	}
+	return s.e.Node.Ways.Paths(ctx, p, nil)
 }
 
-func channels(p Pairing) (lan, gateways []string) {
-	for _, channel := range netaddr.Ordered(p) {
-		if strings.HasPrefix(channel, "https://") {
-			gateways = append(gateways, channel)
-		} else {
-			lan = append(lan, channel)
-		}
+// NoPath diz porque PeerPaths nao deu nenhum caminho.
+func NoPath(p Pairing) error {
+	if p.PeerCA == "" {
+		return sealed.ErrNoCA
 	}
-	return lan, gateways
+	return errors.New("nenhum canal do outro Bindnet responde")
+}
+
+// Carry leva um pedido ao servico host de p pelo primeiro caminho que abrir.
+func (s *Service) Carry(p Pairing, host string, r *http.Request) (*http.Response, error) {
+	return s.e.Node.Carry(p, host, r)
+}
+
+// Tunnels sao os fios que outros nos abriram ate este pelo gateway.
+type Tunnels = ways.Tunnels
+
+// Tunnels devolve-os.
+func (s *Service) Tunnels() *Tunnels { return &s.e.Node.Tunnels }
+
+// O fio de bytes pelo gateway (ver sealed.Stream).
+const (
+	SealedUpgrade = sealed.Upgrade
+	SealedSuffix  = sealed.Suffix
+)
+
+// ErrOld: o outro no e antigo e so aceitaria o gateway com o conteudo a vista.
+var ErrOld = ways.ErrOld
+
+// ErrUnreachable: nenhum caminho abriu e nada do pedido chegou a sair.
+var ErrUnreachable = ways.ErrUnreachable
+
+// Refusing marca como final qualquer recusa escrita em w (ver protocol.Refusing).
+func Refusing(w http.ResponseWriter, r *http.Request, p Pairing) http.ResponseWriter {
+	return protocol.Refusing(w, r, p)
 }
 
 // RequestMedium e o meio por onde chegou um pedido do no p a API entre nos

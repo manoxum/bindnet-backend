@@ -16,14 +16,11 @@ import (
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/pairing/engine"
 	"bindnet/backend/internal/pairing/panel"
-	"bindnet/backend/internal/pairing/reach"
 )
 
 // Service gere os emparelhamentos deste no.
 type Service struct {
 	e *engine.Engine
-	// lan lembra os enderecos da rede local que falharam ha pouco.
-	lan reach.Memory
 }
 
 // NewService monta o servico; onChange e chamado quando um emparelhamento

@@ -15,7 +15,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-// O que um par repassa ganha tunel sem rota de descoberta, com a CA e o token do
+// O que um par repassa ganha tunel sem rota de descoberta, com o segredo do
 // par e o dono a quem ele o deve entregar; sem CA do par nao ganha nenhum.
 func TestRelayedServicesGetATunnelThroughThePeer(t *testing.T) {
 	dsn := os.Getenv("BINDNET_TEST_DATABASE_URL_A")
@@ -50,7 +50,7 @@ func TestRelayedServicesGetATunnelThroughThePeer(t *testing.T) {
 		t.Fatal(err)
 	}
 	// O segundo nome e deste no: nenhum par o pode tomar.
-	if len(all) != 1 || all[0].Domain != "app.c.bnet.com" || all[0].Via != "B" || all[0].RelayTo != owner || all[0].Token != pairing.Token(id, "chave") || all[0].PeerCA != peerCAPath(id) {
+	if len(all) != 1 || all[0].Domain != "app.c.bnet.com" || all[0].Via != "B" || all[0].RelayTo != owner || all[0].Token != pairing.EdgeToken(id, "chave") {
 		t.Fatalf("tuneis = %+v", all)
 	}
 	if len(all[0].Neighbours.Refused) != 1 || all[0].Neighbours.Refused[0] != "10.0.0.2" {

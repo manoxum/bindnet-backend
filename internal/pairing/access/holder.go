@@ -3,12 +3,10 @@ package access
 import (
 	"context"
 	"errors"
-	"strings"
 	"sync"
 	"time"
 
 	"bindnet/backend/internal/pairing/model"
-	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -47,20 +45,42 @@ func (h *holders) put(token string, one holding) {
 // holder devolve o emparelhamento a que um token pertence. Confere-se antes de
 // perguntar seja o que for ao agente: quem inventa tokens so consegue uma leitura
 // a base por cada um (a chave que os confere esta la).
-func (s *Gate) holder(ctx context.Context, token string) (model.Pairing, bool) {
-	id, _, cut := strings.Cut(token, ".")
-	if !cut || len(token) > 256 || !protocol.UUIDPattern.MatchString(id) {
-		return model.Pairing{}, false
-	}
+func (s *Gate) holder(ctx context.Context, shown credential) (model.Pairing, bool) {
+	token := shown.key()
 	now, version := time.Now(), s.Auth.Version()
 	if one, ok := s.holders.get(token, version, now); ok {
 		return one.p, one.ok
 	}
-	p, err := store.Get(ctx, s.DB, id)
+	p, err := store.Get(ctx, s.DB, shown.id)
 	if err != nil && !errors.Is(err, model.ErrNotFound) { // falhou a leitura: nao se guarda
 		return model.Pairing{}, false
 	}
-	one := holding{p: p, ok: err == nil && p.Live(now) && holdsToken(p, token), version: version, until: now.Add(holderTTL)}
+	one := holding{p: p, ok: err == nil && p.Live(now) && s.proves(ctx, p, shown), version: version, until: now.Add(holderTTL)}
 	s.holders.put(token, one)
 	return one.p, one.ok
+}
+
+// arrivalTTL poupa uma pergunta ao agente por pedido. So se guarda o sim: uma
+// ligacao acabada de abrir nao pode ser recusada pelo nao de ha pouco.
+const arrivalTTL = time.Second
+
+type arrivals struct {
+	mu   sync.Mutex
+	seen map[string]time.Time
+}
+
+func (a *arrivals) recent(id string, now time.Time) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	at, ok := a.seen[id]
+	return ok && now.Sub(at) < arrivalTTL
+}
+
+func (a *arrivals) saw(id string, now time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.seen == nil || len(a.seen) > 1024 {
+		a.seen = map[string]time.Time{}
+	}
+	a.seen[id] = now
 }

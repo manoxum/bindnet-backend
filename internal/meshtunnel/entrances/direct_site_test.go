@@ -21,8 +21,12 @@ func TestDirectSiteServesPhones(t *testing.T) {
 	site := RenderDirect(all, plain, "8090")
 	for _, want := range []string{
 		`!~* "^(?:app\.local\.com|(?:[a-z0-9-]+\.)+app\.local\.com|velho\.local)$") { return 421; }`,
-		`~* "^(?:velho\.local)$") { set $bindnet_origin http://127.0.0.1:80; }`,
+		`~* "^(?:velho\.local)$") { set $bindnet_origin http://bindnet_direct_plain; }`,
 		"auth_request /_bindnet_authz;",
+		"ssl_protocols TLSv1.3;",
+		"ssl_verify_client optional_no_ca;",
+		"location = /_bindnet/sealed { return 204; }",
+		"proxy_set_header X-Bindnet-Client-Certificate $ssl_client_escaped_cert;",
 		"location = /_bindnet/app/bindnet.apk {",
 		`server_name "~^\d{1,3}(?:\.\d{1,3}){3}$";`,
 	} {

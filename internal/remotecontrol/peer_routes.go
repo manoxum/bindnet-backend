@@ -34,7 +34,7 @@ func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
 			http.Error(w, "pedido não autorizado", http.StatusUnauthorized)
 			return
 		}
-		w.Header().Set(pairing.HeaderFinal, p.ID) // a resposta e a mesma por qualquer caminho
+		w = pairing.Refusing(w, r, p) // a resposta e a mesma por qualquer caminho
 		var m message
 		if json.Unmarshal(body, &m) != nil {
 			http.Error(w, "corpo inválido", http.StatusBadRequest)

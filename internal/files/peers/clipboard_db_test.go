@@ -36,7 +36,7 @@ func TestClipboardSharing(t *testing.T) {
 	}
 	defer db.Close()
 	key := strings.Repeat("ab", 32)
-	seedMesh(t, db, key)
+	seedMesh(t, db, key, "")
 	svc := storage.NewService(db, blobstore.New(t.TempDir()))
 	peers := NewPeers(svc, pairing.NewService(db, "", nil))
 	mux := http.NewServeMux()

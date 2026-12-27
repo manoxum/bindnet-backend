@@ -23,12 +23,11 @@ type Tunnel struct {
 	// Direct: os dois nos aceitam os servicos pela internet direta.
 	Direct bool     `json:"-"`
 	Names  []string `json:"names,omitempty"`
-	// Pairing e o emparelhamento com o dono; Token vai no cabecalho
-	// X-Bindnet-Pairing e PeerCA (caminho no nginx) verifica o TLS dos
-	// canais diretos. Nunca saem na API.
+	// Pairing e o emparelhamento com o dono (ou com o par que repassa) e Token o
+	// segredo com que o nginx pede ao backend que leve o pedido. So serve dentro
+	// deste computador e nunca sai na API.
 	Pairing string `json:"pairing,omitempty"`
 	Token   string `json:"-"`
-	PeerCA  string `json:"-"`
 	// Via e o par que repassa o servico (repartilha); vazio = direto ao dono.
 	// RelayTo e o fingerprint do dono, que o par confere antes de repassar.
 	Via     string `json:"via,omitempty"`
