@@ -87,6 +87,8 @@ func (s *SSH) bridgeSSH(pairingID string, local net.Conn) {
 		return
 	}
 	defer stream.Close()
+	stop := cutWhenRefused(stream, func(ctx context.Context) bool { return s.usesFrom(ctx, pairingID) })
+	defer stop()
 	done := make(chan struct{}, 2)
 	go func() { _, _ = io.Copy(stream, local); done <- struct{}{} }()
 	go func() { _, _ = io.Copy(local, stream); done <- struct{}{} }()

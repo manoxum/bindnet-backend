@@ -78,6 +78,11 @@ func (s *SSH) serveSSH(w http.ResponseWriter, r *http.Request, id string) {
 		if !s.awaitApproval(w, r, p, cfg, requestID, decision) {
 			return
 		}
+		if !s.servesTo(ctx, id) { // acabou enquanto se esperava pelo dono
+			records.SetRequest(ctx, s.DB, requestID, "failed", "")
+			http.Error(w, "o acesso acabou entretanto", http.StatusForbidden)
+			return
+		}
 	}
 	records.SetRequest(ctx, s.DB, requestID, "approved", by)
 
@@ -96,6 +101,8 @@ func (s *SSH) serveSSH(w http.ResponseWriter, r *http.Request, id string) {
 	if by == "trusted" {
 		s.Emit("🔐 SSH de nó de confiança", fmt.Sprintf("%s abriu uma sessão SSH como %s (sem aprovação: nó de confiança).", p.PeerName, cfg.HostUser), false)
 	}
+	stop := cutWhenRefused(conn, func(ctx context.Context) bool { return s.servesTo(ctx, id) })
+	defer stop()
 	gateway.Serve(stream, gateway.Config{Account: cfg, HostSigner: hostSigner, ClientKey: clientSigner, Label: label})
 	records.SetRequest(context.Background(), s.DB, requestID, "closed", "")
 }
