@@ -3,6 +3,8 @@ package remotecontrol
 import (
 	"context"
 	"testing"
+
+	"bindnet/backend/internal/pairing"
 )
 
 // O ecra externo vale sozinho: o agente recebe o no sem direito a controlar.
@@ -74,5 +76,46 @@ func TestCentralPassword(t *testing.T) {
 	}
 	if node(t, b).Password {
 		t.Fatal("apagar a senha tem de a tirar dos nós")
+	}
+}
+
+// Ao emparelhar escolhe-se a velocidade e a senha antes de haver acordo: ficam para a primeira sessao.
+func TestAccessChosenWhilePairing(t *testing.T) {
+	ctx := context.Background()
+	a, b, pa, _ := pair(t)
+	pa.state = pairing.StatePendingOut
+	if _, err := a.SetPointerSpeed(ctx, pairID, 10); err == nil {
+		t.Fatal("velocidade fora dos limites")
+	}
+	if _, err := a.SetPointerSpeed(ctx, pairID, 175); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.SetPassword(ctx, pairID, "senha-do-pedido", true); err != nil {
+		t.Fatal(err)
+	}
+	if mine, _ := a.AgentNodes(ctx); len(mine) != 0 {
+		t.Fatalf("o agente não devia receber o nó: %+v", mine)
+	}
+	pa.state = pairing.StateActive
+	if got := node(t, a); got.State != StateNone || got.Enabled || !got.Password {
+		t.Fatalf("não devia haver sessão: %+v", got)
+	}
+	if _, err := b.Request(ctx, pairID, Terms{Mode: ModeSend}, "senha-do-pedido"); err != nil {
+		t.Fatal(err)
+	}
+	if got := node(t, b); got.State != StateActive {
+		t.Fatalf("a senha definida ao pedir tinha de abrir: %+v", got)
+	}
+	if _, err := a.End(ctx, pairID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Request(ctx, pairID, Terms{Mode: ModeSend}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.Accept(ctx, pairID, Terms{Mode: ModeReceive}); err != nil {
+		t.Fatal(err)
+	}
+	if mine, _ := a.AgentNodes(ctx); len(mine) != 1 || mine[0].PointerSpeed != 175 {
+		t.Fatalf("a velocidade perdeu-se: %+v", mine)
 	}
 }

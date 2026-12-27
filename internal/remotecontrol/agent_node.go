@@ -25,6 +25,12 @@ type AgentNode struct {
 	Project int    `json:"project"`
 	// MonitorSide e o lado deste ecra onde o monitor extra deve ficar.
 	MonitorSide string `json:"monitorSide"`
+	// MonitorX e MonitorY sao a celula da grelha onde ele foi posto (0,0 = sem celula).
+	MonitorX int `json:"monitorX"`
+	MonitorY int `json:"monitorY"`
+	// MonitorW e o numero de celulas que ocupa em largura e em altura.
+	MonitorW int `json:"monitorW"`
+	MonitorH int `json:"monitorH"`
 }
 
 func newAgentNode(p pairing.Pairing, n Node, view int) AgentNode {

@@ -15,6 +15,9 @@ import (
 // maxCell limita a grelha a volta deste computador.
 const maxCell = 100
 
+// maxSpan e a maior largura ou altura de um ladrilho.
+const maxSpan = 5
+
 // Limites da velocidade do ponteiro, em percentagem.
 const minSpeed, maxSpeed = 25, 400
 
@@ -29,6 +32,10 @@ type Layout struct {
 	X         int    `json:"x"`
 	Y         int    `json:"y"`
 	Clipboard bool   `json:"clipboard"`
+	// W e H sao as celulas que o ladrilho ocupa para a direita e para baixo de
+	// X,Y (0 = 1): entra-se nele a partir de qualquer ecra ao lado delas.
+	W int `json:"w"`
+	H int `json:"h"`
 	// Screens poe cada ecra do no na sua celula (nome do monitor); vazio = juntos
 	// em X,Y. Ausente num pedido = fica como esta.
 	Screens   Screens `json:"screens,omitempty"`
@@ -49,10 +56,12 @@ func (l Layout) validate() error {
 		return errors.New("borda inválida")
 	case l.Position < 0 || l.Position > maxCell || abs(l.X) > maxCell || abs(l.Y) > maxCell:
 		return errors.New("posição inválida")
+	case l.W < 0 || l.W > maxSpan || l.H < 0 || l.H > maxSpan:
+		return errors.New("tamanho do ladrilho inválido")
 	case !l.Screens.valid():
 		return errors.New("disposição dos ecrãs inválida")
-	case l.PointerSpeed != 0 && (l.PointerSpeed < minSpeed || l.PointerSpeed > maxSpeed):
-		return errors.New("velocidade do ponteiro inválida")
+	case validSpeed(l.PointerSpeed) != nil:
+		return validSpeed(l.PointerSpeed)
 	// Vai para a linha de comandos do adb: nunca pode parecer uma opcao.
 	case !serialPattern.MatchString(l.ADBSerial) || strings.HasPrefix(l.ADBSerial, "-"):
 		return errors.New("dispositivo adb inválido")
@@ -65,6 +74,10 @@ func (l Layout) placed() bool { return l.X != 0 || l.Y != 0 }
 // over junta o pedido ao que esta gravado. Quem nao manda celula e nao muda de
 // borda mantem a que tinha.
 func (l Layout) over(stored Layout) Layout {
+	// Um programa que nao conhece o tamanho nao o desfaz se nao mudar de sitio.
+	if l.W == 0 && l.H == 0 && (!l.placed() || l.X == stored.X && l.Y == stored.Y) {
+		l.W, l.H = stored.W, stored.H
+	}
 	if !l.placed() {
 		if l.Side == stored.Side && l.Position == stored.Position {
 			l.X, l.Y = stored.X, stored.Y
@@ -100,7 +113,11 @@ func fill(nodes []*Node) {
 		switch {
 		case n.State != StateActive:
 		case n.placed():
-			taken[[2]int{n.X, n.Y}] = true
+			for x := range max(n.W, 1) {
+				for y := range max(n.H, 1) {
+					taken[[2]int{n.X + x, n.Y + y}] = true
+				}
+			}
 		case steps[n.Side] != [2]int{}:
 			loose = append(loose, n)
 		}

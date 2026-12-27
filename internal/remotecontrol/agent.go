@@ -72,12 +72,17 @@ func agentNode(control, display entry, now time.Time) (AgentNode, bool) {
 	out.Display = mode
 	if mode != "" {
 		out.MonitorSide = display.grant.Side
+		placed := display.grant.Layout
+		if placed.X == 0 && placed.Y == 0 {
+			placed = control.grant.Layout
+		}
+		out.MonitorX, out.MonitorY, out.MonitorW, out.MonitorH = placed.X, placed.Y, placed.W, placed.H
 	}
 	return out, true
 }
 
-func tagOf(nodes []AgentNode, screens Screens) string {
-	raw, _ := json.Marshal([]any{nodes, screens})
+func tagOf(nodes []AgentNode, screens Screens, tunnels []AgentTunnel) string {
+	raw, _ := json.Marshal([]any{nodes, screens, tunnels})
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:8])
 }
@@ -98,8 +103,13 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		if current := tagOf(nodes, screens); current != tag || !time.Now().Before(deadline) {
-			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens})
+		entries, err := s.load(ctx)
+		if err != nil {
+			return nil, err
+		}
+		tunnels := agentTunnels(entries, time.Now())
+		if current := tagOf(nodes, screens, tunnels); current != tag || !time.Now().Before(deadline) {
+			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels})
 		}
 		select {
 		case <-ctx.Done():

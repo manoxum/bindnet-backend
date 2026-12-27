@@ -80,3 +80,21 @@ func TestControlKeyVector(t *testing.T) {
 		t.Fatal("a chave não depende do acordo")
 	}
 }
+
+// Os canais dos servicos tem identificador e chave proprios, iguais no app Android.
+func TestTunnelKeysVector(t *testing.T) {
+	id, key := tunnelKeys("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	if id != "f8a1a2c2c364f4292d4440c760e1c619" || key != "c412a4c3a0c976342b74f7abb93398ce0a0b9560daffe1d01bd01b8072a35538" {
+		t.Fatal(id, key)
+	}
+}
+
+func TestOnlyLivePhonesGetTunnels(t *testing.T) {
+	phone := pairing.Pairing{State: pairing.StateActive, Mobile: true, SharedKey: "aa", Role: pairing.RoleIssuer, PeerName: "Celular"}
+	computer, revoked := phone, phone
+	computer.Mobile, revoked.State = false, pairing.StateRevokedRemote
+	got := agentTunnels([]entry{{pairing: phone}, {pairing: computer}, {pairing: revoked}}, time.Now())
+	if len(got) != 1 || !got[0].Issuer || got[0].Name != "Celular" {
+		t.Fatal(got)
+	}
+}
