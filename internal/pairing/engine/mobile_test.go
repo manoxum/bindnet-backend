@@ -116,10 +116,12 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	if p, err := store.Get(ctx, s.Node.DB, id); err != nil || p.OfferEnabled || p.State != model.StateActive || p.Offers("loja.local.com") {
 		t.Fatalf("a oferta devia ter acabado: %+v %v", p, err)
 	}
+	cut := waitForChange(t, mux, phone)
 	ended, err := s.Actions.End(ctx, id)
 	if err != nil || ended.State != model.StateRevokedLocal || ended.LastError != "" {
 		t.Fatalf("revogar = %+v, %v", ended, err)
 	}
+	cut()
 	if _, body := call("/status"); !strings.Contains(string(body), model.StateRevokedLocal) {
 		t.Fatalf("o celular devia ver a revogacao: %s", body)
 	}

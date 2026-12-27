@@ -62,3 +62,6 @@ func ComputerProof(secretHex, id, phoneKey string, computer Party) string {
 
 // Same compara duas provas sem dizer onde diferem.
 func Same(a, b string) bool { return a != "" && hmac.Equal([]byte(a), []byte(b)) }
+
+// Mark resume valores numa marca curta, so para ver se mudaram.
+func Mark(parts ...string) string { return hex.EncodeToString(hashParts(parts...))[:16] }

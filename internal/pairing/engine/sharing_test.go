@@ -2,13 +2,17 @@ package engine
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/node"
+	"bindnet/backend/internal/pairing/pairtest"
+	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
@@ -91,5 +95,34 @@ func TestMobileAcceptOnlyForMobile(t *testing.T) {
 	}
 	if _, status := s.Phones.Accepted(context.Background(), id); status != http.StatusNotFound {
 		t.Fatalf("status = %d", status)
+	}
+}
+
+// waitForChange poe o celular a espera de que mude o que pode usar; a funcao
+// devolvida confere que o soube em menos de 2 s.
+func waitForChange(t *testing.T, mux *http.ServeMux, phone *pairtest.Phone) (check func()) {
+	ask := func(mark string) string {
+		var message protocol.WatchMessage
+		w := phone.Call(mux, "POST", "/watch", protocol.WatchMessage{Mark: mark})
+		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &message) != nil {
+			return ""
+		}
+		return message.Mark
+	}
+	mark := ask("")
+	if mark == "" {
+		t.Fatal("a primeira pergunta devia responder logo")
+	}
+	next, started := make(chan string, 1), time.Now()
+	go func() { next <- ask(mark) }()
+	return func() {
+		select {
+		case now := <-next:
+			if now == "" || now == mark {
+				t.Fatalf("o celular acordou sem mudança: %q", now)
+			}
+		case <-time.After(2*time.Second - time.Since(started)):
+			t.Fatal("o celular não soube da revogação em 2 s")
+		}
 	}
 }

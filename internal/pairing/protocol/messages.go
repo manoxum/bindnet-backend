@@ -55,6 +55,11 @@ type RevealMessage struct {
 	Nonce string `json:"nonce"`
 }
 
+// WatchMessage leva a marca do que um celular pode usar (ver mobile.Watch).
+type WatchMessage struct {
+	Mark string `json:"mark"`
+}
+
 // identityMessage identifica o recetor na resposta ao pedido.
 type IdentityMessage struct {
 	Fingerprint string `json:"fingerprint"`
