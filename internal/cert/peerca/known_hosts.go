@@ -9,37 +9,38 @@ import (
 )
 
 // knownPeerHosts devolve os canais e gateways dos emparelhamentos ativos e os canais
-// das rotas da malha.
-func knownPeerHosts(ctx context.Context, db *sql.DB) (map[string]bool, error) {
-	hosts := map[string]bool{}
-	add := func(value string) {
+// das rotas da malha. O valor e a CA que esse no entregou no emparelhamento, por
+// canal assinado; fica vazio para os nos conhecidos so pelas rotas.
+func knownPeerHosts(ctx context.Context, db *sql.DB) (map[string]string, error) {
+	hosts := map[string]string{}
+	add := func(value, ca string) {
 		value = strings.TrimSpace(value)
 		if gateway := gatewayOrigin(value); gateway != "" {
-			hosts[gateway] = true
-			return
+			value = gateway
+		} else if host, _, err := net.SplitHostPort(value); err == nil {
+			value = strings.ToLower(host)
+		} else {
+			value = strings.ToLower(value)
 		}
-		if host, _, err := net.SplitHostPort(value); err == nil {
-			value = host
-		}
-		if value != "" {
-			hosts[strings.ToLower(value)] = true
+		if known, seen := hosts[value]; value != "" && (!seen || known == "") {
+			hosts[value] = ca
 		}
 	}
-	rows, err := db.QueryContext(ctx, `SELECT unnest(channels) FROM mesh_pairings WHERE state = 'active'
-UNION SELECT peer_gateway FROM mesh_pairings WHERE state = 'active' AND peer_gateway <> ''
-UNION SELECT next_hop FROM discover_routes
-UNION SELECT unnest(next_hops) FROM discover_routes
-UNION SELECT owner_gateway FROM discover_routes WHERE owner_gateway <> ''`)
+	rows, err := db.QueryContext(ctx, `SELECT unnest(channels), peer_ca FROM mesh_pairings WHERE state = 'active'
+UNION SELECT peer_gateway, peer_ca FROM mesh_pairings WHERE state = 'active' AND peer_gateway <> ''
+UNION SELECT next_hop, '' FROM discover_routes
+UNION SELECT unnest(next_hops), '' FROM discover_routes
+UNION SELECT owner_gateway, '' FROM discover_routes WHERE owner_gateway <> ''`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var value string
-		if err := rows.Scan(&value); err != nil {
+		var value, ca string
+		if err := rows.Scan(&value, &ca); err != nil {
 			return nil, err
 		}
-		add(value)
+		add(value, ca)
 	}
 	return hosts, rows.Err()
 }
