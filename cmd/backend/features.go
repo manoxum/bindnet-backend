@@ -14,6 +14,7 @@ import (
 	"bindnet/backend/internal/dns"
 	"bindnet/backend/internal/dnsfilter"
 	"bindnet/backend/internal/dnslog"
+	"bindnet/backend/internal/exposure"
 	"bindnet/backend/internal/files"
 	"bindnet/backend/internal/hotspot"
 	"bindnet/backend/internal/httplog"
@@ -48,6 +49,9 @@ type featureDeps struct {
 	siteCerts *cert.SiteCertificates
 	// pairings: emparelhamentos entre Bindnets (troca de ficheiros com os pares).
 	pairings *pairing.Service
+	// projectZone: zona local dos dominios dos projetos em desenvolvimento.
+	projectZone func(context.Context) (string, error)
+	exposures   *exposure.Service
 }
 
 func registerFeatures(deps featureDeps) {
@@ -96,6 +100,7 @@ func registerFeatures(deps featureDeps) {
 	sites := integrationsites.NewService(deps.db, deps.edge, deps.siteCerts, dns.NginxConfigRoot())
 	integrationsites.RegisterRoutes(deps.mux, sites, cert.RequireIntegrationToken, deps.audit)
 	go sites.RenewLoop(ctx, 12*time.Hour)
+	registerProjects(ctx, deps)
 }
 
 // registerVPN liga o painel ao vpn-egress e a politica por dispositivo ao ciclo

@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,6 +38,20 @@ type Service struct {
 	root       string
 	ensureCert func(name string, domains []string) error
 	mu         sync.Mutex
+	// exclude: sites que a exposicao automatica nunca leva a malha.
+	exclude func(context.Context) map[string]bool
+}
+
+// SetExclude deixa de fora da exposicao automatica os projetos em
+// desenvolvimento: levar um a malha e uma escolha explicita.
+func (s *Service) SetExclude(exclude func(context.Context) map[string]bool) { s.exclude = exclude }
+
+func (s *Service) dropExcluded(ctx context.Context, desired map[string]string) {
+	if s.exclude == nil {
+		return
+	}
+	excluded := s.exclude(ctx)
+	maps.DeleteFunc(desired, func(_, service string) bool { return excluded[service] })
 }
 
 func NewService(db *sql.DB, worker *workerapi.Client, ensureCert func(string, []string) error) *Service {

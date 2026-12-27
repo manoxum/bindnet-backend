@@ -7,10 +7,10 @@ import (
 	"bindnet/backend/internal/dns"
 )
 
-// primaryZone escolhe a zona local dos dominios das aplicacoes: local.com
+// PrimaryZone escolhe a zona local dos dominios das aplicacoes: local.com
 // quando configurada (padrao), senao o primeiro TLD local com ponto, senao
 // o primeiro TLD.
-func (s *Service) primaryZone(ctx context.Context) (string, error) {
+func (s *Service) PrimaryZone(ctx context.Context) (string, error) {
 	config, err := dns.HostDNSConfig(ctx, s.db)
 	if err != nil {
 		return "", err
