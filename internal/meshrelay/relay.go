@@ -26,6 +26,8 @@ import (
 type Pairings interface {
 	Repass(ctx context.Context, r *http.Request) (pairing.RelayGrant, error)
 	RenewRelay(ctx context.Context, grant pairing.RelayGrant) (pairing.RelayGrant, error)
+	// Direct leva pedidos ao dono pela internet direta.
+	Direct() pairing.Direct
 }
 
 // OwnerPath diz por que canais e gateway este no chega ao dono.
@@ -43,7 +45,7 @@ type Relay struct {
 
 // New monta o repasse.
 func New(pairings Pairings, path OwnerPath) *Relay {
-	s := &Relay{pairings: pairings, routes: &routes{path: path, port: "443", byOwner: map[string]*ownerRoute{}}, active: map[*passage]struct{}{}, usage: map[string]Usage{}}
+	s := &Relay{pairings: pairings, routes: &routes{path: path, internet: pairings.Direct, port: "443", byOwner: map[string]*ownerRoute{}}, active: map[*passage]struct{}{}, usage: map[string]Usage{}}
 	s.proxy = &httputil.ReverseProxy{
 		Rewrite:       rewrite,
 		Transport:     s.routes,

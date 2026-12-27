@@ -30,6 +30,7 @@ import (
 	"bindnet/backend/internal/platform/db"
 	"bindnet/backend/internal/portal"
 	"bindnet/backend/internal/publication"
+	"bindnet/backend/internal/remotecontrol"
 	"bindnet/backend/internal/settings"
 	"bindnet/backend/internal/setup"
 	"bindnet/backend/internal/workerapi"
@@ -128,7 +129,8 @@ func main() {
 	meshTunnels.SetPairings(pairings)
 	wirePairingHost(pairings, worker)
 	pairing.RegisterRoutes(mux, admin, pairings, auditClient)
-	handler := wireRelay(mux, admin, pairings, meshTunnels, auditClient)
+	control := remotecontrol.NewService(database, pairings)
+	handler := wireDirect(mux, database, pairings, control, wireRelay(mux, admin, pairings, meshTunnels, auditClient))
 	pairings.SetNotifier(func(kind, title, message, link string, external bool) {
 		notify.Publish(context.Background(), database, kind, title, message, link, external)
 	})
@@ -144,7 +146,7 @@ func main() {
 	go hotspot.StartHotspotReconciliationLoop(database, worker, auditClient, 15*time.Second)
 	go hotspot.StartHotspotUsageSamplingLoop(database, worker, creditTrace, speedHistory, time.Second)
 	go hotspot.StartContentBlocklistSyncLoop(database, 24*time.Hour)
-	registerFeatures(featureDeps{mux: mux, admin: admin, db: database, worker: worker, audit: auditClient, caPEM: ca.CertificatePEM, edge: nginxSites, siteCerts: cert.NewSiteCertificates(database, ca), pairings: pairings,
+	registerFeatures(featureDeps{mux: mux, control: control, admin: admin, db: database, worker: worker, audit: auditClient, caPEM: ca.CertificatePEM, edge: nginxSites, siteCerts: cert.NewSiteCertificates(database, ca), pairings: pairings,
 		projectZone: applications.PrimaryZone, exposures: exposures})
 
 	serve(handler)

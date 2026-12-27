@@ -51,7 +51,7 @@ func (s *Gate) Repass(ctx context.Context, r *http.Request) (Grant, error) {
 	if !ok || !protocol.UUIDPattern.MatchString(id) || !protocol.FingerprintPattern.MatchString(owner) {
 		return Grant{}, errRelayDenied
 	}
-	medium := mediumOf(r)
+	medium := s.mediumFor(ctx, r, id)
 	key, version := token+"|"+owner+"|"+host+"|"+medium, s.Auth.Version()
 	if grant, ok := s.grants.get(key, version, time.Now()); ok {
 		return grant, nil

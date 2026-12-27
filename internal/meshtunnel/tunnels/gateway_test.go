@@ -45,3 +45,32 @@ func TestRenderGatewayVariants(t *testing.T) {
 		t.Fatalf("site sem gateway nao deve ter reserva:\n%s", direct)
 	}
 }
+
+// Rede local, internet direta, gateway: cada caminho so passa ao que existe.
+func TestRenderPathsInOrder(t *testing.T) {
+	const lan, direct, gateway = "proxy_pass https://bindnet_tunnel_", "proxy_pass http://10.91.0.1:8090/_bindnet_direct/par$request_uri;", "proxy_pass $bindnet_gateway;"
+	for name, c := range map[string]struct {
+		tunnel      Tunnel
+		have, never []string
+	}{
+		"todos":           {Tunnel{Hops: []string{"192.0.2.9"}, Direct: true, Gateway: "https://ana.example.org"}, []string{lan, direct, gateway, "error_page 502 504 = @bindnet_direct;", "error_page 502 504 = @bindnet_gateway;", "server 127.0.0.1:9 backup;", "zone bindnet_tunnel_ana_bnet_com 64k;", `X-Bindnet-Next "gateway";`}, []string{"http_502"}},
+		"sem gateway":     {Tunnel{Hops: []string{"192.0.2.9"}, Direct: true}, []string{lan, direct, "error_page 502 504 = @bindnet_direct;", `X-Bindnet-Next "";`}, []string{gateway, "@bindnet_gateway"}},
+		"so a direta":     {Tunnel{Direct: true}, []string{direct}, []string{lan, gateway, "error_page", "upstream bindnet"}},
+		"sem rede local":  {Tunnel{Direct: true, Gateway: "https://ana.example.org"}, []string{direct, gateway, "error_page 502 504 = @bindnet_gateway;"}, []string{lan, "@bindnet_direct"}},
+		"no antigo":       {Tunnel{Hops: []string{"192.0.2.9"}, Gateway: "https://ana.example.org"}, []string{lan, gateway, "error_page 502 504 = @bindnet_gateway;"}, []string{"_direct"}},
+		"so a rede local": {Tunnel{Hops: []string{"192.0.2.9"}}, []string{lan, "http_502"}, []string{direct, gateway, "error_page", "backup"}},
+	} {
+		c.tunnel.Domain, c.tunnel.Pairing, c.tunnel.Token = "ana.bnet.com", "par", "par.segredo"
+		site := Render(c.tunnel)
+		for _, text := range c.have {
+			if !strings.Contains(site, text) {
+				t.Errorf("%s: falta %q\n%s", name, text, site)
+			}
+		}
+		for _, text := range c.never {
+			if strings.Contains(site, text) {
+				t.Errorf("%s: a mais %q\n%s", name, text, site)
+			}
+		}
+	}
+}

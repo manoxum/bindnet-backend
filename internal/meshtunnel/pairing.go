@@ -44,6 +44,10 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 	if err != nil {
 		return nil, err
 	}
+	direct, err := s.pairings.DirectServices(ctx)
+	if err != nil {
+		return nil, err
+	}
 	owners := map[string]string{}
 	for _, route := range routes {
 		owners[route.Domain] = route.OwnerFP
@@ -63,7 +67,7 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 		if len(names) == 0 {
 			continue
 		}
-		if tunnel = reachable(tunnel, accepted[p.ID]); len(tunnel.Hops) == 0 && tunnel.Gateway == "" {
+		if tunnel = reachable(tunnel, accepted[p.ID], direct[p.ID] && p.PeerCA != ""); !tunnel.Leads() {
 			continue
 		}
 		tunnel.Names, tunnel.Pairing, tunnel.Token = names, p.ID, pairing.Token(p.ID, p.SharedKey)
@@ -78,8 +82,10 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 	return result, nil
 }
 
-// reachable tira do tunel as entradas que o dono nao aceita; nil = todas.
-func reachable(tunnel tunnels.Tunnel, accepted []string) tunnels.Tunnel {
+// reachable tira do tunel as entradas que o dono nao aceita (nil = todas) e
+// junta-lhe a internet direta quando os dois a aceitam.
+func reachable(tunnel tunnels.Tunnel, accepted []string, direct bool) tunnels.Tunnel {
+	tunnel.Direct = direct
 	if accepted == nil {
 		return tunnel
 	}

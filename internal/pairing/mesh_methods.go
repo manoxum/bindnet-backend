@@ -15,11 +15,6 @@ func (s *Service) LiveByID(ctx context.Context, id string) (Pairing, error) {
 	return s.e.Node.LiveByID(ctx, id)
 }
 
-// PeerBases devolve as bases da API do outro no, por ordem.
-func (s *Service) PeerBases(p Pairing) []string {
-	return s.e.Node.PeerBases(p)
-}
-
 // SignedLive confere um pedido assinado de um no vivo.
 func (s *Service) SignedLive(r *http.Request, id string, body []byte) (Pairing, error) {
 	return s.e.Node.SignedLive(r, id, body)
@@ -43,6 +38,11 @@ func (s *Service) CallPeer(ctx context.Context, p Pairing, method, suffix string
 // PeerServiceMedia sao os meios que cada outro no aceita para os servicos dele.
 func (s *Service) PeerServiceMedia(ctx context.Context) (map[string][]string, error) {
 	return media.PeerServices(ctx, s.e.Node.DB)
+}
+
+// DirectServices sao os nos com quem os servicos podem ir pela internet direta.
+func (s *Service) DirectServices(ctx context.Context) (map[string]bool, error) {
+	return media.DirectServices(ctx, s.e.Node.DB)
 }
 
 // MediaChanged faz valer ja uma mudanca nos meios aceites e avisa o outro no.

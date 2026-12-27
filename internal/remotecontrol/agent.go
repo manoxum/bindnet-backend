@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/remotecontrol/sound"
 	"bindnet/backend/internal/remotecontrol/stun"
 )
@@ -118,7 +119,11 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		tunnels := agentTunnels(entries, time.Now())
+		direct, err := media.DirectServices(ctx, s.db)
+		if err != nil {
+			return nil, err
+		}
+		tunnels := agentTunnels(entries, direct, time.Now())
 		if current := tagOf(nodes, screens, tunnels, group, server); current != tag || !time.Now().Before(deadline) {
 			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server})
 		}

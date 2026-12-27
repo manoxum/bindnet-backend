@@ -23,10 +23,11 @@ const pathTTL = 10 * time.Second
 // routes leva cada pedido ao dono do servico, com ligacoes reaproveitadas por
 // dono: o salto a mais so paga o aperto de mao TLS na primeira vez.
 type routes struct {
-	path    OwnerPath
-	port    string
-	mu      sync.Mutex
-	byOwner map[string]*ownerRoute
+	path     OwnerPath
+	internet func() pairing.Direct
+	port     string
+	mu       sync.Mutex
+	byOwner  map[string]*ownerRoute
 }
 
 type ownerRoute struct {
@@ -41,7 +42,8 @@ type ownerRoute struct {
 	resting   map[string]time.Time
 }
 
-// RoundTrip tenta os canais diretos e, se nenhum abrir, o gateway do dono.
+// RoundTrip tenta os canais na rede, a internet direta e o gateway do dono. So
+// passa ao seguinte o pedido que nao chegou a sair: o corpo so se le uma vez.
 func (t *routes) RoundTrip(r *http.Request) (*http.Response, error) {
 	p := passageOf(r.Context())
 	route, err := t.of(r.Context(), p.grant.Owner)
@@ -49,15 +51,16 @@ func (t *routes) RoundTrip(r *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	if len(route.hops) > 0 {
-		first := r.Clone(r.Context())
-		if r.Body != nil && r.Body != http.NoBody {
-			// O Transport fecha o corpo quando falha; o gateway ainda o vai ler.
-			first.Body = io.NopCloser(r.Body)
-		}
-		response, err := route.direct.RoundTrip(first)
-		if err == nil || !errors.Is(err, errUnreachable) || route.gatewayAt == "" {
+		response, err := route.direct.RoundTrip(replayable(r))
+		if err == nil || !errors.Is(err, errUnreachable) {
 			return response, err
 		}
+	}
+	named := replayable(r)
+	named.Header.Set("X-Bindnet-Host", p.grant.Host)
+	response, err := t.internet().RoundTrip(p.grant.Owner, named)
+	if err == nil || !errors.Is(err, pairing.ErrNoDirect) {
+		return response, err
 	}
 	if route.gatewayAt == "" {
 		return nil, errUnreachable
@@ -68,6 +71,16 @@ func (t *routes) RoundTrip(r *http.Request) (*http.Response, error) {
 	out.Host = route.gatewayAt
 	out.Header.Set("X-Bindnet-Host", p.grant.Host)
 	return route.gateway.RoundTrip(out)
+}
+
+// replayable copia o pedido sem deixar fechar o corpo quando a tentativa falha:
+// o caminho seguinte ainda o vai ler.
+func replayable(r *http.Request) *http.Request {
+	out := r.Clone(r.Context())
+	if r.Body != nil && r.Body != http.NoBody {
+		out.Body = io.NopCloser(r.Body)
+	}
+	return out
 }
 
 // of devolve as ligacoes ao dono, refeitas quando os canais ou a CA mudam.

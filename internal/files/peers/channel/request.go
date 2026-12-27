@@ -21,12 +21,12 @@ var HTTPClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request
 // ordem. Uma resposta 4xx encerra a tentativa (os outros canais levam ao
 // mesmo no); um erro de rede ou 5xx passa ao canal seguinte.
 func (p *Channel) PeerRequest(ctx context.Context, pr pairing.Pairing, method, suffix string, query url.Values, sigBody []byte, open func() (io.Reader, int64, error)) (*http.Response, error) {
-	bases := p.Pairing.PeerBases(pr)
-	if len(bases) == 0 {
+	paths := p.Pairing.PeerPaths(pr)
+	if len(paths) == 0 {
 		return nil, errors.New("nenhum canal conhecido para o outro Bindnet")
 	}
 	var failures []string
-	for _, base := range bases {
+	for _, path := range paths {
 		var body io.Reader
 		var size int64
 		if open != nil {
@@ -35,7 +35,10 @@ func (p *Channel) PeerRequest(ctx context.Context, pr pairing.Pairing, method, s
 				return nil, err
 			}
 		}
-		client, base := p.sealedBase(pr, base)
+		client, base := p.sealedBase(pr, path.Base)
+		if path.Over != nil {
+			client = &http.Client{CheckRedirect: HTTPClient.CheckRedirect, Transport: path.Over}
+		}
 		target := base + suffix
 		if len(query) > 0 {
 			target += "?" + query.Encode()

@@ -24,6 +24,10 @@ func (s *Service) withRelayed(ctx context.Context, direct []tunnels.Tunnel, allo
 	if err != nil {
 		return nil, err
 	}
+	internet, err := s.pairings.DirectServices(ctx)
+	if err != nil {
+		return nil, err
+	}
 	type path struct{ via, owner string }
 	groups, order := map[path][]tunnels.RemoteRoute{}, []pairing.RelayRoute{}
 	for _, route := range routes {
@@ -44,7 +48,7 @@ func (s *Service) withRelayed(ctx context.Context, direct []tunnels.Tunnel, allo
 			return nil, err
 		}
 		for _, tunnel := range tunnels.Desired(groups[path{via.ID, route.OwnerFingerprint}], allowed) {
-			if tunnel = reachable(tunnel, accepted[via.ID]); len(tunnel.Hops) == 0 && tunnel.Gateway == "" {
+			if tunnel = reachable(tunnel, accepted[via.ID], internet[via.ID]); !tunnel.Leads() {
 				continue
 			}
 			tunnel.Via, tunnel.RelayTo, tunnel.PeerCA = via.PeerName, route.OwnerFingerprint, peerCAPath(via.ID)
@@ -106,6 +110,7 @@ func (s *Service) complete(ctx context.Context, direct []tunnels.Tunnel, allowed
 
 // OwnerPath diz como este no chega ao dono de um servico que repassa: os mesmos
 // canais, na mesma ordem e com os mesmos meios do tunel que ele proprio usaria.
+// A internet direta fica entre os dois (ver meshrelay).
 func (s *Service) OwnerPath(ctx context.Context, owner pairing.Pairing) (hops []string, gateway string, err error) {
 	accepted, err := s.pairings.PeerServiceMedia(ctx)
 	if err != nil {
@@ -116,6 +121,6 @@ func (s *Service) OwnerPath(ctx context.Context, owner pairing.Pairing) (hops []
 		return nil, "", err
 	}
 	route := tunnels.RemoteRoute{NextHops: append(owner.Channels, owner.ManualChannels...), Gateway: owner.PeerGateway}
-	path := reachable(tunnels.Tunnel{Hops: tunnels.HopIPs(route.NextHops), Gateway: tunnels.RouteGateway(route, s.scope(config))}, accepted[owner.ID])
+	path := reachable(tunnels.Tunnel{Hops: tunnels.HopIPs(route.NextHops), Gateway: tunnels.RouteGateway(route, s.scope(config))}, accepted[owner.ID], false)
 	return path.Hops, path.Gateway, nil
 }

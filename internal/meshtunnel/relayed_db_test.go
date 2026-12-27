@@ -73,13 +73,17 @@ func TestRelayedServicesGetATunnelThroughThePeer(t *testing.T) {
 	}
 }
 
-// A internet direta nao e um canal do nginx: so ela nao deixa rede local nem gateway.
-func TestDirectInternetIsNoTunnelEntrance(t *testing.T) {
+// Aceitar so a internet direta nao deixa rede local nem gateway, e o tunel fica;
+// sem os dois a aceitarem (ou com um no antigo) nao ha caminho nenhum.
+func TestOnlyDirectInternetStillLeads(t *testing.T) {
 	tunnel := tunnels.Tunnel{Hops: []string{"10.0.0.2"}, Gateway: "https://outro.exemplo"}
-	if got := reachable(tunnel, []string{media.P2P}); got.Hops != nil || got.Gateway != "" {
+	if got := reachable(tunnel, []string{media.P2P}, true); got.Hops != nil || got.Gateway != "" || !got.Leads() {
 		t.Fatal(got)
 	}
-	if got := reachable(tunnel, []string{media.P2P, media.Network}); got.Hops == nil || got.Gateway != "" {
+	if got := reachable(tunnel, []string{media.P2P, media.Network}, false); got.Hops == nil || got.Gateway != "" || got.Direct {
+		t.Fatal(got)
+	}
+	if got := reachable(tunnel, []string{media.P2P}, false); got.Leads() {
 		t.Fatal(got)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
 )
@@ -95,9 +96,7 @@ func (s *Service) unreached(ctx context.Context, pace map[string]attempt) []cand
 				delete(pace, id)
 			}
 		}
-		s.mu.Lock()
-		open := s.bridges[id+"in"] != nil || s.bridges[id+"out"] != nil
-		s.mu.Unlock()
+		open := s.bridges.Has(id+"in") || s.bridges.Has(id+"out")
 		if !known || status.Connected || open || e.pairing.Mobile || e.pairing.PeerGateway == "" {
 			continue
 		}
@@ -109,7 +108,7 @@ func (s *Service) unreached(ctx context.Context, pace map[string]attempt) []cand
 }
 
 func (s *Service) reach(ctx context.Context, dialer Dialer, p pairing.Pairing) {
-	peer, err := dialer.DialPeer(ctx, p, "/agent", agentUpgrade)
+	peer, err := dialer.DialPeer(ctx, p, "/agent", agentlink.Upgrade)
 	if err != nil {
 		if status := pairing.PeerStatus(err); status != 0 && status != 404 {
 			log.Printf("[backend] sessao pelo gateway com %s: %v", p.PeerName, err)
@@ -117,7 +116,7 @@ func (s *Service) reach(ctx context.Context, dialer Dialer, p pairing.Pairing) {
 		return
 	}
 	id, _ := hex.DecodeString(strings.ReplaceAll(p.ID, "-", ""))
-	agent, err := dialAgent(ctx, gatewayDial+string(id))
+	agent, err := agentlink.Dial(ctx, agentlink.Call+string(id))
 	if err != nil {
 		peer.Close()
 		return

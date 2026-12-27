@@ -44,6 +44,15 @@ func (c *consent) RenewRelay(_ context.Context, grant pairing.RelayGrant) (pairi
 	return grant, nil
 }
 
+// Direct: neste ensaio so ha a rede.
+func (c *consent) Direct() pairing.Direct { return offline{} }
+
+type offline struct{ pairing.Direct }
+
+func (offline) RoundTrip(pairing.Pairing, *http.Request) (*http.Response, error) {
+	return nil, pairing.ErrNoDirect
+}
+
 type rig struct {
 	consent *consent
 	relay   *meshrelay.Relay

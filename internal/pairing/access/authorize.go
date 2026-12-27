@@ -5,11 +5,9 @@ import (
 	"crypto/subtle"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
-	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
@@ -36,31 +34,6 @@ const (
 	headerRequestedHost = "X-Bindnet-Host"
 )
 
-// mediumOf diz por que meio chegou o pedido; "" quando veio do proprio
-// computador: e o agente, que ja so abre os canais aceites.
-func mediumOf(r *http.Request) string {
-	entrance := r.Header.Get(headerEntrance)
-	if entrance == media.Gateway || entrance == "" && r.Header.Get(headerViaGateway) != "" {
-		return media.Gateway
-	}
-	if fromThisComputer(r) {
-		return ""
-	}
-	return media.Of(strings.TrimSpace(r.Header.Get(headerOriginalIP)))
-}
-
-// accepts: o dono deixa usar os servicos por este meio.
-func (s *Gate) accepts(ctx context.Context, id, medium string) bool {
-	rules, err := media.Get(ctx, s.DB, id)
-	return err == nil && allows(rules.Services, medium)
-}
-
-// allows: a internet direta nunca e o meio de um pedido HTTP (quem a usa e o
-// agente), por isso aceita-la nao abre a rede local nem o gateway.
-func allows(services []string, medium string) bool {
-	return medium == "" || medium != media.P2P && slices.Contains(services, medium)
-}
-
 func holdsToken(p model.Pairing, token string) bool {
 	return p.SharedKey != "" && subtle.ConstantTimeCompare([]byte(signing.Token(p.ID, p.SharedKey)), []byte(token)) == 1
 }
@@ -85,7 +58,7 @@ func (s *Gate) Authorize(ctx context.Context, r *http.Request) bool {
 		return false
 	}
 	now := time.Now()
-	medium := mediumOf(r)
+	medium := s.mediumFor(ctx, r, id)
 	origin := relayOrigin(r)
 	key := token + "|" + host + "|" + medium + "|" + origin
 	if allowed, ok := s.Auth.Get(key, now); ok {

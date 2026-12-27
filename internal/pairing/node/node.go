@@ -26,6 +26,7 @@ type Node struct {
 	notifier Notifier
 	catalog  model.Catalog
 	after    []func()
+	direct   Direct
 }
 
 // New monta o no; onChange e chamado quando um emparelhamento muda de forma

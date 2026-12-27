@@ -49,6 +49,8 @@ type featureDeps struct {
 	siteCerts *cert.SiteCertificates
 	// pairings: emparelhamentos entre Bindnets (troca de ficheiros com os pares).
 	pairings *pairing.Service
+	// control: sessoes de controle e o estado do agente deste computador.
+	control *remotecontrol.Service
 	// projectZone: zona local dos dominios dos projetos em desenvolvimento.
 	projectZone func(context.Context) (string, error)
 	exposures   *exposure.Service
@@ -66,7 +68,7 @@ func registerFeatures(deps featureDeps) {
 	go hotspot.StartDailyUsageFlushLoop(ctx, deps.db, time.Minute)
 	registerVPN(deps)
 	registerSNX(ctx, deps)
-	control := remotecontrol.NewService(deps.db, deps.pairings)
+	control := deps.control
 	remotecontrol.RegisterRoutes(deps.mux, deps.admin, control, deps.pairings, deps.audit)
 	go control.RunLoop(ctx, 5*time.Second)
 	go control.History().Run(ctx, 5*time.Second)

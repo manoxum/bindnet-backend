@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/netaddr"
 )
 
 // localCA devolve uma CA (PEM) e um certificado dela para name.
@@ -63,12 +64,13 @@ func newNode(t testing.TB, name string) *node {
 	n.sealed.StartTLS()
 	t.Cleanup(func() { n.plain.Close(); n.sealed.Close() })
 	// O canal em claro e sempre a porta 80: liga-se ao servidor de teste.
+	netaddr.IsHostOwn = func(net.IP) bool { return false } // os dois nos correm aqui
 	real := HTTPClient
 	HTTPClient = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, n.plain.Listener.Addr().String())
 	}}}
 	_, TLSPort, _ = net.SplitHostPort(n.sealed.Listener.Addr().String())
-	t.Cleanup(func() { TLSPort, HTTPClient = "443", real })
+	t.Cleanup(func() { TLSPort, HTTPClient, netaddr.IsHostOwn = "443", real, netaddr.HostOwnIP })
 	n.channel = New(nil, pairing.NewService(nil, "", nil))
 	n.pairing = pairing.Pairing{ID: "11111111-2222-4333-8444-555555555555", SharedKey: strings.Repeat("ab", 32), Channels: []string{"127.0.0.1:8531"}, PeerCA: n.ca}
 	return n

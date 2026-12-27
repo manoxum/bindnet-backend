@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/remotecontrol/history"
@@ -42,11 +43,11 @@ type Service struct {
 	uses    map[string]use // so para os acordos de uma sessao
 	status  json.RawMessage
 	seenAt  time.Time
-	bridges map[string]*bridge // ligacoes pelo gateway abertas agora
+	bridges agentlink.Bridges // ligacoes pelo gateway abertas agora
 }
 
 func newKind(kind Kind, db *sql.DB, peers Peers) *Service {
-	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, uses: map[string]use{}, bridges: map[string]*bridge{}}
+	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, uses: map[string]use{}}
 }
 
 // NewService monta o controle remoto, com o ecra externo por dentro.

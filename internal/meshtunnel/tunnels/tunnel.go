@@ -19,8 +19,10 @@ type Tunnel struct {
 	Hops   []string `json:"hops"`
 	// Gateway e a entrada publica (Pangolin) do dono: o site usa-a quando
 	// nenhum canal direto responde, ou sempre, quando nao ha canal direto.
-	Gateway string   `json:"gateway,omitempty"`
-	Names   []string `json:"names,omitempty"`
+	Gateway string `json:"gateway,omitempty"`
+	// Direct: os dois nos aceitam os servicos pela internet direta.
+	Direct bool     `json:"-"`
+	Names  []string `json:"names,omitempty"`
 	// Pairing e o emparelhamento com o dono; Token vai no cabecalho
 	// X-Bindnet-Pairing e PeerCA (caminho no nginx) verifica o TLS dos
 	// canais diretos. Nunca saem na API.
@@ -36,6 +38,9 @@ type Tunnel struct {
 	// Neighbours sao os vizinhos da rede que nao podem usar este tunel.
 	Neighbours neighbours.List `json:"-"`
 }
+
+// Leads diz se ha algum caminho ate ao dono.
+func (t Tunnel) Leads() bool { return len(t.Hops) > 0 || t.Direct || t.Gateway != "" }
 
 type RemoteRoute struct {
 	Domain   string

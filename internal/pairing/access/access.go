@@ -11,6 +11,7 @@ type Gate struct {
 	*node.Node
 	Relay *relay.Relay
 	// Relayed conta os acessos aos servicos deste no feitos a favor de outros.
-	Relayed Ledger
-	grants  grantCache
+	Relayed  Ledger
+	grants   grantCache
+	arrivals arrivals
 }

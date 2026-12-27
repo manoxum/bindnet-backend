@@ -14,9 +14,10 @@ import (
 // (internet) ou "direct" (nunca contam como locais); "" num site comum. O
 // nome com que o TLS foi aberto vai junto: o Host la dentro pode ser outro.
 func AuthorizeLocation(hostVar, entrance string) string {
-	via := ""
+	// Num site comum apagam-se: quem pede nao escolhe por onde diz que entrou.
+	via, from := `""`, `""`
 	if entrance != "" {
-		via = "        proxy_set_header X-Bindnet-Via-Gateway 1;\n        proxy_set_header X-Bindnet-Entrance " + entrance + ";\n"
+		via, from = "1", entrance
 	}
 	return fmt.Sprintf(`    location = /_bindnet_authz {
         internal;
@@ -27,8 +28,10 @@ func AuthorizeLocation(hostVar, entrance string) string {
         proxy_set_header X-Original-IP $remote_addr;
         proxy_set_header X-Bindnet-TLS-Name $ssl_server_name;
         proxy_set_header X-Bindnet-Pairing $http_x_bindnet_pairing;
-%s    }
-`, config.Getenv("BACKEND_PORT", "8090"), hostVar, via)
+        proxy_set_header X-Bindnet-Via-Gateway %s;
+        proxy_set_header X-Bindnet-Entrance %s;
+    }
+`, config.Getenv("BACKEND_PORT", "8090"), hostVar, via, from)
 }
 
 // authorizeDirectives entram no location protegido: consulta e nao deixa o

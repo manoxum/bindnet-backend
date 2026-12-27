@@ -23,6 +23,22 @@ func Upgrade(ctx context.Context, channel, panelPort string, p model.Pairing, su
 	if base == "" {
 		return nil, fmt.Errorf("canal inválido: %s", channel)
 	}
+	return upgrade(ctx, base, (&net.Dialer{Timeout: 5 * time.Second}).DialContext, p, suffix, name, patience)
+}
+
+// UpgradeOver faz o mesmo por uma ligacao ja aberta ao canal direto do outro no.
+func UpgradeOver(ctx context.Context, conn net.Conn, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
+	once := func(context.Context, string, string) (net.Conn, error) { return conn, nil }
+	stream, err := upgrade(ctx, "http://"+netaddr.DirectDomain+"/_bindnet/pairing", once, p, suffix, name, patience)
+	if err != nil {
+		conn.Close()
+	}
+	return stream, err
+}
+
+type dialer = func(ctx context.Context, network, address string) (net.Conn, error)
+
+func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/"+p.ID+suffix, nil)
 	if err != nil {
 		return nil, err
@@ -38,7 +54,7 @@ func Upgrade(ctx context.Context, channel, panelPort string, p model.Pairing, su
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{
 			DisableKeepAlives:     true,
-			DialContext:           (&net.Dialer{Timeout: 5 * time.Second}).DialContext,
+			DialContext:           dial,
 			ResponseHeaderTimeout: patience,
 		},
 	}

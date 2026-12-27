@@ -86,7 +86,7 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	if err != nil {
 		log.Printf("[backend] gateway da malha: %v", err)
 	}
-	directChanged, err := s.syncDirect(ctx)
+	directChanged, err := s.syncDirect(ctx, config)
 	if err != nil {
 		log.Printf("[backend] canal direto da malha: %v", err)
 	}
