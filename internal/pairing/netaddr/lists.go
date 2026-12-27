@@ -91,3 +91,19 @@ func Merge(lists ...[]string) []string {
 	}
 	return result
 }
+
+// DirectOnly tira os caminhos pelo gateway (URL https) de um emparelhamento:
+// quem o recebe so liga pela rede local, cabo ou internet direta.
+func DirectOnly(p model.Pairing) model.Pairing {
+	direct := func(channels []string) []string {
+		kept := []string{}
+		for _, channel := range channels {
+			if !strings.HasPrefix(channel, "https://") {
+				kept = append(kept, channel)
+			}
+		}
+		return kept
+	}
+	p.Channels, p.ManualChannels, p.PeerGateway = direct(p.Channels), direct(p.ManualChannels), ""
+	return p
+}

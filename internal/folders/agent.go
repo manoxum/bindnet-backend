@@ -43,7 +43,7 @@ type AgentView struct {
 
 func (s *Service) agentView(ctx context.Context) (AgentView, error) {
 	view := AgentView{Folders: []AgentFolder{}, Calls: []Call{}}
-	folders, pairings, err := s.all(ctx)
+	folders, pairings, err := s.All(ctx)
 	if err != nil {
 		return view, err
 	}

@@ -2,6 +2,7 @@ package folders
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -33,6 +34,7 @@ type node struct {
 	web     *httptest.Server
 	offline bool
 	blocked bool // o dono deixou de aceitar este meio
+	medium  string
 }
 
 func (n *node) pairing() pairing.Pairing {
@@ -52,9 +54,9 @@ func (n *node) CallPeer(ctx context.Context, p pairing.Pairing, _, _ string, bod
 		return context.DeadlineExceeded
 	}
 	raw, _ := json.Marshal(body)
-	var m message
+	var m Message
 	_ = json.Unmarshal(raw, &m)
-	return n.other.receive(ctx, p, m)
+	return n.other.Receive(ctx, p, m)
 }
 
 // DialAny liga-se como a serio, para o caminho pedido ser o que o outro no serve.
@@ -110,7 +112,7 @@ func nodes(t *testing.T) (a, b *node) {
 		n.Service = NewService(db, n)
 		mux := http.NewServeMux()
 		mux.HandleFunc("GET /_bindnet/pairing/{id}/folder/{share}", func(w http.ResponseWriter, r *http.Request) {
-			n.serve(w, r, &relay.Stream{Folder: r.PathValue("share"), Pairing: r.PathValue("id"), Medium: "network", Incoming: true})
+			n.Serve(w, r, &relay.Stream{Folder: r.PathValue("share"), Pairing: r.PathValue("id"), Medium: cmp.Or(n.medium, "network"), Incoming: true})
 		})
 		mux.HandleFunc("GET /stream/{ticket}", func(w http.ResponseWriter, r *http.Request) { n.relay.Attach(w, r, r.PathValue("ticket")) })
 		n.web = httptest.NewServer(mux)

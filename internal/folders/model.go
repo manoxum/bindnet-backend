@@ -54,6 +54,9 @@ type Folder struct {
 	Direction string `json:"direction"`
 	Name      string `json:"name"`
 	Write     bool   `json:"write"`
+	// Gateway: o dono deixa esta pasta passar tambem pelo gateway (Pangolin). Sem
+	// isto so vai pela rede local, cabo ou internet direta.
+	Gateway bool `json:"gateway"`
 	// Minutes conta a partir da aceitacao (0 = enquanto durar o emparelhamento).
 	Minutes   int        `json:"minutes"`
 	State     string     `json:"state"`

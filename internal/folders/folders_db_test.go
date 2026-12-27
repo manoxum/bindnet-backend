@@ -11,7 +11,7 @@ import (
 
 func (n *node) state(t *testing.T) Folder {
 	t.Helper()
-	all, _, err := n.all(context.Background())
+	all, _, err := n.All(context.Background())
 	if err != nil || len(all) != 1 {
 		t.Fatal(all, err)
 	}
@@ -71,13 +71,13 @@ func TestStreamsLiveWithTheShare(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a, b := active(t)
-	if _, err := b.Connect(ctx, shareID); statusOf(err) != http.StatusServiceUnavailable {
+	if _, err := b.Connect(ctx, shareID); StatusOf(err) != http.StatusServiceUnavailable {
 		t.Fatalf("sem programa aberto: %v", err)
 	}
 	go a.program(ctx)
 	time.Sleep(100 * time.Millisecond)
 	conn, ticket := open(t, b)
-	if _, err := upgrade(b.web.URL + "/stream/" + ticket); statusOf(err) != http.StatusForbidden {
+	if _, err := upgrade(b.web.URL + "/stream/" + ticket); StatusOf(err) != http.StatusForbidden {
 		t.Fatalf("o bilhete serviu duas vezes: %v", err)
 	}
 	if _, err := a.End(ctx, shareID); err != nil {
@@ -93,7 +93,7 @@ func TestStreamsLiveWithTheShare(t *testing.T) {
 	if _, err := b.Connect(ctx, shareID); err == nil {
 		t.Fatal("ligou depois de revogada")
 	}
-	if _, err := upgrade(a.web.URL + "/_bindnet/pairing/" + pairID + "/folder/" + shareID); statusOf(err) != http.StatusGone {
+	if _, err := upgrade(a.web.URL + "/_bindnet/pairing/" + pairID + "/folder/" + shareID); StatusOf(err) != http.StatusGone {
 		t.Fatal(err)
 	}
 }
@@ -119,15 +119,15 @@ func TestAgreementEdges(t *testing.T) {
 	a, b := active(t)
 	other := b.pairing()
 	other.ID = "99999999-2222-4333-8444-555555555555"
-	for _, m := range []message{{Action: "end", ShareID: shareID}, {Action: "offer", ShareID: shareID, Name: "x"}} {
-		if err := a.receive(ctx, other, m); err == nil {
+	for _, m := range []Message{{Action: "end", ShareID: shareID}, {Action: "offer", ShareID: shareID, Name: "x"}} {
+		if err := a.Receive(ctx, other, m); err == nil {
 			t.Fatalf("outro nó mexeu na partilha: %+v", m)
 		}
 	}
-	for _, m := range []message{{Action: "offer", ShareID: "../x", Name: "a"}, {Action: "offer", ShareID: strings.Repeat("a", 32), Name: "a\nb"},
+	for _, m := range []Message{{Action: "offer", ShareID: "../x", Name: "a"}, {Action: "offer", ShareID: strings.Repeat("a", 32), Name: "a\nb"},
 		{Action: "offer", ShareID: strings.Repeat("a", 32), Name: strings.Repeat("é", 81)}, {Action: "offer", ShareID: strings.Repeat("a", 32), Name: "a", Minutes: -1},
 		{Action: "accept", ShareID: shareID}, {Action: "x", ShareID: shareID}} {
-		if err := b.receive(ctx, b.pairing(), m); err == nil {
+		if err := b.Receive(ctx, b.pairing(), m); err == nil {
 			t.Fatalf("aceitou %+v", m)
 		}
 	}

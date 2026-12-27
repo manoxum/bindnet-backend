@@ -1,4 +1,6 @@
-package folders
+// Package api e a porta HTTP das pastas partilhadas: a do painel e do programa de
+// computador (sessao), a do outro no (assinada) e as ligacoes (bilhete).
+package api
 
 import (
 	"encoding/json"
@@ -7,14 +9,13 @@ import (
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
-	"bindnet/backend/internal/folders/relay"
+	"bindnet/backend/internal/folders"
 	"bindnet/backend/internal/pairing"
-	"bindnet/backend/internal/pairing/media"
 )
 
 func reply(w http.ResponseWriter, value any, err error) {
 	if err != nil {
-		http.Error(w, err.Error(), statusOf(err))
+		http.Error(w, err.Error(), folders.StatusOf(err))
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -32,24 +33,24 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 
 // RegisterRoutes liga a API do painel e do programa de computador (sessao), a
 // do outro no (assinada) e as ligacoes (bilhete).
-func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, pairings *pairing.Service, aud *audit.Client) {
+func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *folders.Service, pairings *pairing.Service, aud *audit.Client) {
 	session := func(pattern string, handle http.HandlerFunc) {
 		mux.HandleFunc(pattern, auth.RequireSession(admin, handle))
 	}
-	record := func(r *http.Request, event string, f Folder) {
+	record := func(r *http.Request, event string, f folders.Folder) {
 		user, _ := auth.SessionUser(r, admin)
-		aud.Record(r.Context(), event, user, map[string]any{"section": "folders", "id": f.PairingID, "folder": f.Name, "write": f.Write, "direction": f.Direction})
+		aud.Record(r.Context(), event, user, map[string]any{"section": "folders", "id": f.PairingID, "folder": f.Name, "write": f.Write, "gateway": f.Gateway, "direction": f.Direction})
 	}
 	session("GET /api/folders", func(w http.ResponseWriter, r *http.Request) {
-		folders, _, err := s.all(r.Context())
-		reply(w, map[string]any{"folders": folders, "agent": s.Status()}, err)
+		list, _, err := s.All(r.Context())
+		reply(w, map[string]any{"folders": list, "agent": s.Status()}, err)
 	})
 	session("POST /api/folders", func(w http.ResponseWriter, r *http.Request) {
-		var body Folder
+		var body folders.Folder
 		if !decode(w, r, &body) {
 			return
 		}
-		f, err := s.Offer(r.Context(), Folder{ID: body.ID, PairingID: body.PairingID, Name: body.Name, Write: body.Write, Minutes: body.Minutes})
+		f, err := s.Offer(r.Context(), folders.Folder{ID: body.ID, PairingID: body.PairingID, Name: body.Name, Write: body.Write, Gateway: body.Gateway, Minutes: body.Minutes})
 		if err == nil {
 			record(r, "folder_offer", f)
 		}
@@ -57,7 +58,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 	})
 	session("POST /api/folders/{id}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		id, action := r.PathValue("id"), r.PathValue("action")
-		var f Folder
+		var f folders.Folder
 		var err error
 		switch action {
 		case "accept":
@@ -66,6 +67,8 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 			f, err = s.Link(r.Context(), id, action == "link")
 		case "end":
 			f, err = s.End(r.Context(), id)
+		case "gateway-on", "gateway-off":
+			f, err = s.SetGateway(r.Context(), id, action == "gateway-on")
 		case "connect":
 			ticket, err := s.Connect(r.Context(), id)
 			reply(w, map[string]string{"ticket": ticket}, err)
@@ -100,51 +103,4 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 		w.WriteHeader(http.StatusNoContent)
 	})
 	registerPeer(mux, s, pairings)
-}
-
-// mediumOf diz por que meio chegou o pedido do outro no.
-func mediumOf(r *http.Request) string {
-	if r.Header.Get("X-Bindnet-Channel") != "direct" {
-		return media.Gateway
-	}
-	return media.Of(pairing.RequestSource(r))
-}
-
-func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
-	mux.HandleFunc("POST /api/mesh/pairing/{id}/folders", func(w http.ResponseWriter, r *http.Request) {
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
-		if err != nil {
-			http.Error(w, "corpo inválido", http.StatusBadRequest)
-			return
-		}
-		p, err := pairings.SignedLive(r, r.PathValue("id"), body)
-		if err != nil {
-			http.Error(w, "pedido não autorizado", http.StatusUnauthorized)
-			return
-		}
-		var m message
-		if json.Unmarshal(body, &m) != nil {
-			http.Error(w, "corpo inválido", http.StatusBadRequest)
-			return
-		}
-		if err := s.receive(r.Context(), p, m); err != nil {
-			http.Error(w, err.Error(), statusOf(err))
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	})
-	mux.HandleFunc("GET /api/mesh/pairing/{id}/folder/{share}", func(w http.ResponseWriter, r *http.Request) {
-		p, err := pairings.SignedLive(r, r.PathValue("id"), nil)
-		if err != nil {
-			http.Error(w, "pedido não autorizado", http.StatusUnauthorized)
-			return
-		}
-		if relay.Upgrading(w, r) {
-			s.serve(w, r, &relay.Stream{Folder: r.PathValue("share"), Pairing: p.ID, Medium: mediumOf(r), Incoming: true})
-		}
-	})
-	// Sem sessao: quem tem o bilhete ja passou por ela.
-	mux.HandleFunc("GET /api/folders/stream/{ticket}", func(w http.ResponseWriter, r *http.Request) {
-		s.relay.Attach(w, r, r.PathValue("ticket"))
-	})
 }

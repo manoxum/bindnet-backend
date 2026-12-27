@@ -58,8 +58,8 @@ func (s *Service) wake() {
 // errChanged: a partilha mudou enquanto se falava com o outro no.
 var errChanged = errors.New("esta partilha mudou entretanto; tente de novo")
 
-// all le as partilhas como valem agora.
-func (s *Service) all(ctx context.Context) ([]Folder, map[string]pairing.Pairing, error) {
+// All le as partilhas como valem agora.
+func (s *Service) All(ctx context.Context) ([]Folder, map[string]pairing.Pairing, error) {
 	folders, err := loadAll(ctx, s.db)
 	if err != nil {
 		return nil, nil, err

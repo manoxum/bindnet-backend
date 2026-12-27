@@ -9,18 +9,19 @@ import (
 	"bindnet/backend/internal/pairing"
 )
 
-// message e o que os dois nos trocam em POST /{id}/folders (assinado).
-type message struct {
-	Action  string `json:"action"` // offer | accept | end
+// Message e o que os dois nos trocam em POST /{id}/folders (assinado).
+type Message struct {
+	Action  string `json:"action"` // offer | accept | end | route
 	ShareID string `json:"shareId"`
 	Name    string `json:"name,omitempty"`
 	Write   bool   `json:"write,omitempty"`
 	Minutes int    `json:"minutes,omitempty"`
+	Gateway bool   `json:"gateway,omitempty"`
 }
 
 var errTooOld = errors.New("o outro Bindnet ainda não tem pastas partilhadas; atualize-o")
 
-func (s *Service) send(ctx context.Context, p pairing.Pairing, m message) error {
+func (s *Service) send(ctx context.Context, p pairing.Pairing, m Message) error {
 	err := s.peers.CallPeer(ctx, p, http.MethodPost, "/"+p.ID+"/folders", m, nil)
 	// Um Bindnet antigo nao tem a rota; um novo que ja nao conhece a partilha
 	// responde 410.
@@ -50,7 +51,7 @@ func (s *Service) Offer(ctx context.Context, f Folder) (Folder, error) {
 	if err := s.create(ctx, f); err != nil {
 		return f, err
 	}
-	if err := s.send(ctx, p, message{"offer", f.ID, f.Name, f.Write, f.Minutes}); err != nil {
+	if err := s.send(ctx, p, Message{"offer", f.ID, f.Name, f.Write, f.Minutes, f.Gateway}); err != nil {
 		_ = remove(ctx, s.db, f.ID)
 		s.wake()
 		return f, err
@@ -70,7 +71,7 @@ func (s *Service) Accept(ctx context.Context, id string, link bool) (Folder, err
 	if _, receive := s.peers.Directions(ctx); !receive {
 		return f, errors.New("este Bindnet não está a receber serviços (modo da malha)")
 	}
-	if err := s.send(ctx, p, message{Action: "accept", ShareID: id}); err != nil {
+	if err := s.send(ctx, p, Message{Action: "accept", ShareID: id}); err != nil {
 		return f, err
 	}
 	return s.update(ctx, id, func(f *Folder) error {
@@ -117,16 +118,33 @@ func (s *Service) End(ctx context.Context, id string) (Folder, error) {
 	return f, err
 }
 
-func (s *Service) sendEnd(ctx context.Context, f Folder) {
-	p, err := s.peers.LiveByID(ctx, f.PairingID)
-	if err == nil {
-		// Uma resposta, seja qual for, ja chegou la; so a falta dela se repete.
-		if err := s.send(ctx, p, message{Action: "end", ShareID: f.ID}); err != nil && pairing.PeerStatus(err) == 0 && !errors.Is(err, errTooOld) {
-			return
+// SetGateway: o dono abre ou fecha o gateway. Fechar vale logo; abrir so depois de o outro saber.
+func (s *Service) SetGateway(ctx context.Context, id string, on bool) (Folder, error) {
+	f, p, err := s.find(ctx, id)
+	if err != nil {
+		return f, err
+	}
+	if f.Direction != Out || !f.open() {
+		return f, errors.New("só quem partilha a pasta, enquanto a partilha valer, escolhe por onde ela passa")
+	}
+	tell := func() error { return s.send(ctx, p, Message{Action: "route", ShareID: id, Gateway: on}) }
+	if on {
+		if err := tell(); err != nil {
+			return f, err
 		}
 	}
-	_, _ = s.update(ctx, f.ID, func(f *Folder) error {
-		f.Notice = false
+	f, err = s.update(ctx, id, func(f *Folder) error {
+		if !f.open() {
+			return errChanged
+		}
+		f.Gateway = on
 		return nil
 	})
+	if err == nil && !on {
+		// Quem estava ligado volta a ligar, agora so por onde se pode.
+		s.relay.Cut(id)
+		// O dono ja recusa o gateway; se o aviso nao chegar, o outro so fica sem saber.
+		_ = tell()
+	}
+	return f, err
 }

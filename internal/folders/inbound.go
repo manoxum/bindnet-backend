@@ -18,9 +18,10 @@ type refusal struct {
 
 func (r refusal) Error() string { return r.reason }
 
-// receive trata uma mensagem ja autenticada do outro no. Uma partilha so
+// Uma partilha so
 // responde ao no com quem foi feita.
-func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) error {
+// Receive trata uma mensagem ja autenticada do outro no.
+func (s *Service) Receive(ctx context.Context, p pairing.Pairing, m Message) error {
 	gone := refusal{http.StatusGone, "esta partilha já não existe"}
 	if !idPattern.MatchString(m.ShareID) {
 		return refusal{http.StatusBadRequest, "partilha inválida"}
@@ -55,6 +56,12 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) err
 				f.State = StateEnded
 			}
 			f.Linked, f.Notice = false, false
+		case "route":
+			if f.Direction != In || !f.open() {
+				return gone
+			}
+			f.Gateway = m.Gateway
+			return nil // nao mexe no estado nem nos avisos por entregar
 		default:
 			return refusal{http.StatusBadRequest, "ação desconhecida"}
 		}
@@ -69,8 +76,8 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) err
 	return err
 }
 
-func (s *Service) offered(ctx context.Context, p pairing.Pairing, m message) error {
-	f := Folder{ID: m.ShareID, PairingID: p.ID, Direction: In, Name: m.Name, Write: m.Write, Minutes: m.Minutes, State: StatePendingIn}
+func (s *Service) offered(ctx context.Context, p pairing.Pairing, m Message) error {
+	f := Folder{ID: m.ShareID, PairingID: p.ID, Direction: In, Name: m.Name, Write: m.Write, Gateway: m.Gateway, Minutes: m.Minutes, State: StatePendingIn}
 	if err := f.validate(); err != nil {
 		return refusal{http.StatusBadRequest, err.Error()}
 	}
@@ -91,7 +98,7 @@ func (s *Service) offered(ctx context.Context, p pairing.Pairing, m message) err
 	return nil
 }
 
-func statusOf(err error) int {
+func StatusOf(err error) int {
 	var refused refusal
 	switch {
 	case errors.As(err, &refused):
