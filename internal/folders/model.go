@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -112,3 +113,14 @@ func keyOf(sharedKey, id string) string {
 	mac.Write([]byte("bindnet-folder-v1:" + id))
 	return hex.EncodeToString(mac.Sum(nil))
 }
+
+// errNoDirect: a pasta nao passa pelo gateway e nao ha outro caminho agora.
+var errNoDirect = refusal{502, "não há caminho direto para o outro computador; o dono da pasta pode deixá-la passar pelo gateway"}
+
+var tooMany = refusal{http.StatusTooManyRequests, "demasiadas ligações a esta pasta"}
+
+// Dependem do caminho por onde o pedido veio: por outro ainda pode valer.
+var (
+	errByGateway = refusal{http.StatusForbidden, "esta pasta não passa pelo gateway"}
+	errByMedium  = refusal{http.StatusForbidden, "este computador não aceita serviços por este meio"}
+)

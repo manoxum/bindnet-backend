@@ -15,17 +15,6 @@ import (
 // aqui (prazo, emparelhamento, meio ou modo da malha).
 const recheck = time.Second
 
-// errNoDirect: a pasta nao passa pelo gateway e nao ha outro caminho agora.
-var errNoDirect = refusal{502, "não há caminho direto para o outro computador; o dono da pasta pode deixá-la passar pelo gateway"}
-
-var tooMany = refusal{http.StatusTooManyRequests, "demasiadas ligações a esta pasta"}
-
-// Dependem do caminho por onde o pedido veio: por outro ainda pode valer.
-var (
-	errByGateway = refusal{http.StatusForbidden, "esta pasta não passa pelo gateway"}
-	errByMedium  = refusal{http.StatusForbidden, "este computador não aceita serviços por este meio"}
-)
-
 // allowed diz se esta ligacao vale agora.
 func (s *Service) allowed(ctx context.Context, one *relay.Stream) error {
 	f, p, err := s.find(ctx, one.Folder)
