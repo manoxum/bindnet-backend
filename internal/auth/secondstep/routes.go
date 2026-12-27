@@ -10,7 +10,7 @@ const maxBody = 64 << 10
 
 // request junta o que as rotas das definicoes recebem; cada uma usa a sua parte.
 type request struct {
-	proof
+	Proof
 	ID       string          `json:"id"`
 	Name     string          `json:"name"`
 	What     string          `json:"what"`
@@ -60,7 +60,7 @@ type action func(context.Context, Who, request) (any, error)
 
 func (s *Service) proved(next action) http.HandlerFunc {
 	return s.session(func(ctx context.Context, who Who, r request) (any, error) {
-		if err := s.prove(ctx, who, r.proof); err != nil {
+		if err := s.Prove(ctx, who, r.Proof); err != nil {
 			return nil, err
 		}
 		return next(ctx, who, r)

@@ -9,20 +9,21 @@ import (
 	"bindnet/backend/internal/auth/secondstep/recovery"
 )
 
-// proof volta a provar quem e: a senha e, se houver segundo passo, tambem ele.
+// Proof volta a provar quem e: a senha e, se houver segundo passo, tambem ele.
 // Uma sessao aberta num computador esquecido nao chega para mudar isto.
-type proof struct {
+type Proof struct {
 	Password string `json:"password"`
 	Answer
 }
 
-func (s *Service) prove(ctx context.Context, who Who, p proof) error {
+// Prove confere a prova; serve as configuracoes e o que pede mais do que a sessao.
+func (s *Service) Prove(ctx context.Context, who Who, p Proof) error {
 	if wait, _ := s.passwords.Reserve(s.now()); wait > 0 {
-		return &Refusal{Status: http.StatusTooManyRequests, Message: "Demasiadas senhas erradas. Espere e tente de novo.", Wait: wait}
+		return TooManyPasswords(wait)
 	}
 	if !s.host.Password(p.Password) {
 		s.host.Audit.Record(ctx, "second_step_refused", who.User, map[string]any{"method": "password"})
-		return &Refusal{Status: http.StatusForbidden, Message: "A senha não está certa."}
+		return WrongPassword()
 	}
 	s.passwords.Reset()
 	_, err := s.Check(ctx, who, p.Answer)

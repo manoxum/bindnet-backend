@@ -16,6 +16,9 @@ func overTLS(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
+// OverTLS diz se quem fez o pedido chegou por HTTPS (visto pelo nginx de borda).
+func OverTLS(r *http.Request) bool { return overTLS(r) }
+
 // setSessionCookie guarda a sessao no browser. O programa de computador (sem
 // Sec-Fetch-Site) le o nome antigo.
 func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {

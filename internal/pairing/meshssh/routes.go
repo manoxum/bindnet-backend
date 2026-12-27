@@ -11,6 +11,7 @@ import (
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/pairing/meshssh/gateway"
 	"bindnet/backend/internal/pairing/meshssh/records"
+	"bindnet/backend/internal/pairing/meshssh/terminal"
 	"bindnet/backend/internal/pairing/respond"
 )
 
@@ -44,6 +45,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *SSH, aud *
 	mux.HandleFunc("GET /api/mesh/pairing/{id}/ssh", func(w http.ResponseWriter, r *http.Request) {
 		s.serveSSH(w, r, r.PathValue("id"))
 	})
+	terminal.Register(mux, admin, terminal.New(admin, s.terminalLink(aud)))
 	mux.HandleFunc("GET /api/mesh/ssh", auth.RequireSession(admin, s.overview))
 	mux.HandleFunc("GET /api/mesh/ssh/host-users", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		users, available := gateway.ListHostUsers()
