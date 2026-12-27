@@ -3,6 +3,7 @@ package remotecontrol
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 	"time"
 
@@ -124,6 +125,7 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			}
 			if why, turned := refusals[m.Reason]; turned && g.State == StatePendingOut {
 				title, text = s.kind.title("Não entrou: "), p.PeerName+why
+				log.Printf("%s: o PIN ou a senha nao abriu em %q (%s)", s.kind.label, p.PeerName, m.Reason)
 				g.turnedAway(before, time.Now())
 				return nil
 			}
