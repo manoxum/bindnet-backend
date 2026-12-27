@@ -118,7 +118,10 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		tunnels := agentTunnels(entries, time.Now())
+		tunnels, err := s.withCards(ctx, entries, agentTunnels(entries, time.Now()))
+		if err != nil {
+			return nil, err
+		}
 		if current := tagOf(nodes, screens, tunnels, group, server); current != tag || !time.Now().Before(deadline) {
 			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server})
 		}
