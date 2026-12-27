@@ -70,6 +70,9 @@ func (l *Loop) checkTarget(ctx context.Context, t Target) {
 		log.Printf("[backend] monitor: falha ao gravar %s: %v", t.Name, dbErr)
 		return
 	}
+	if err := recordCheck(ctx, l.db, t.ID, errText != "", latency, time.Now()); err != nil {
+		log.Printf("[backend] monitor: falha ao gravar o historico de %s: %v", t.Name, err)
+	}
 	// Do estado inicial "unknown" para "up" nao ha nada a avisar.
 	if changed && !(t.Status == "unknown" && status == "up") {
 		title, message := notificationText(t, status, errText)

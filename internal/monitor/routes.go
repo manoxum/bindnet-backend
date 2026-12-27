@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
+	"bindnet/backend/internal/platform/timeline"
 )
 
 type targetRequest struct {
@@ -28,6 +30,15 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, a
 	mux.HandleFunc("GET /api/monitor/events", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		events, err := recentEvents(r.Context(), db, 50)
 		respond(w, events, err)
+	}))
+	mux.HandleFunc("GET /api/monitor/history", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		window, ok := timeline.Parse(r.URL.Query().Get("range"), time.Now())
+		if !ok {
+			http.Error(w, "janela invalida (1h, 24h ou 7d)", http.StatusBadRequest)
+			return
+		}
+		history, err := loadHistory(r.Context(), db, window)
+		respond(w, map[string]any{"stepSeconds": window.StepSeconds(), "targets": history}, err)
 	}))
 	mux.HandleFunc("POST /api/monitor/targets", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		req, ok := decodeTarget(w, r)
@@ -56,6 +67,9 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, a
 	mux.HandleFunc("DELETE /api/monitor/targets/{id}", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		_, err := db.ExecContext(r.Context(), `DELETE FROM monitor_events WHERE target_id::text = $1`, id)
+		if err == nil {
+			_, err = db.ExecContext(r.Context(), `DELETE FROM monitor_check_buckets WHERE target_id::text = $1`, id)
+		}
 		if err == nil {
 			_, err = db.ExecContext(r.Context(), `DELETE FROM monitor_targets WHERE id::text = $1`, id)
 		}

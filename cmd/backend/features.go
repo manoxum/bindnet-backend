@@ -60,6 +60,7 @@ func registerFeatures(deps featureDeps) {
 	deps.pairings.SetLeafSigner(deps.siteCerts.SignLeaf)
 	dnsfilter.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
 	dnslog.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
+	go dnslog.RunRollup(ctx, deps.db, time.Minute)
 	hotspot.RegisterHotspotContentScheduleRoutes(deps.mux, deps.admin, deps.db, deps.worker, deps.audit)
 	hotspot.RegisterHotspotDailyUsageRoutes(deps.mux, deps.admin, deps.db)
 	go hotspot.StartDailyUsageFlushLoop(ctx, deps.db, time.Minute)

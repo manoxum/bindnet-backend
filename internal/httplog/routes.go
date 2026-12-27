@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"time"
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
@@ -23,6 +24,14 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, svc *Service,
 			return
 		}
 		writeJSON(w, map[string]any{"enabled": svc.Enabled(), "cursor": next, "requests": requests})
+	}))
+	mux.HandleFunc("GET /api/http-log/series", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		points, complete, err := svc.Series(time.Now())
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, map[string]any{"enabled": svc.Enabled(), "complete": complete, "points": points})
 	}))
 	mux.HandleFunc("PUT /api/http-log/config", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

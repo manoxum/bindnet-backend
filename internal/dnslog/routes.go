@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
+	"bindnet/backend/internal/platform/timeline"
 )
 
 var allowedKinds = map[string]bool{"": true, "local": true, "mesh": true, "public": true, "blocked": true, "nxdomain": true}
@@ -26,6 +28,15 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, a
 	mux.HandleFunc("GET /api/dns/query-log/stats", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		stats, err := loadStats(r.Context(), db)
 		respond(w, stats, err)
+	}))
+	mux.HandleFunc("GET /api/dns/query-log/series", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		window, ok := timeline.Parse(r.URL.Query().Get("range"), time.Now())
+		if !ok {
+			http.Error(w, "janela invalida (1h, 24h ou 7d)", http.StatusBadRequest)
+			return
+		}
+		series, err := loadSeries(r.Context(), db, window)
+		respond(w, series, err)
 	}))
 	mux.HandleFunc("GET /api/dns/query-log/config", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		cfg, err := loadConfig(r.Context(), db)

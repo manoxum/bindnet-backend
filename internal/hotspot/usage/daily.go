@@ -58,7 +58,11 @@ func StartFlushLoop(ctx context.Context, db *sql.DB, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := flushDailyUsage(ctx, db, Daily.drain(), time.Now()); err != nil {
+			deltas, now := Daily.drain(), time.Now()
+			if err := flushHourlyUsage(ctx, db, deltas, now); err != nil {
+				log.Printf("[backend] gravacao do consumo por hora falhou: %v", err)
+			}
+			if err := flushDailyUsage(ctx, db, deltas, now); err != nil {
 				log.Printf("[backend] gravacao do consumo diario falhou: %v", err)
 			}
 		}

@@ -40,6 +40,11 @@ func RegisterHistoryRoutes(mux *http.ServeMux, admin *auth.Administrator, speedH
 		_ = json.NewEncoder(w).Encode(samples)
 	}))
 
+	mux.HandleFunc("GET /api/hotspot/clients/speed-history", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(speedHistory.sparklines(time.Now()))
+	}))
+
 	mux.HandleFunc("GET /api/hotspot/limits/global/speed-history", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		minutes := 15
 		if raw := r.URL.Query().Get("minutes"); raw != "" {

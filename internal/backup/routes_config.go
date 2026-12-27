@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"bindnet/backend/internal/backup/history"
 	"bindnet/backend/internal/backup/settings"
 )
 
@@ -12,6 +13,10 @@ func registerConfigRoutes(mux *http.ServeMux, session guard, svc *Service, recor
 	mux.HandleFunc("GET /api/backup/config", session(func(w http.ResponseWriter, r *http.Request) {
 		cfg, err := settings.Load(r.Context(), svc.db)
 		respond(w, cfg.Public(), err)
+	}))
+	mux.HandleFunc("GET /api/backup/history", session(func(w http.ResponseWriter, r *http.Request) {
+		days, err := history.Load(r.Context(), svc.db, time.Now())
+		respond(w, map[string]any{"days": days}, err)
 	}))
 	mux.HandleFunc("PUT /api/backup/config", session(func(w http.ResponseWriter, r *http.Request) {
 		var req settings.PublicConfig
