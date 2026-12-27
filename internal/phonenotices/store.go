@@ -10,7 +10,7 @@ import (
 const (
 	maxPhones = 16
 	// Um celular que se calou não deixa o que lá estava para sempre.
-	keepFor = 24 * time.Hour
+	keepFor = time.Hour
 )
 
 type phone struct {
