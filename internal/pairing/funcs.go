@@ -25,6 +25,9 @@ func PeerOffers(p Pairing, name string) bool { return model.PeerOffers(p, name) 
 // PeerReshares informa se o outro no deixa este repartilhar name.
 func PeerReshares(p Pairing, name string) bool { return model.PeerReshares(p, name) }
 
+// DirectOnly tira os caminhos pelo gateway.
+func DirectOnly(p Pairing) Pairing { return netaddr.DirectOnly(p) }
+
 // PeerStatus e o estado HTTP com que o outro no recusou; 0 se nao respondeu.
 func PeerStatus(err error) int { return protocol.PeerStatus(err) }
 

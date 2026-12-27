@@ -72,6 +72,7 @@ var tables = []table{
 	{name: "mesh_session_media"},
 	{name: "mesh_relay_offers"},
 	{name: "mesh_relay_peers", where: "FALSE"},
+	{name: "mesh_folders"},
 	{name: "phone_mesh_visibility"},
 	{name: "app_integrations"},
 	{name: "vpn_settings"},

@@ -122,6 +122,9 @@ func (s *Service) DialAny(ctx context.Context, p Pairing, suffix, name string, p
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
+	if len(failures) == 0 {
+		return nil, ErrNotLive
+	}
 	return nil, errors.Join(failures...)
 }
 

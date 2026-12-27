@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
@@ -102,4 +103,16 @@ func (s *Service) StartSSH(ctx context.Context) {
 // DecideSSH aprova ou nega um pedido pendente.
 func (s *Service) DecideSSH(id int64, approve bool) error {
 	return s.e.SSH.DecideSSH(id, approve)
+}
+
+// AcceptsMedium diz se o dono deixa usar os servicos deste no por este meio.
+func (s *Service) AcceptsMedium(ctx context.Context, id, medium string) bool {
+	rules, err := media.Get(ctx, s.e.Node.DB, id)
+	return err == nil && slices.Contains(rules.Services, medium)
+}
+
+// Directions diz se a malha esta a enviar e a receber servicos.
+func (s *Service) Directions(ctx context.Context) (send, receive bool) {
+	mode := s.e.Node.MeshMode(ctx)
+	return mode.CanSend(), mode.CanReceive()
 }
