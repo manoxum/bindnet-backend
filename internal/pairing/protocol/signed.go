@@ -10,12 +10,18 @@ import (
 	"bindnet/backend/internal/pairing/signing"
 )
 
-// Verified confere a assinatura do pedido com a chave partilhada.
+// Verified confere a assinatura do pedido com a chave partilhada e recusa a
+// copia de um pedido que ja foi aceite (ver signing.Replays).
 func Verified(r *http.Request, p model.Pairing, body []byte) bool {
 	if p.SharedKey == "" || r.Header.Get(signing.HeaderPairingID) != p.ID {
 		return false
 	}
-	return signing.Verify(p.SharedKey, r.Method, r.URL.Path, r.Header.Get(signing.HeaderTimestamp), r.Header.Get(signing.HeaderSignature), body, time.Now()) == nil
+	timestamp, signature, now := r.Header.Get(signing.HeaderTimestamp), r.Header.Get(signing.HeaderSignature), time.Now()
+	if signing.Verify(p.SharedKey, r.Method, r.URL.Path, timestamp, signature, body, now) != nil {
+		return false
+	}
+	// Ler outra vez nao muda nada; o que muda so se aceita uma vez.
+	return r.Method == http.MethodGet || r.Method == http.MethodHead || signing.Seen.Fresh(p.ID, signature, timestamp, now)
 }
 
 // WriteSigned responde em JSON com a assinatura do emparelhamento, para o
