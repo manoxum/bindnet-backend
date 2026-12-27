@@ -29,6 +29,7 @@ type known struct {
 	pair     pairing.Pairing
 	accepted atomic.Bool
 	revoked  atomic.Bool
+	granted  atomic.Value
 	dialed   atomic.Int32
 	dial     func() (io.ReadWriteCloser, error)
 }
@@ -88,4 +89,9 @@ func start(t *testing.T, far http.HandlerFunc) *rig {
 	r.known.Internet = r.Service.Dial
 	t.Cleanup(func() { agentlink.Address, introduceWait = address, wait })
 	return r
+}
+
+func (k *known) GrantedByGateway(context.Context, pairing.Pairing) ([]string, error) {
+	granted, _ := k.granted.Load().([]string)
+	return granted, nil
 }

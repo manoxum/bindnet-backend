@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	"bindnet/backend/internal/pairing/access"
+	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/sealed"
@@ -56,6 +58,22 @@ func (s *Service) Carry(p Pairing, host string, r *http.Request) (*http.Response
 // WatchNetwork deixa de usar as ligacoes de uma rede de que este computador saiu.
 func (s *Service) WatchNetwork(ctx context.Context, every time.Duration) {
 	s.e.Node.Ways.Watch(ctx, every)
+}
+
+// Held e o que se autorizou a uma ligacao que fica aberta (ver access.Held).
+type Held = access.Held
+
+// Admit autoriza um pedido a um servico deste no e diz o que autorizou.
+func (s *Service) Admit(ctx context.Context, r *http.Request) (Held, bool) {
+	return s.e.Gate.Admit(ctx, r)
+}
+
+// Holds diz se isso ainda vale.
+func (s *Service) Holds(ctx context.Context, h Held) (bool, error) { return s.e.Gate.Holds(ctx, h) }
+
+// GrantedByGateway sao os servicos que p pode usar agora pelo gateway.
+func (s *Service) GrantedByGateway(ctx context.Context, p Pairing) ([]string, error) {
+	return s.e.Gate.Granted(ctx, p, media.Gateway)
 }
 
 // Tunnels sao os fios que outros nos abriram ate este pelo gateway.

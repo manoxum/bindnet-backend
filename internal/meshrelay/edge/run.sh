@@ -16,5 +16,5 @@ for node in a b c; do
   docker run -d --rm --name $net-$node --network container:$net -v "$dir/nginx.conf:/etc/nginx/nginx.conf:ro" \
     -v "$dir/$node/conf.d:/etc/nginx/conf.d:ro" -v "$dir/$node/ssl:/etc/nginx/ssl:ro" "$image" nginx -g 'daemon off;' >/dev/null
 done
-docker run --rm --network container:$net -v "$dir:/ensaio:ro" -e BINDNET_NGINX_DIR=/ensaio "$image" /ensaio/edge.test -test.v -test.run '^TestEdge' || {
+docker run --rm --network container:$net -v "$dir:/ensaio:ro" -e BINDNET_NGINX_DIR=/ensaio "$image" /ensaio/edge.test -test.v -test.run "${EDGE:-^TestEdge}" || {
   for node in a b c; do docker logs --tail 5 $net-$node; done; exit 1; }

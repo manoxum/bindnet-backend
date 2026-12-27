@@ -32,9 +32,9 @@ func TestPrepareSyntax(t *testing.T) {
 		}
 	}
 	ca.issue(t, node, entrances.DirectCertificateName, pairing.DirectDomain)
-	save("direct", entrances.RenderDirect(nil, nil, "8090"))
+	save("direct", entrances.RenderDirect([]entrances.Name{{Name: service}}, []entrances.Name{{Name: "velho.local"}}, "8090"))
 	ca.issue(t, node, entrances.GatewayCertificateName, entrances.GatewayDomain)
-	save("gateway", entrances.RenderGateway("https://b.example.org", nil, nil, "8531", "8090"))
+	save("gateway", entrances.RenderGateway("https://b.example.org", []entrances.Name{{Name: service}}, nil, "8531", "8090"))
 	ca.issue(t, node, service, service)
 	save(service, sites.Render(service, "svc.local.com", false, false))
 }

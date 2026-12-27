@@ -109,6 +109,6 @@ func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendP
 %s%s%s}
 `, certificate, key, regexp.QuoteMeta(GatewayDomain), hostFromNginx, discoverPort, hostFromNginx, discoverPort, hostFromNginx, backendPort,
 		hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort,
-		appLocation(backendPort), relayLocation("gateway", backendPort), exposure.AuthorizeLocation("$http_x_bindnet_host", "gateway"), serviceLocation("gateway", names, plain))
+		appLocation(backendPort), relayLocation("gateway", backendPort), exposure.AuthorizeLocation("$http_x_bindnet_host", "gateway"), serviceLocation("gateway", names, plain, backendPort))
 	return body.String()
 }

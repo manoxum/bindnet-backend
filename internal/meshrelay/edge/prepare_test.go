@@ -86,9 +86,13 @@ func (a authority) issue(t *testing.T, node, name string, names ...string) {
 	write(t, filepath.Join(dir, "server.key"), string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: raw})))
 }
 
-// client e um certificado com que um no se mostra.
-func (a authority) client() tls.Certificate {
-	return tls.Certificate{Certificate: [][]byte{a.cert.Raw}, PrivateKey: a.key}
+// shown e um certificado como aquele com que um no se mostra (ver sealed/identity.go):
+// o nginx recusa o de uma autoridade.
+func shown() tls.Certificate {
+	private, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "bindnet"}, NotBefore: time.Unix(0, 0), NotAfter: time.Now().Add(24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	der, _ := x509.CreateCertificate(rand.Reader, template, template, &private.PublicKey, private)
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: private}
 }
 
 var listenPattern = regexp.MustCompile(`listen (443 ssl|80);`)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"bindnet/backend/internal/agentlink"
@@ -42,9 +43,19 @@ func (s *Service) registerSealed(mux *http.ServeMux) {
 			tunnels.Drop(edge)
 			return
 		}
-		tunnels.Carry(edge, peer, func(ctx context.Context) bool {
-			_, err := s.pairings.LiveByID(ctx, p.ID)
-			return err == nil
-		})
+		granted, _ := s.pairings.GrantedByGateway(r.Context(), p)
+		tunnels.Carry(edge, peer, func(ctx context.Context) bool { return s.keeps(ctx, p.ID, granted) })
 	})
+}
+
+// keeps diz se um fio pode continuar aberto. La dentro ha pedidos que este no ja nao
+// ve; por isso, quando se retira um servico ou o gateway, fecha-se o fio inteiro. O
+// outro no abre outro, e o que continua a poder passar passa por esse.
+func (s *Service) keeps(ctx context.Context, id string, granted []string) bool {
+	p, err := s.pairings.LiveByID(ctx, id)
+	if err != nil {
+		return false
+	}
+	now, err := s.pairings.GrantedByGateway(ctx, p)
+	return err != nil || !slices.ContainsFunc(granted, func(name string) bool { return !slices.Contains(now, name) })
 }

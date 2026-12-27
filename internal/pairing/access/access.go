@@ -1,13 +1,16 @@
 package access
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/relay"
+	"bindnet/backend/internal/pairing/store"
 )
 
 // Gate decide os pedidos que o nginx pergunta (auth_request) e os que este no
@@ -48,4 +51,69 @@ const headerOriginalPort = "X-Original-Port"
 // from e o endereco de onde o nginx a viu chegar.
 func (s *Gate) tunnelled(r *http.Request, from string) bool {
 	return s.Tunnels.Has(from, r.Header.Get(headerOriginalPort))
+}
+
+// O nginx pergunta aqui (auth_request) se um pedido a um servico exposto
+// na malha, ou ao gateway, pode passar. Passa quando:
+//   - vem deste proprio computador (o browser local, o gateway deste no a
+//     reencaminhar para o site exposto, conectores locais como o Pangolin);
+//     pedidos que entraram pelo gateway, ou pelo canal dos emparelhados
+//     (ver openedForPairedNodes), nunca contam como locais;
+//   - traz o token de um emparelhamento ativo, preso a sua ligacao (ver
+//     credential.go), dentro da validade, que oferece esse nome ao outro no. Se o pedido diz ser a favor de um terceiro
+//     (X-Bindnet-Relay-For), o nome tem de estar marcado para repartilhar.
+// Os vizinhos na mesma rede, sem emparelhamento, ficam de fora.
+
+const (
+	headerOriginalHost = "X-Original-Host"
+	headerOriginalIP   = "X-Original-IP"
+	headerViaGateway   = "X-Bindnet-Via-Gateway"
+	headerEntrance     = "X-Bindnet-Entrance"
+	// Nome pedido por quem entra pelo canal direto ou pelo gateway.
+	headerRequestedHost = "X-Bindnet-Host"
+)
+
+// Authorize decide um pedido do nginx.
+func (s *Gate) Authorize(ctx context.Context, r *http.Request) bool {
+	_, allowed := s.Admit(ctx, r)
+	return allowed
+}
+
+// Admit faz o mesmo e diz o que autorizou, para se voltar a conferir (ver held.go).
+// Um pedido deste computador nao pertence a nenhum emparelhamento.
+func (s *Gate) Admit(ctx context.Context, r *http.Request) (Held, bool) {
+	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(r.Header.Get(headerOriginalHost)), "."))
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if r.Header.Get(headerViaGateway) == "" && fromThisComputer(r) && !openedForPairedNodes(r) {
+		return Held{}, true
+	}
+	// Malha sem envio (so a receber, ou desligada): os outros Bindnets
+	// deixam de usar os servicos deste no, mesmo com emparelhamento valido.
+	if !s.MeshMode(ctx).CanSend() {
+		return Held{}, false
+	}
+	shown, ok := shownBy(r)
+	if !ok || host == "" {
+		return Held{}, false
+	}
+	id := shown.id
+	now := time.Now()
+	medium := s.mediumFor(ctx, r, shown)
+	origin := relayOrigin(r)
+	held := Held{ID: id, Host: host, Medium: medium, Origin: origin}
+	key := shown.key() + "|" + host + "|" + medium + "|" + origin
+	if allowed, ok := s.Auth.Get(key, now); ok {
+		s.Relayed.count(allowed, id, host, origin, now)
+		return held, allowed
+	}
+	version := s.Auth.Version()
+	allowed := false
+	if p, err := store.Get(ctx, s.DB, id); err == nil && p.Live(now) && p.SharedKey != "" {
+		allowed = s.proves(ctx, p, shown) && s.Offers(ctx, p, host) && s.accepts(ctx, id, medium) && (origin == "" || s.relayable(ctx, p, host, origin))
+	}
+	s.Auth.Put(key, allowed, now, version)
+	s.Relayed.count(allowed, id, host, origin, now)
+	return held, allowed
 }

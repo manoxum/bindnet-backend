@@ -9,7 +9,7 @@ import (
 // X-Bindnet-Host, depois de o backend confirmar que o emparelhamento do token
 // o pode usar. names sao os nomes aceites; plain os que so tem site em HTTP
 // (em HTTPS cairiam no default_server do nginx).
-func serviceLocation(entrance string, names, plain []Name) string {
+func serviceLocation(entrance string, names, plain []Name, backendPort string) string {
 	if len(names) == 0 {
 		return "    location / {\n        return 421;\n    }\n"
 	}
@@ -22,11 +22,16 @@ func serviceLocation(entrance string, names, plain []Name) string {
 	if len(plain) > 0 {
 		fmt.Fprintf(&body, "        if ($bindnet_target ~* \"%s\") { set $bindnet_origin http://bindnet_%s_plain; }\n", pattern(plain), entrance)
 	}
-	body.WriteString(`        auth_request /_bindnet_authz;
+	// Uma ligacao que fica aberta segue pelo backend, que a sabe cortar.
+	body.WriteString(`        set $bindnet_lasting $http_upgrade;
+        if ($http_accept ~* "text/event-stream") { set $bindnet_lasting 1; }
+        if ($bindnet_lasting != "") { rewrite ^ ` + OpenPath + ` last; }
+        auth_request /_bindnet_authz;
         client_max_body_size 0;
         proxy_request_buffering off;
         proxy_set_header X-Bindnet-Pairing "";
         proxy_set_header X-Bindnet-Bound "";
+        proxy_set_header X-Bindnet-Challenge "";
         proxy_pass $bindnet_origin;
         proxy_ssl_server_name on;
         proxy_ssl_name $bindnet_target;
@@ -43,7 +48,7 @@ func serviceLocation(entrance string, names, plain []Name) string {
         proxy_buffering off;
     }
 `)
-	return body.String()
+	return body.String() + openLocation(entrance, backendPort)
 }
 
 // appLocation serve o APK do app Android a quem le o QR do painel (sem sessao,

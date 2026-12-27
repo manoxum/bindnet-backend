@@ -72,7 +72,7 @@ func TestEdgeRefuses(t *testing.T) {
 	if response, _ := r.get(t, r.from(refused), "GET", "https://"+direct+"/", nil); response.StatusCode != 403 {
 		t.Errorf("um vizinho usou o tunel direto: %d", response.StatusCode)
 	}
-	mine, thief := newAuthority(t, "eu").client(), newAuthority(t, "ladrao").client()
+	mine, thief := shown(), shown()
 	config := &tls.Config{InsecureSkipVerify: true, ServerName: pairing.DirectDomain, Certificates: []tls.Certificate{mine}}
 	toB := &http.Client{Transport: &http.Transport{TLSClientConfig: config, DisableKeepAlives: true}}
 	host := pairing.DirectDomain

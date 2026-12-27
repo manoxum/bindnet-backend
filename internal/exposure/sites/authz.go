@@ -7,7 +7,7 @@ import (
 )
 
 // AuthorizeLocation e o bloco nginx que pergunta ao backend (emparelhamento,
-// ver internal/pairing/authorize.go) se o pedido pode passar: os nomes
+// ver internal/pairing/access/access.go) se o pedido pode passar: os nomes
 // expostos na malha so atendem este computador e Bindnets emparelhados a
 // quem o nome foi oferecido. hostVar e a variavel com o nome pedido;
 // entrance diz por que entrada do emparelhamento veio o pedido: "gateway"

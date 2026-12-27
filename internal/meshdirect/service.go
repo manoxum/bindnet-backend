@@ -28,6 +28,7 @@ type Pairings interface {
 	DirectServices(ctx context.Context) (map[string]bool, error)
 	Carry(p pairing.Pairing, host string, r *http.Request) (*http.Response, error)
 	Tunnels() *pairing.Tunnels
+	GrantedByGateway(ctx context.Context, p pairing.Pairing) ([]string, error)
 }
 
 // Service sabe com que nos ha internet direta e mantem-na enquanto e usada.

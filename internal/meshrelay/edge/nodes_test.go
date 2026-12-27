@@ -54,6 +54,7 @@ func (c *consent) RenewRelay(_ context.Context, grant pairing.RelayGrant) (pairi
 
 type rig struct {
 	consent *consent
+	owner   *owner
 	relay   *meshrelay.Relay
 	client  *http.Client
 	roots   *x509.CertPool
@@ -81,7 +82,7 @@ func start(t *testing.T) *rig {
 	r.relay = meshrelay.New(r.consent)
 	serve(t, ipA+":8090", mine.Wrap(http.NotFoundHandler()))
 	serve(t, ipB+":8090", r.relay.Wrap(http.NotFoundHandler()))
-	serve(t, ipC+":8090", http.HandlerFunc(func(w http.ResponseWriter, ask *http.Request) {
+	ofC, handler := asC(t, http.HandlerFunc(func(w http.ResponseWriter, ask *http.Request) {
 		if ask.Header.Get(pairing.HeaderBound) != "" { // o site do servico pergunta outra vez, ja como local
 			r.mu.Lock()
 			r.asked = ask.Header.Clone()
@@ -89,6 +90,8 @@ func start(t *testing.T) *rig {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	r.owner = ofC
+	serve(t, ipC+":8090", handler)
 	serve(t, ipC+":8000", http.HandlerFunc(r.serveOrigin))
 	r.client = r.from("")
 	t.Cleanup(r.client.CloseIdleConnections)

@@ -50,6 +50,7 @@ func TestTheGatewayServerReadsNothing(t *testing.T) {
 		_, _ = io.Copy(w, request.Body)
 		_, _ = io.WriteString(w, " resposta-secreta")
 	})
+	r.known.granted.Store([]string{"app", "loja"})
 	edge := ways.Edge
 	ways.Edge = r.far.Listener.Addr().String()
 	defer func() { ways.Edge = edge }()
@@ -106,16 +107,38 @@ func TestTheGatewayServerReadsNothing(t *testing.T) {
 	}
 	mu.Unlock()
 
+	// Um servico novo nao mexe no fio; retirar um fecha-o, e o seguinte abre sem ele.
+	raw, _ = open("boa")
+	r.known.granted.Store([]string{"app", "loja", "nova"})
+	r.known.tunnels.Recheck()
+	if stays(raw, 2*time.Second) != nil {
+		t.Fatal("o fio caiu sem se retirar nada")
+	}
+	r.known.granted.Store([]string{"app", "nova"})
+	if stays(raw, 2*time.Second) == nil {
+		t.Fatal("o fio continuou aberto depois de se retirar um servico")
+	}
+	raw, _ = open("boa")
+	if stays(raw, 2*time.Second) != nil {
+		t.Fatal("o fio novo nao ficou aberto")
+	}
 	r.known.revoked.Store(true)
 	r.known.tunnels.Recheck()
-	_ = raw.(listening).Conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if stays(raw, 2*time.Second) == nil {
+		t.Fatal("o fio continuou aberto depois da revogacao")
+	}
+}
+
+// stays le ate o fio fechar; nil se continuar aberto.
+func stays(raw net.Conn, limit time.Duration) error {
+	_ = raw.(listening).Conn.SetReadDeadline(time.Now().Add(limit))
 	for {
 		_, err := raw.Read(make([]byte, 1024))
 		if timeout, ok := err.(net.Error); ok && timeout.Timeout() {
-			t.Fatal("o fio continuou aberto depois da revogacao")
+			return nil
 		}
 		if err != nil {
-			return
+			return err
 		}
 	}
 }

@@ -92,5 +92,5 @@ server {
     server_name "~^\d{1,3}(?:\.\d{1,3}){3}$";
 %[8]s    location / { return 404; }
 }
-`, pairing.DirectDomain, hostFromNginx, backendPort, certificate, key, exposure.AuthorizeLocation("$http_x_bindnet_host", "direct"), serviceLocation("direct", names, plain), appLocation(backendPort), relayLocation("direct", backendPort))
+`, pairing.DirectDomain, hostFromNginx, backendPort, certificate, key, exposure.AuthorizeLocation("$http_x_bindnet_host", "direct"), serviceLocation("direct", names, plain, backendPort), appLocation(backendPort), relayLocation("direct", backendPort))
 }

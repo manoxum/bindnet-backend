@@ -13,8 +13,9 @@ import (
 const (
 	// maxTunnels por no: um so nao pode encher este computador.
 	maxTunnels = 64
-	// recheckTunnel apanha os prazos que acabam sozinhos; uma mudanca confere-se logo.
-	recheckTunnel = 30 * time.Second
+	// recheckTunnel apanha os prazos que acabam sozinhos e os servicos que deixam de
+	// estar expostos; uma mudanca no emparelhamento confere-se logo.
+	recheckTunnel = 1500 * time.Millisecond
 )
 
 // Edge e o nginx deste no visto do backend. Variavel so para os testes.
