@@ -43,6 +43,12 @@ func (p *Peers) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proof := r.URL.Query().Get(channel.ClipQuery)
+	// Quem diz o SHA-256 prova quem e antes de ocupar disco; os outros so no fim.
+	announced, err := channel.Announced(pr, r, name, size, to, started)
+	if err != nil || (announced != "" && proof != "" && !channel.ClipProven(pr, channel.Canonical(name, size, announced, to), proof)) {
+		http.Error(w, "assinatura inválida", http.StatusUnauthorized)
+		return
+	}
 	if _, loaded := p.busy.LoadOrStore(pr.ID, true); loaded {
 		http.Error(w, "já há um envio seu em curso", http.StatusTooManyRequests)
 		return
@@ -68,7 +74,7 @@ func (p *Peers) receive(w http.ResponseWriter, r *http.Request) {
 	digest := hex.EncodeToString(hasher.Sum(nil))
 	signed := channel.Canonical(name, size, digest, to)
 	sigErr := pairing.SignedAt(pr, r.Method, r.URL.Path, r.Header.Get(pairing.HeaderTimestamp), r.Header.Get(pairing.HeaderSignature), signed, started)
-	if counted.n != size || sigErr != nil || (proof != "" && !channel.ClipProven(pr, signed, proof)) {
+	if counted.n != size || sigErr != nil || (announced != "" && announced != digest) || (proof != "" && !channel.ClipProven(pr, signed, proof)) {
 		_ = p.Store.Blobs.Delete(storage.Bucket, key)
 		http.Error(w, "assinatura ou tamanho inválidos", http.StatusUnauthorized)
 		return

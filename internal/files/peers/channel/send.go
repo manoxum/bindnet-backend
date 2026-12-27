@@ -37,7 +37,8 @@ func (p *Channel) SendToComputer(ctx context.Context, pr pairing.Pairing, phone 
 		file, err := p.Store.Blobs.Open(storage.Bucket, f.ObjectKey)
 		return file, f.SizeBytes, err
 	}
-	query := url.Values{"name": {f.Name}, "size": {strconv.FormatInt(f.SizeBytes, 10)}}
+	// O SHA-256 vai a vista para o outro lado conferir a assinatura antes de guardar.
+	query := url.Values{"name": {f.Name}, "size": {strconv.FormatInt(f.SizeBytes, 10)}, DigestParam: {digest}}
 	if phone != "" {
 		query.Set("to", phone)
 	}

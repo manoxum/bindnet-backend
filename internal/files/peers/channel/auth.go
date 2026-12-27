@@ -1,7 +1,9 @@
 package channel
 
 import (
+	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -19,8 +21,28 @@ func Canonical(name string, size int64, digest, to string) []byte {
 	return []byte(text)
 }
 
+// DigestParam e onde quem envia diz o SHA-256 do conteudo. Com ele a assinatura
+// confere-se antes de ler o corpo; sem ele (versoes antigas) so no fim.
+const DigestParam = "sha256"
+
+var announcedDigest = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// Announced confere a assinatura de um envio antes de o guardar. digest vem
+// vazio quando quem envia nao o disse: ai so se pode conferir no fim.
+func Announced(pr pairing.Pairing, r *http.Request, name string, size int64, to string, started time.Time) (digest string, err error) {
+	digest = r.URL.Query().Get(DigestParam)
+	if digest == "" {
+		return "", nil
+	}
+	if !announcedDigest.MatchString(digest) {
+		return "", errors.New("SHA-256 do conteúdo inválido")
+	}
+	return digest, pairing.SignedAt(pr, r.Method, r.URL.Path, r.Header.Get(pairing.HeaderTimestamp), r.Header.Get(pairing.HeaderSignature), Canonical(name, size, digest, to), started)
+}
+
 // PeerAuth devolve o emparelhamento ativo a que o pedido diz pertencer, ou
-// responde 404/401. A assinatura confere-se depois (o envio so a fecha no fim).
+// responde 404/401. A assinatura confere-se depois: em Announced, antes de
+// guardar o envio, ou no fim para quem nao diz o SHA-256.
 func (p *Channel) PeerAuth(w http.ResponseWriter, r *http.Request) (pairing.Pairing, bool) {
 	id := r.PathValue("id")
 	pr, err := p.Pairing.LiveByID(r.Context(), id)

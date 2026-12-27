@@ -7,11 +7,15 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"bindnet/backend/internal/blobstore"
 	"bindnet/backend/internal/files/peers/channel"
+	"bindnet/backend/internal/files/storage"
 	"bindnet/backend/internal/pairing"
 )
 
@@ -66,6 +70,53 @@ func seedMesh(t *testing.T, db *sql.DB, key string) {
 		if _, err := db.Exec(`INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name, shared_key, mobile, offer_enabled, offer_all, channels)
 			VALUES ($1::uuid, 'receiver', 'active', $2, $3, $4, $5, true, $6, ARRAY['127.0.0.1:1'])`, n.id, strings.Repeat(strconv.Itoa(i), 16), n.name, key, n.mobile, n.all); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+type watchedBody struct{ read bool }
+
+func (b *watchedBody) Read(p []byte) (int, error) {
+	b.read = true
+	return copy(p, "foto"), nil
+}
+
+// Com o SHA-256 a vista, a assinatura e a prova da area de transferencia
+// conferem-se antes de ler o corpo: quem nao tem a chave nao ocupa disco.
+func TestAForgedUploadIsRefusedBeforeItIsStored(t *testing.T) {
+	dsn := os.Getenv("BINDNET_TEST_DATABASE_URL_A")
+	if dsn == "" {
+		t.Skip("BINDNET_TEST_DATABASE_URL_A nao definido")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	key := strings.Repeat("ab", 32)
+	seedMesh(t, db, key)
+	peers := NewPeers(storage.NewService(db, blobstore.New(t.TempDir())), pairing.NewService(db, "", nil))
+	mux := http.NewServeMux()
+	peers.RegisterPeerRoutes(mux)
+	sum := sha256.Sum256([]byte("foto"))
+	digest, path, now := hex.EncodeToString(sum[:]), "/api/mesh/pairing/"+meshPhone+"/files/inbox", time.Now().Unix()
+	signed := channel.Canonical("a.jpg", 4, digest, "")
+	good := pairing.Sign(key, "PUT", path, now, signed)
+	proof := channel.ClipProof(pairing.Pairing{ID: meshPhone, SharedKey: key}, signed)
+	for _, c := range []struct {
+		signature, query string
+		want             int
+		read             bool
+	}{{strings.Repeat("00", 32), "", http.StatusUnauthorized, false}, {good, "&clip=" + strings.Repeat("00", 32), http.StatusUnauthorized, false}, {good, "&clip=" + proof, http.StatusOK, true}} {
+		body := &watchedBody{}
+		r := httptest.NewRequest("PUT", path+"?name=a.jpg&size=4&sha256="+digest+c.query, io.LimitReader(body, 4))
+		r.ContentLength = 4
+		r.Header.Set(pairing.HeaderPairingID, meshPhone)
+		r.Header.Set(pairing.HeaderTimestamp, strconv.FormatInt(now, 10))
+		r.Header.Set(pairing.HeaderSignature, c.signature)
+		w := httptest.NewRecorder()
+		if mux.ServeHTTP(w, r); w.Code != c.want || body.read != c.read {
+			t.Fatalf("%q: estado %d, corpo lido: %v", c.query, w.Code, body.read)
 		}
 	}
 }
