@@ -61,14 +61,18 @@ var tables = []table{
 	{name: "mesh_gateway"},
 	{name: "mesh_pairings"},
 	{name: "mesh_mobile_vpn"}, // refere mesh_pairings: tem de ser limpa com ela
+	// O SSH da malha tambem refere mesh_pairings. As chaves vao juntas: sem as do
+	// gateway, os outros nos viam uma chave nova e recusavam o terminal.
+	{name: "mesh_ssh_gateway"},
+	{name: "mesh_ssh_peers"},
+	{name: "mesh_ssh_host_keys"},
+	{name: "mesh_ssh_requests", where: "false"}, // historico: so se limpa
 	{name: "mesh_remote_control"},
 	{name: "mesh_access_password"}, // antes de mesh_remote_password, que a refere
 	{name: "mesh_remote_password"},
 	{name: "mesh_external_display"},
 	// Todas as que referem mesh_pairings tem de estar aqui: o TRUNCATE falha se
 	// faltar uma, e nada se restaura. As passageiras vao sem linhas.
-	{name: "mesh_ssh_peers"},
-	{name: "mesh_ssh_requests", where: "FALSE"},
 	{name: "mesh_session_media"},
 	{name: "mesh_relay_offers"},
 	{name: "mesh_relay_peers", where: "FALSE"},

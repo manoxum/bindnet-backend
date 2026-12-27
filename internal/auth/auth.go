@@ -112,6 +112,13 @@ func SessionUser(r *http.Request, admin *Administrator) (string, bool) {
 	return s.Username, ok
 }
 
+// SessionID e o identificador da sessao do pedido; vazio se nao valer ou se for
+// um token antigo, que nao se consegue terminar.
+func SessionID(r *http.Request, admin *Administrator) string {
+	s, _ := current(r, admin)
+	return s.ID
+}
+
 // RequireSession protege as rotas de negocio - so libera a requisicao se o
 // cookie de sessao emitido em /api/auth/login for valido.
 func RequireSession(admin *Administrator, next http.HandlerFunc) http.HandlerFunc {

@@ -79,3 +79,12 @@ func waiting(state vault.State, wait time.Duration) *Refusal {
 	}
 	return &Refusal{Status: http.StatusTooManyRequests, Message: text + " ou use um código de recuperação.", Wait: wait, Methods: methods(state)}
 }
+
+// WrongPassword recusa uma prova sem mexer na sessao, que continua a valer.
+func WrongPassword() *Refusal {
+	return &Refusal{Status: http.StatusForbidden, Message: "A senha não está certa."}
+}
+
+func TooManyPasswords(wait time.Duration) *Refusal {
+	return &Refusal{Status: http.StatusTooManyRequests, Message: "Demasiadas senhas erradas. Espere e tente de novo.", Wait: wait}
+}

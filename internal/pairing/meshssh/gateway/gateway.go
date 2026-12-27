@@ -9,6 +9,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"bindnet/backend/internal/pairing/meshssh/hostkeys"
 	"bindnet/backend/internal/pairing/meshssh/records"
 )
 
@@ -31,8 +32,11 @@ type Config struct {
 	Account    records.SSHPeer
 	HostSigner ssh.Signer
 	ClientKey  ssh.Signer
-	Label      string // nome do no, para os logs
-	OnSession  func(user string)
+	// HostKey confere a chave do sshd deste computador; sem ela nao se liga.
+	HostKey           ssh.HostKeyCallback
+	HostKeyAlgorithms []string
+	Label             string // nome do no, para os logs
+	OnSession         func(user string)
 }
 
 // serveSSHGateway atende uma ligacao ja aprovada: handshake SSH como servidor,
@@ -69,7 +73,7 @@ func Serve(conn net.Conn, cfg Config) {
 	if err != nil {
 		log.Printf("[backend] ssh de %s: sshd do host inacessível como %s: %v", cfg.Label, cfg.Account.HostUser, err)
 		for ch := range channels {
-			_ = ch.Reject(ssh.ConnectionFailed, "o sshd do host recusou o utilizador mapeado; peça ao dono para autorizar a chave do gateway")
+			_ = ch.Reject(ssh.ConnectionFailed, refusal(err))
 		}
 		return
 	}
@@ -88,12 +92,20 @@ func Serve(conn net.Conn, cfg Config) {
 
 func dialUpstream(cfg Config) (*ssh.Client, error) {
 	client := &ssh.ClientConfig{
-		User: cfg.Account.HostUser,
-		Auth: []ssh.AuthMethod{ssh.PublicKeys(cfg.ClientKey)},
-		// O destino e o proprio computador (ponte local do Docker): a chave do
-		// host nao muda o que o gateway protege, que e a conta do outro no.
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
-		Timeout:         sshUpstreamDial,
+		User:              cfg.Account.HostUser,
+		Auth:              []ssh.AuthMethod{ssh.PublicKeys(cfg.ClientKey)},
+		HostKeyCallback:   cfg.HostKey,
+		HostKeyAlgorithms: cfg.HostKeyAlgorithms,
+		Timeout:           sshUpstreamDial,
 	}
 	return ssh.Dial("tcp", cfg.Account.Target, client)
+}
+
+// refusal explica ao outro no porque e que a sessao nao abre no host.
+func refusal(err error) string {
+	var changed *hostkeys.Changed
+	if errors.As(err, &changed) {
+		return "o sshd do computador do outro lado mudou de chave e a ligação foi recusada; o dono tem de confirmar a mudança no painel dele"
+	}
+	return "o sshd do host recusou o utilizador mapeado; peça ao dono para autorizar a chave do gateway"
 }
