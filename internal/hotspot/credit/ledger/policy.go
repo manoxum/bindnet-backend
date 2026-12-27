@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/hotspot/optional"
+	"bindnet/backend/internal/hotspot/store/dbtx"
 )
 
 // Policy configura so a politica de recarga
@@ -74,7 +75,7 @@ func PolicyMatches(credit Account, policy Policy) bool {
 // (nunca configured, balance_bytes ou blocked_by_credit) - usada
 // exclusivamente por credit.SyncFromProfile, so quando o perfil
 // vinculado e do tipo credito (ver ali).
-func ApplyPolicy(db *sql.DB, mac string, policy Policy) (Account, error) {
+func ApplyPolicy(db dbtx.Querier, mac string, policy Policy) (Account, error) {
 	existingPeriod, _, err := getDeviceCreditPeriod(db, mac)
 	if err != nil {
 		return Account{}, err

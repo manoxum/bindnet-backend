@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/hotspot/store/credittrace"
+	"bindnet/backend/internal/hotspot/store/dbtx"
 )
 
 // Account representa o saldo/config de recarga de um
@@ -30,7 +31,7 @@ type Account struct {
 	Configured          bool
 }
 
-func EnsureAccount(db *sql.DB, mac string) (Account, error) {
+func EnsureAccount(db dbtx.Querier, mac string) (Account, error) {
 	var c Account
 	err := db.QueryRow(`
 		INSERT INTO hotspot_device_credit (mac_address)

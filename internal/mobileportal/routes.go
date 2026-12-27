@@ -10,7 +10,6 @@ import (
 	"log"
 	"net/http"
 	"regexp"
-	"strings"
 
 	"bindnet/backend/internal/hotspot"
 	"bindnet/backend/internal/pairing"
@@ -27,13 +26,15 @@ type verifier interface {
 type portal interface {
 	Identify(ctx context.Context, ip string) (string, bool)
 	Overview(ctx context.Context, mac string) (hotspot.PortalOverview, error)
-	Redeem(ctx context.Context, mac, code string) (invalid bool, err error)
+	Redeem(ctx context.Context, mac, code string, confirmSwitch bool) error
 	MarkRead(ctx context.Context, mac, id string) error
 }
 
 // view e a resposta ao app; Connected=false: fora do hotspot, sem portal.
 type view struct {
 	Connected bool `json:"connected"`
+	// Conflict: o voucher nao foi gasto, falta confirmar a troca de perfil.
+	Conflict *hotspot.VoucherConflict `json:"conflict,omitempty"`
 	*hotspot.PortalOverview
 }
 
@@ -51,30 +52,9 @@ func RegisterRoutes(mux *http.ServeMux, pairings verifier, portal portal) {
 			pairing.WriteSigned(w, r, p, view{})
 			return
 		}
-		h.answer(w, r, p, mac)
+		h.answer(w, r, p, mac, nil)
 	}))
-	mux.HandleFunc("POST /api/mesh/pairing/{id}/portal/redeem", h.signed(func(w http.ResponseWriter, r *http.Request, p pairing.Pairing, body []byte) {
-		var input struct {
-			Code string `json:"code"`
-		}
-		if json.Unmarshal(body, &input) != nil || strings.TrimSpace(input.Code) == "" {
-			http.Error(w, "indique o código do voucher", http.StatusBadRequest)
-			return
-		}
-		mac, ok := h.portal.Identify(r.Context(), pairing.RequestSource(r))
-		if !ok {
-			http.Error(w, errAway, http.StatusConflict)
-			return
-		}
-		if invalid, err := h.portal.Redeem(r.Context(), mac, input.Code); invalid {
-			http.Error(w, "este voucher não existe ou já foi usado", http.StatusConflict)
-			return
-		} else if err != nil {
-			h.fail(w, p, err)
-			return
-		}
-		h.answer(w, r, p, mac)
-	}))
+	mux.HandleFunc("POST /api/mesh/pairing/{id}/portal/redeem", h.signed(h.redeem))
 	mux.HandleFunc("POST /api/mesh/pairing/{id}/portal/read", h.signed(func(w http.ResponseWriter, r *http.Request, p pairing.Pairing, body []byte) {
 		var input struct {
 			ID string `json:"id"`
@@ -92,7 +72,7 @@ func RegisterRoutes(mux *http.ServeMux, pairings verifier, portal portal) {
 			h.fail(w, p, err)
 			return
 		}
-		h.answer(w, r, p, mac)
+		h.answer(w, r, p, mac, nil)
 	}))
 }
 
@@ -112,13 +92,13 @@ func (h handler) signed(next func(http.ResponseWriter, *http.Request, pairing.Pa
 	}
 }
 
-func (h handler) answer(w http.ResponseWriter, r *http.Request, p pairing.Pairing, mac string) {
+func (h handler) answer(w http.ResponseWriter, r *http.Request, p pairing.Pairing, mac string, conflict *hotspot.VoucherConflict) {
 	overview, err := h.portal.Overview(r.Context(), mac)
 	if err != nil {
 		h.fail(w, p, err)
 		return
 	}
-	pairing.WriteSigned(w, r, p, view{Connected: true, PortalOverview: &overview})
+	pairing.WriteSigned(w, r, p, view{Connected: true, Conflict: conflict, PortalOverview: &overview})
 }
 
 func (h handler) fail(w http.ResponseWriter, p pairing.Pairing, err error) {

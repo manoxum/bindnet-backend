@@ -3,6 +3,8 @@ package ledger
 import (
 	"database/sql"
 	"time"
+
+	"bindnet/backend/internal/hotspot/store/dbtx"
 )
 
 func periodDuration(period string) time.Duration {
@@ -16,7 +18,7 @@ func periodDuration(period string) time.Duration {
 	}
 }
 
-func getDeviceCreditPeriod(db *sql.DB, mac string) (*string, bool, error) {
+func getDeviceCreditPeriod(db dbtx.Querier, mac string) (*string, bool, error) {
 	var period sql.NullString
 	err := db.QueryRow(`SELECT recharge_period FROM hotspot_device_credit WHERE mac_address = $1`, mac).Scan(&period)
 	if err == sql.ErrNoRows {
@@ -31,7 +33,7 @@ func getDeviceCreditPeriod(db *sql.DB, mac string) (*string, bool, error) {
 	return &period.String, true, nil
 }
 
-func getDeviceNextRechargeAt(db *sql.DB, mac string) (*time.Time, error) {
+func getDeviceNextRechargeAt(db dbtx.Querier, mac string) (*time.Time, error) {
 	var next sql.NullTime
 	err := db.QueryRow(`SELECT next_recharge_at FROM hotspot_device_credit WHERE mac_address = $1`, mac).Scan(&next)
 	if err == sql.ErrNoRows {

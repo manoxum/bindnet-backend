@@ -6,13 +6,11 @@ package portal
 import (
 	"context"
 	"database/sql"
-	"errors"
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/hotspot/credit/ledger"
 	"bindnet/backend/internal/hotspot/messages"
 	"bindnet/backend/internal/hotspot/store/messagestore"
-	"bindnet/backend/internal/hotspot/vouchers"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -65,10 +63,11 @@ func (p *Portal) Overview(ctx context.Context, mac string) (Overview, error) {
 	return Overview{Me: me, Messages: messages.NewResponses(rows), History: history}, nil
 }
 
-// Redeem credita um voucher; invalid diz que o codigo nao serve.
-func (p *Portal) Redeem(ctx context.Context, mac, code string) (invalid bool, err error) {
-	_, err = redeemPortalVoucher(ctx, p.db, p.worker, p.audit, code, mac)
-	return errors.Is(err, vouchers.ErrInvalid), err
+// Redeem resgata um voucher. O erro diz porque nao: *redemption.Conflict,
+// vouchers.ErrInvalid ou vouchers.ErrNotSpent.
+func (p *Portal) Redeem(ctx context.Context, mac, code string, confirmSwitch bool) error {
+	_, err := redeemPortalVoucher(ctx, p.db, p.worker, p.audit, code, mac, confirmSwitch)
+	return err
 }
 
 func (p *Portal) MarkRead(ctx context.Context, mac, id string) error {

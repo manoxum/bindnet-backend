@@ -3,6 +3,7 @@ package profilestore
 import (
 	"database/sql"
 
+	"bindnet/backend/internal/hotspot/store/dbtx"
 	"bindnet/backend/internal/hotspot/store/limitstore"
 )
 
@@ -50,8 +51,17 @@ func ListProfiles(db *sql.DB) ([]Profile, error) {
 	return profiles, rows.Err()
 }
 
-func GetProfile(db *sql.DB, id string) (Profile, bool, error) {
-	profile, err := scanProfile(db.QueryRow(`SELECT `+profileColumns+` FROM hotspot_profiles WHERE id = $1`, id))
+func GetProfile(db dbtx.Querier, id string) (Profile, bool, error) {
+	return findProfile(db, id, "")
+}
+
+// GetProfileShared le o perfil e impede que o apaguem ate ao fim da transacao.
+func GetProfileShared(tx *sql.Tx, id string) (Profile, bool, error) {
+	return findProfile(tx, id, " FOR SHARE")
+}
+
+func findProfile(q dbtx.Querier, id, lock string) (Profile, bool, error) {
+	profile, err := scanProfile(q.QueryRow(`SELECT `+profileColumns+` FROM hotspot_profiles WHERE id = $1`+lock, id))
 	if err == sql.ErrNoRows {
 		return Profile{}, false, nil
 	}

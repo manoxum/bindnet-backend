@@ -1,10 +1,10 @@
 // Package vouchers emite, lista, revoga e resgata vouchers de credito.
 //
 // vouchers/routes.go gerencia vouchers (cartoes de recarga) do
-// hotspot - emitidos em lote pelo admin com um valor fixo em bytes,
+// hotspot - emitidos em lote pelo admin,
 // resgatados uma unica vez pelo proprio dispositivo sem login (ver
-// portal/routes.go), incrementando o saldo de credito exatamente como
-// uma recarga manual (credit/recharge.go). A criacao/listagem
+// portal/routes.go e vouchers/redemption). Cada voucher leva a um perfil, por
+// um prazo opcional; os antigos so somam credito. A criacao/listagem
 // dos lotes (hotspot_voucher_batches) fica em vouchers/batches.go.
 package vouchers
 
@@ -52,23 +52,25 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, a
 
 func listVouchers(db *sql.DB, status, batchID string) ([]voucherstore.Voucher, error) {
 	query := `
-		SELECT code, COALESCE(batch_id, ''), amount_bytes, status, COALESCE(note, ''), COALESCE(redeemed_by_mac, ''), redeemed_at, created_at
-		FROM hotspot_vouchers
+		SELECT v.code, COALESCE(v.batch_id, ''), ` + voucherstore.StatusSQL + `, COALESCE(v.note, ''), COALESCE(v.redeemed_by_mac, ''),
+		       v.redeemed_at, v.created_at, ` + voucherstore.TermsColumns + `
+		FROM hotspot_vouchers v
+		LEFT JOIN hotspot_profiles p ON p.id = v.profile_id
 	`
 	conditions := []string{}
 	args := []any{}
 	if status != "" {
 		args = append(args, status)
-		conditions = append(conditions, fmt.Sprintf("status = $%d", len(args)))
+		conditions = append(conditions, fmt.Sprintf("%s = $%d", voucherstore.StatusSQL, len(args)))
 	}
 	if batchID != "" {
 		args = append(args, batchID)
-		conditions = append(conditions, fmt.Sprintf("batch_id = $%d", len(args)))
+		conditions = append(conditions, fmt.Sprintf("v.batch_id = $%d", len(args)))
 	}
 	if len(conditions) > 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
-	query += ` ORDER BY created_at DESC`
+	query += ` ORDER BY v.created_at DESC`
 
 	rows, err := db.Query(query, args...)
 	if err != nil {
@@ -79,12 +81,9 @@ func listVouchers(db *sql.DB, status, batchID string) ([]voucherstore.Voucher, e
 	vouchers := []voucherstore.Voucher{}
 	for rows.Next() {
 		var v voucherstore.Voucher
-		var redeemedAt sql.NullTime
-		if err := rows.Scan(&v.Code, &v.BatchID, &v.AmountBytes, &v.Status, &v.Note, &v.RedeemedByMAC, &redeemedAt, &v.CreatedAt); err != nil {
+		if err := rows.Scan(append([]any{&v.Code, &v.BatchID, &v.Status, &v.Note, &v.RedeemedByMAC, &v.RedeemedAt, &v.CreatedAt},
+			v.Terms.Dest()...)...); err != nil {
 			return nil, err
-		}
-		if redeemedAt.Valid {
-			v.RedeemedAt = &redeemedAt.Time
 		}
 		vouchers = append(vouchers, v)
 	}
@@ -102,11 +101,3 @@ func revokeVoucher(db *sql.DB, code string) (bool, error) {
 	}
 	return rows > 0, nil
 }
-
-// Redeem e a operacao atomica de resgate: reivindica o codigo
-// (so uma vez, garantido pelo "WHERE status='active'" + o lock de linha
-// implicito do UPDATE) e credita o saldo do MAC chamador. O dispositivo
-// que resgata um voucher passa a ter credito com saldo real rastreado -
-// marca configured=true para que uma edicao futura do perfil vinculado
-// nao apague esse saldo/config silenciosamente (ver
-// credit.SyncFromProfile em credit/sync.go).

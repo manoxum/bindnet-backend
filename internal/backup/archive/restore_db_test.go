@@ -35,6 +35,9 @@ func TestExportRestoreRoundTrip(t *testing.T) {
 	mustExec(`INSERT INTO panel_config (key, value) VALUES ('BACKUP_TEST', 'antes') ON CONFLICT (key) DO UPDATE SET value = 'antes'`)
 	mustExec(`INSERT INTO monitor_targets (name, kind, target) VALUES ('Teste', 'http', 'https://exemplo')`)
 	mustExec(`INSERT INTO monitor_events (target_id, status) SELECT id, 'up' FROM monitor_targets LIMIT 1`)
+	const profile = "00000000-0000-0000-0000-000000000001"
+	mustExec(`DELETE FROM hotspot_device_subscriptions`)
+	mustExec(`INSERT INTO hotspot_device_subscriptions (mac_address, profile_id, expires_at) VALUES ('aa:00:00:00:00:01', $1, '2030-01-31T10:00:00Z')`, profile)
 
 	snap, err := Export(ctx, db)
 	if err != nil {
@@ -64,6 +67,12 @@ func TestExportRestoreRoundTrip(t *testing.T) {
 	if targets != 1 || events != 1 {
 		t.Fatalf("targets=%d events=%d (eventos nao entram na copia e nao podem ser apagados)", targets, events)
 	}
+	// O tempo comprado volta tal como estava, e a proxima subscricao tem id livre.
+	var end string
+	if err := db.QueryRowContext(ctx, `SELECT to_char(expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') FROM hotspot_device_subscriptions WHERE status = 'active'`).Scan(&end); err != nil || end != "2030-01-31 10:00" {
+		t.Fatalf("subscricao = %q, %v", end, err)
+	}
+	mustExec(`INSERT INTO hotspot_device_subscriptions (mac_address, profile_id) VALUES ('aa:00:00:00:00:02', $1)`, profile)
 	// Copia de um schema mais novo e recusada.
 	opened.Schema = "99999999999999_futuro"
 	if err := Restore(ctx, db, opened); err == nil {

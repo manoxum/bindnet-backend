@@ -44,6 +44,7 @@ var tables = []table{
 	{name: "hotspot_comm_rules"},
 	{name: "hotspot_voucher_batches"},
 	{name: "hotspot_vouchers"},
+	{name: "hotspot_device_subscriptions"}, // sem ela o perfil comprado ficava para sempre
 	{name: "hotspot_messages"},
 	{name: "pangolin_config"},
 	{name: "pangolin_sites"},

@@ -27,6 +27,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, w
 	registerProfileCatalogRoutes(mux, admin, db, audit)
 	registerProfileChangeRoutes(mux, admin, db, worker, audit)
 	registerDeviceProfileRoute(mux, admin, db, worker, audit)
+	registerDeviceSubscriptionRoute(mux, admin, db)
 }
 
 // registerProfileCatalogRoutes expoe a listagem, a criacao e a leitura dos
@@ -130,7 +131,7 @@ func registerProfileChangeRoutes(mux *http.ServeMux, admin *auth.Administrator, 
 
 	mux.HandleFunc("DELETE /api/hotspot/profiles/{id}", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
-		if err := profilestore.DeleteProfile(db, id); errors.Is(err, profilestore.ErrIsDefault) {
+		if err := profilestore.DeleteProfile(db, id); errors.Is(err, profilestore.ErrIsDefault) || errors.Is(err, profilestore.ErrInUse) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		} else if err != nil {

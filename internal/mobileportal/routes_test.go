@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"bindnet/backend/internal/hotspot"
+	"bindnet/backend/internal/hotspot/vouchers"
 	"bindnet/backend/internal/pairing"
 )
 
@@ -32,12 +33,15 @@ func (f *fakePortal) Identify(_ context.Context, ip string) (string, bool) {
 func (f *fakePortal) Overview(context.Context, string) (hotspot.PortalOverview, error) {
 	return hotspot.PortalOverview{}, nil
 }
-func (f *fakePortal) Redeem(_ context.Context, _, code string) (bool, error) {
-	if code != "BOM" {
-		return true, errors.New("invalido")
+func (f *fakePortal) Redeem(_ context.Context, _, code string, confirmSwitch bool) error {
+	if code == "TROCA" && !confirmSwitch {
+		return &hotspot.VoucherConflict{Kind: "profile_switch", CurrentProfileName: "Casa", TargetProfileName: "Premium"}
+	}
+	if code == "MAU" {
+		return vouchers.ErrInvalid
 	}
 	f.redeemed = code
-	return false, nil
+	return nil
 }
 func (f *fakePortal) MarkRead(_ context.Context, _, id string) error {
 	f.read = id
@@ -103,5 +107,22 @@ func TestRedeemAndRead(t *testing.T) {
 	id := "11111111-2222-3333-4444-555555555555"
 	if !connected(t, call(p, fakePairings{}, "POST", "/read", `{"id":"`+id+`"}`, "direct", "192.168.12.5")) || p.read != id {
 		t.Fatal("aviso nao confirmado")
+	}
+}
+
+func TestSwitchIsAskedToTheApp(t *testing.T) {
+	p := &fakePortal{}
+	// Um app antigo nao diz confirmSwitch: recebe um texto que se percebe.
+	old := call(p, fakePairings{}, "POST", "/redeem", `{"code":"TROCA"}`, "direct", "192.168.12.5")
+	if old.Code != http.StatusConflict || !strings.Contains(old.Body.String(), "não foi gasto") || strings.Contains(old.Body.String(), "{") {
+		t.Fatalf("app antigo: %d %s", old.Code, old.Body)
+	}
+	asked := call(p, fakePairings{}, "POST", "/redeem", `{"code":"TROCA","confirmSwitch":false}`, "direct", "192.168.12.5")
+	if !connected(t, asked) || !strings.Contains(asked.Body.String(), `"targetProfileName":"Premium"`) || p.redeemed != "" {
+		t.Fatalf("app novo: %s", asked.Body)
+	}
+	done := call(p, fakePairings{}, "POST", "/redeem", `{"code":"TROCA","confirmSwitch":true}`, "direct", "192.168.12.5")
+	if !connected(t, done) || strings.Contains(done.Body.String(), "conflict") || p.redeemed != "TROCA" {
+		t.Fatalf("confirmado: %s", done.Body)
 	}
 }

@@ -33,7 +33,9 @@ func SyncFromProfile(ctx context.Context, db *sql.DB, worker *workerapi.Client, 
 	if err != nil {
 		return ledger.Account{}, err
 	}
-	if credit.Configured {
+	// Um saldo proprio parado a zero nao pode segurar quem ja nao e do tipo
+	// credito (ex.: um voucher deu-lhe outro perfil).
+	if credit.Configured && !credit.BlockedByCredit {
 		return credit, nil
 	}
 	effective, err := profilestore.EffectiveDeviceLimits(db, mac)
@@ -46,6 +48,9 @@ func SyncFromProfile(ctx context.Context, db *sql.DB, worker *workerapi.Client, 
 				return ledger.Account{}, err
 			}
 		}
+		return credit, nil
+	}
+	if credit.Configured {
 		return credit, nil
 	}
 
