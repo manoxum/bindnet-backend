@@ -35,6 +35,7 @@ func (p *Channel) PeerRequest(ctx context.Context, pr pairing.Pairing, method, s
 				return nil, err
 			}
 		}
+		client, base := p.sealedBase(pr, base)
 		target := base + suffix
 		if len(query) > 0 {
 			target += "?" + query.Encode()
@@ -43,7 +44,10 @@ func (p *Channel) PeerRequest(ctx context.Context, pr pairing.Pairing, method, s
 		if err != nil {
 			return nil, err
 		}
-		pairing.ApplyHost(req)
+		// O nginx do outro no escolhe o site do canal direto pelo Host, em claro ou por TLS.
+		if pairing.ApplyHost(req); req.URL.Scheme == "https" && client != HTTPClient {
+			req.Host = pairing.DirectDomain
+		}
 		if open != nil {
 			req.ContentLength = size
 			req.Header.Set("Content-Type", "application/octet-stream")
@@ -52,7 +56,7 @@ func (p *Channel) PeerRequest(ctx context.Context, pr pairing.Pairing, method, s
 		req.Header.Set(pairing.HeaderPairingID, pr.ID)
 		req.Header.Set(pairing.HeaderTimestamp, strconv.FormatInt(ts, 10))
 		req.Header.Set(pairing.HeaderSignature, pairing.Sign(pr.SharedKey, method, "/api/mesh/pairing"+suffix, ts, sigBody))
-		resp, err := HTTPClient.Do(req)
+		resp, err := client.Do(req)
 		if err != nil {
 			failures = append(failures, err.Error())
 			continue
