@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"log"
+	"sync/atomic"
 	"time"
 )
 
@@ -35,15 +36,27 @@ type Item struct {
 	Read      bool      `json:"read"`
 }
 
+// listener recebe cada evento guardado no sino. Corre dentro de Publish, por
+// isso nao pode demorar.
+var listener atomic.Pointer[func(Item)]
+
+// OnPublish liga o envio de avisos com o painel fechado (feito no arranque).
+func OnPublish(fn func(Item)) { listener.Store(&fn) }
+
 // Publish regista o evento no sino do painel e, com external, envia-o aos
 // canais configurados. Falhas so ficam no log: nunca interrompem quem o pediu.
 func Publish(ctx context.Context, db *sql.DB, kind, title, message, link string, external bool) {
 	if db == nil {
 		return
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO panel_notifications (kind, title, message, link) VALUES ($1, $2, $3, $4)`, kind, title, message, link); err != nil {
+	item := Item{Kind: kind, Title: title, Message: message, Link: link}
+	if err := db.QueryRowContext(ctx, `INSERT INTO panel_notifications (kind, title, message, link) VALUES ($1, $2, $3, $4) RETURNING id, created_at`,
+		kind, title, message, link).Scan(&item.ID, &item.CreatedAt); err != nil {
 		log.Printf("[backend] notificacao %q: falha ao guardar no painel: %v", title, err)
 	} else {
+		if fn := listener.Load(); fn != nil {
+			(*fn)(item)
+		}
 		trim(ctx, db)
 	}
 	if external {

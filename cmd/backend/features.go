@@ -68,6 +68,7 @@ func registerFeatures(deps featureDeps) {
 	mobileapp.RegisterRoutes(deps.mux, deps.admin, deps.pairings, "/usr/local/share/bindnet/mobileapp")
 	mobileportal.RegisterRoutes(deps.mux, deps.pairings, hotspot.NewPortal(deps.db, deps.worker, deps.audit))
 	notify.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
+	registerPush(ctx, deps)
 	monitor.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
 	go monitor.NewLoop(deps.db, monitor.NewChecker(deps.caPEM)).Run(ctx, 15*time.Second)
 

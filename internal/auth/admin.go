@@ -22,8 +22,9 @@ type Administrator struct {
 	// Ended: sessoes de que a pessoa saiu e ate quando o token valeria.
 	Ended map[string]int64 `json:"ended,omitempty"`
 
-	mu   sync.Mutex
-	path string
+	mu    sync.Mutex
+	path  string
+	onEnd []func(ref string)
 }
 
 func LoadOrCreate() (*Administrator, error) {
