@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/remotecontrol/sound"
 	"bindnet/backend/internal/remotecontrol/stun"
 )
@@ -118,7 +119,11 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		tunnels, err := s.withCards(ctx, entries, agentTunnels(entries, time.Now()))
+		direct, err := media.DirectServices(ctx, s.db)
+		if err != nil {
+			return nil, err
+		}
+		tunnels, err := s.withCards(ctx, entries, agentTunnels(entries, direct, time.Now()))
 		if err != nil {
 			return nil, err
 		}

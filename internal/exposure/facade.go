@@ -17,3 +17,6 @@ func LocalTLDs(raw string) []string { return naming.LocalTLDs(raw) }
 func AuthorizeLocation(hostVar, entrance string) string {
 	return sites.AuthorizeLocation(hostVar, entrance)
 }
+
+// ConnectionHeaders diz ao backend o que o nginx viu da ligacao de quem pede.
+func ConnectionHeaders(indent string) string { return sites.ConnectionHeaders(indent) }

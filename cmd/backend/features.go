@@ -48,6 +48,8 @@ type featureDeps struct {
 	siteCerts *cert.SiteCertificates
 	// pairings: emparelhamentos entre Bindnets (troca de ficheiros com os pares).
 	pairings *pairing.Service
+	// control: sessoes de controle e o estado do agente deste computador.
+	control *remotecontrol.Service
 	// projectZone: zona local dos dominios dos projetos em desenvolvimento.
 	projectZone func(context.Context) (string, error)
 	exposures   *exposure.Service
@@ -65,7 +67,7 @@ func registerFeatures(deps featureDeps) {
 	go hotspot.StartDailyUsageFlushLoop(ctx, deps.db, time.Minute)
 	registerVPN(deps)
 	registerSNX(ctx, deps)
-	control := remotecontrol.NewService(deps.db, deps.pairings)
+	control := deps.control
 	remotecontrol.RegisterRoutes(deps.mux, deps.admin, control, deps.pairings, deps.audit)
 	go control.RunLoop(ctx, 5*time.Second)
 	phonedevices.RegisterRoutes(deps.mux, deps.admin, control.Devices(), deps.pairings, deps.audit)
@@ -73,6 +75,7 @@ func registerFeatures(deps featureDeps) {
 	go control.History().Run(ctx, 5*time.Second)
 	go control.RunGateway(ctx, deps.pairings, 5*time.Second)
 	go control.Displays().RunLoop(ctx, 5*time.Second)
+	registerFolders(ctx, deps)
 	noticeHint := phonenotices.Register(ctx, deps.mux, deps.admin, deps.pairings)
 	mobileapp.RegisterRoutes(deps.mux, deps.admin, deps.pairings, "/usr/local/share/bindnet/mobileapp")
 	mobileportal.RegisterRoutes(deps.mux, deps.pairings, hotspot.NewPortal(deps.db, deps.worker, deps.audit))

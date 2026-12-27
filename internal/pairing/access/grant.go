@@ -44,20 +44,19 @@ func (s *Gate) Repass(ctx context.Context, r *http.Request) (Grant, error) {
 	if relayOrigin(r) != "" {
 		return Grant{}, errRelayLoop
 	}
-	token := strings.TrimSpace(r.Header.Get(signing.HeaderToken))
-	id, _, ok := strings.Cut(token, ".")
+	shown, ok := shownBy(r)
 	owner := strings.TrimSpace(r.Header.Get(signing.HeaderRelayTo))
 	host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(r.Header.Get(headerRequestedHost)), "."))
-	if !ok || !protocol.UUIDPattern.MatchString(id) || !protocol.FingerprintPattern.MatchString(owner) {
+	if !ok || !protocol.FingerprintPattern.MatchString(owner) {
 		return Grant{}, errRelayDenied
 	}
-	medium := mediumOf(r)
-	key, version := token+"|"+owner+"|"+host+"|"+medium, s.Auth.Version()
+	medium := s.mediumFor(ctx, r, shown)
+	key, version := shown.key()+"|"+owner+"|"+host+"|"+medium, s.Auth.Version()
 	if grant, ok := s.grants.get(key, version, time.Now()); ok {
 		return grant, nil
 	}
-	p, err := store.Get(ctx, s.DB, id)
-	if err != nil || !p.Live(time.Now()) || !holdsToken(p, token) {
+	p, err := store.Get(ctx, s.DB, shown.id)
+	if err != nil || !p.Live(time.Now()) || !s.proves(ctx, p, shown) {
 		return Grant{}, errRelayDenied
 	}
 	grant := Grant{Host: host, medium: medium}

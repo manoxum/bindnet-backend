@@ -28,20 +28,40 @@ func TestDesiredTunnelsUseOwnerGateway(t *testing.T) {
 	}
 }
 
-func TestRenderGatewayVariants(t *testing.T) {
-	onlyGateway := Render(Tunnel{Domain: "ahmed.bnet.com", Owner: "Ahmed", Gateway: "https://ahmed.example.org"})
-	if strings.Contains(onlyGateway, "upstream ") || !strings.Contains(onlyGateway, "proxy_set_header X-Bindnet-Host $host;") ||
-		!strings.Contains(onlyGateway, "proxy_set_header Host ahmed.example.org;") || !strings.Contains(onlyGateway, "proxy_ssl_verify on;") {
-		t.Fatalf("site so por gateway inesperado:\n%s", onlyGateway)
-	}
-	fallback := Render(Tunnel{Domain: "ana.bnet.com", Owner: "Ana", Hops: []string{"10.0.0.9"}, Gateway: "https://ana.example.org:8443"})
-	for _, text := range []string{"upstream bindnet_tunnel_ana_bnet_com_443", "error_page 502 504 = @bindnet_gateway;", "location @bindnet_gateway {", "set $bindnet_gateway https://ana.example.org:8443;", "proxy_set_header Host ana.example.org:8443;", "proxy_ssl_name ana.example.org;"} {
-		if !strings.Contains(fallback, text) {
-			t.Fatalf("falta %q no site:\n%s", text, fallback)
+// Quem leva o pedido ao outro no e o backend, por dentro do TLS dos dois. Haja os
+// caminhos que houver, o nginx nunca fala com o par nem com o gateway dele: por la o
+// token e o conteudo iam a vista.
+func TestRenderNeverTalksToThePeer(t *testing.T) {
+	lan, gateway := []string{"192.0.2.9"}, "https://ana.example.org:8443"
+	for name, tunnel := range map[string]Tunnel{
+		"todos":           {Hops: lan, Direct: true, Gateway: gateway},
+		"sem gateway":     {Hops: lan, Direct: true},
+		"so a direta":     {Direct: true},
+		"sem rede local":  {Direct: true, Gateway: gateway},
+		"no antigo":       {Hops: lan, Gateway: gateway},
+		"so a rede local": {Hops: lan},
+		"so o gateway":    {Gateway: gateway},
+	} {
+		tunnel.Domain, tunnel.Pairing, tunnel.Token = "ana.bnet.com", "par", "segredo"
+		_, site, _ := strings.Cut(Render(tunnel), "upstream ") // o comentario diz os caminhos
+		for text, times := range map[string]int{
+			"proxy_pass http://bindnet_tunnel_ana_bnet_com/_bindnet_direct/par$request_uri;": 2, // HTTP e HTTPS
+			"proxy_pass ":            2,
+			"server 10.91.0.1:8090;": 1,
+			"    server ":            1,
+			"proxy_set_header X-Bindnet-Edge segredo;": 2,
+			`proxy_set_header X-Bindnet-Relay-To "";`:  2,
+			`proxy_set_header X-Bindnet-Relay-For "";`: 2,
+			`proxy_set_header X-Bindnet-Pairing "";`:   2,
+			"proxy_next_upstream off;":                 2, // um pedido que muda dados nao se repete
+			"192.0.2.9":                                0,
+			"example.org":                              0,
+			"error_page":                               0,
+			"backup":                                   0,
+		} {
+			if got := strings.Count(site, text); got != times {
+				t.Errorf("%s: %q aparece %d vezes, esperado %d\n%s", name, text, got, times, site)
+			}
 		}
-	}
-	direct := Render(Tunnel{Domain: "ana.bnet.com", Owner: "Ana", Hops: []string{"10.0.0.9"}})
-	if strings.Contains(direct, "bindnet_gateway") {
-		t.Fatalf("site sem gateway nao deve ter reserva:\n%s", direct)
 	}
 }

@@ -50,10 +50,21 @@ WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')
 	mustExec(`DELETE FROM hotspot_device_subscriptions`)
 	mustExec(`INSERT INTO hotspot_device_subscriptions (mac_address, profile_id, expires_at) VALUES ('aa:00:00:00:00:01', $1, '2030-01-31T10:00:00Z')`, profile)
 
+	const pairing = "00000000-0000-4000-8000-000000000002"
+	mustExec(`DELETE FROM mesh_pairings WHERE id = $1`, pairing)
+	mustExec(`INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name) VALUES ($1, 'issuer', 'active', 'bbbbbbbbbbbbbbbb', 'Ana')`, pairing)
+	mustExec(`INSERT INTO mesh_folders (id, pairing_id, name, state) VALUES ('copia', $1, 'Fotos', 'active')`, pairing)
+
 	snap, err := Export(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got := string(snap.Tables["mesh_folders"]); got != "[]" {
+		t.Fatalf("as pastas partilhadas foram na copia: %s", got)
+	}
+	// Uma copia feita antes disso: a pasta estava ativa e foi revogada depois.
+	snap.Tables["mesh_folders"] = []byte(`[{"id": "copia", "pairing_id": "` + pairing + `", "name": "Fotos", "state": "active"}]`)
+	mustExec(`UPDATE mesh_folders SET state = 'ended' WHERE id = 'copia'`)
 	data, err := Seal("frase-passe-de-teste", snap)
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +88,12 @@ WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')
 	_ = db.QueryRowContext(ctx, `SELECT count(*) FROM monitor_events`).Scan(&events)
 	if targets != 1 || events != 1 {
 		t.Fatalf("targets=%d events=%d (eventos nao entram na copia e nao podem ser apagados)", targets, events)
+	}
+	var folders, pairings int
+	_ = db.QueryRowContext(ctx, `SELECT count(*) FROM mesh_folders`).Scan(&folders)
+	_ = db.QueryRowContext(ctx, `SELECT count(*) FROM mesh_pairings WHERE id = $1`, pairing).Scan(&pairings)
+	if folders != 0 || pairings != 1 {
+		t.Fatalf("pastas=%d emparelhamentos=%d: a revogada nao pode voltar", folders, pairings)
 	}
 	// O tempo comprado volta tal como estava, e a proxima subscricao tem id livre.
 	var end string

@@ -9,7 +9,7 @@ import (
 	"bindnet/backend/internal/meshmode"
 )
 
-const modeCacheTTL = 3 * time.Second
+const modeCacheTTL = time.Second
 
 // modeCache le o modo da malha do dns_config com uma cache curta: o painel
 // altera-o sem reiniciar nada e o authorize corre a cada pedido do nginx.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"net"
 
-	"bindnet/backend/internal/dns"
 	"bindnet/backend/internal/hotspot/store/settings"
 	"bindnet/backend/internal/meshtunnel/tunnels"
 	"bindnet/backend/internal/meshtunnel/tunnels/neighbours"
@@ -24,6 +23,10 @@ func (s *Service) withRelayed(ctx context.Context, direct []tunnels.Tunnel, allo
 	if err != nil {
 		return nil, err
 	}
+	internet, err := s.pairings.DirectServices(ctx)
+	if err != nil {
+		return nil, err
+	}
 	type path struct{ via, owner string }
 	groups, order := map[path][]tunnels.RemoteRoute{}, []pairing.RelayRoute{}
 	for _, route := range routes {
@@ -40,15 +43,12 @@ func (s *Service) withRelayed(ctx context.Context, direct []tunnels.Tunnel, allo
 	var relayed []tunnels.Tunnel
 	for _, route := range order {
 		via := route.Via
-		if err := s.writePeerCA(via.ID, via.PeerCA); err != nil {
-			return nil, err
-		}
 		for _, tunnel := range tunnels.Desired(groups[path{via.ID, route.OwnerFingerprint}], allowed) {
-			if tunnel = reachable(tunnel, accepted[via.ID]); len(tunnel.Hops) == 0 && tunnel.Gateway == "" {
+			if tunnel = reachable(tunnel, accepted[via.ID], internet[via.ID]); !tunnel.Leads() {
 				continue
 			}
-			tunnel.Via, tunnel.RelayTo, tunnel.PeerCA = via.PeerName, route.OwnerFingerprint, peerCAPath(via.ID)
-			tunnel.Pairing, tunnel.Token = via.ID, pairing.Token(via.ID, via.SharedKey)
+			tunnel.Via, tunnel.RelayTo = via.PeerName, route.OwnerFingerprint
+			tunnel.Pairing, tunnel.Token = via.ID, pairing.EdgeToken(via.ID, via.SharedKey)
 			relayed = append(relayed, tunnel)
 		}
 	}
@@ -102,20 +102,4 @@ func (s *Service) complete(ctx context.Context, direct []tunnels.Tunnel, allowed
 		all[i].Neighbours = refused
 	}
 	return all, err
-}
-
-// OwnerPath diz como este no chega ao dono de um servico que repassa: os mesmos
-// canais, na mesma ordem e com os mesmos meios do tunel que ele proprio usaria.
-func (s *Service) OwnerPath(ctx context.Context, owner pairing.Pairing) (hops []string, gateway string, err error) {
-	accepted, err := s.pairings.PeerServiceMedia(ctx)
-	if err != nil {
-		return nil, "", err
-	}
-	config, err := dns.HostDNSConfig(ctx, s.db)
-	if err != nil {
-		return nil, "", err
-	}
-	route := tunnels.RemoteRoute{NextHops: append(owner.Channels, owner.ManualChannels...), Gateway: owner.PeerGateway}
-	path := reachable(tunnels.Tunnel{Hops: tunnels.HopIPs(route.NextHops), Gateway: tunnels.RouteGateway(route, s.scope(config))}, accepted[owner.ID])
-	return path.Hops, path.Gateway, nil
 }

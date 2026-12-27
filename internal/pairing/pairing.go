@@ -19,7 +19,9 @@ import (
 )
 
 // Service gere os emparelhamentos deste no.
-type Service struct{ e *engine.Engine }
+type Service struct {
+	e *engine.Engine
+}
 
 // NewService monta o servico; onChange e chamado quando um emparelhamento
 // muda de forma que afeta tuneis e acessos (ex.: reconciliar os tuneis).

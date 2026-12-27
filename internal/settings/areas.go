@@ -13,7 +13,7 @@ import (
 const KeyAreas = "PANEL_AREAS"
 
 // KnownAreas e a lista fechada de areas que o painel sabe mostrar/esconder.
-// O frontend usa os mesmos IDs em nav-items.ts.
+// O frontend usa os mesmos IDs em lib/platform/areas.ts.
 var KnownAreas = []string{"network", "content", "dev", "mesh", "services"}
 
 // Areas devolve as areas ativas; lista vazia = todas ativas.

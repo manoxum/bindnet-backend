@@ -2,9 +2,6 @@ package meshtunnel
 
 import (
 	"context"
-	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 
 	"bindnet/backend/internal/meshtunnel/tunnels"
@@ -19,13 +16,9 @@ func (s *Service) SetPairings(p *pairing.Service) {
 	p.SetCatalog(s.Catalog)
 }
 
-// peerCAPath e o caminho (no nginx) da CA do outro no de um emparelhamento.
-func peerCAPath(id string) string {
-	return "/etc/nginx/ssl/bindnet-peer-" + id + "/ca.crt"
-}
-
-// withPairings filtra os tuneis pelos emparelhamentos ativos e junta a cada
-// um o token e a CA do dono. Sem servico de emparelhamento, nenhum tunel.
+// withPairings filtra os tuneis pelos emparelhamentos ativos e junta a cada um o
+// segredo com que o nginx pede ao backend que leve o pedido. Sem servico de
+// emparelhamento, nenhum tunel.
 func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel, routes []tunnels.RemoteRoute) ([]tunnels.Tunnel, error) {
 	if s.pairings == nil {
 		return nil, nil
@@ -44,6 +37,10 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 	if err != nil {
 		return nil, err
 	}
+	direct, err := s.pairings.DirectServices(ctx)
+	if err != nil {
+		return nil, err
+	}
 	owners := map[string]string{}
 	for _, route := range routes {
 		owners[route.Domain] = route.OwnerFP
@@ -51,7 +48,7 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 	var result []tunnels.Tunnel
 	for _, tunnel := range candidates {
 		p, ok := byFingerprint[owners[tunnel.Domain]]
-		if !ok {
+		if !ok || p.PeerCA == "" { // sem a CA do dono nao se saberia quem responde
 			continue
 		}
 		var names []string
@@ -63,23 +60,19 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 		if len(names) == 0 {
 			continue
 		}
-		if tunnel = reachable(tunnel, accepted[p.ID]); len(tunnel.Hops) == 0 && tunnel.Gateway == "" {
+		if tunnel = reachable(tunnel, accepted[p.ID], direct[p.ID]); !tunnel.Leads() {
 			continue
 		}
-		tunnel.Names, tunnel.Pairing, tunnel.Token = names, p.ID, pairing.Token(p.ID, p.SharedKey)
-		if p.PeerCA != "" {
-			if err := s.writePeerCA(p.ID, p.PeerCA); err != nil {
-				return nil, err
-			}
-			tunnel.PeerCA = peerCAPath(p.ID)
-		}
+		tunnel.Names, tunnel.Pairing, tunnel.Token = names, p.ID, pairing.EdgeToken(p.ID, p.SharedKey)
 		result = append(result, tunnel)
 	}
 	return result, nil
 }
 
-// reachable tira do tunel as entradas que o dono nao aceita; nil = todas.
-func reachable(tunnel tunnels.Tunnel, accepted []string) tunnels.Tunnel {
+// reachable tira do tunel as entradas que o dono nao aceita (nil = todas) e
+// junta-lhe a internet direta quando os dois a aceitam.
+func reachable(tunnel tunnels.Tunnel, accepted []string, direct bool) tunnels.Tunnel {
+	tunnel.Direct = direct
 	if accepted == nil {
 		return tunnel
 	}
@@ -90,17 +83,4 @@ func reachable(tunnel tunnels.Tunnel, accepted []string) tunnels.Tunnel {
 		tunnel.Hops = nil
 	}
 	return tunnel
-}
-
-// writePeerCA grava a CA do outro no no volume do nginx (so se mudou).
-func (s *Service) writePeerCA(id, pem string) error {
-	dir := filepath.Join(s.root, "ssl", "bindnet-peer-"+id)
-	path := filepath.Join(dir, "ca.crt")
-	if current, err := os.ReadFile(path); err == nil && string(current) == pem {
-		return nil
-	}
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		return fmt.Errorf("falha ao gravar a CA do Bindnet emparelhado: %w", err)
-	}
-	return os.WriteFile(path, []byte(pem), 0644)
 }

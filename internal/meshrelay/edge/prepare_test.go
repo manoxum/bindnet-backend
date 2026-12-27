@@ -1,12 +1,13 @@
 // Package edge experimenta a repartilha com nginx de verdade: tres instancias
-// com os sites que o Bindnet gera (A usa, B repassa, C serve) e o backend de B
-// e de C neste processo. So corre com BINDNET_NGINX_DIR (ver run.sh).
+// com os sites que o Bindnet gera (A usa, B repassa, C serve) e o backend dos
+// tres neste processo. So corre com BINDNET_NGINX_DIR (ver run.sh).
 package edge
 
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -85,6 +86,15 @@ func (a authority) issue(t *testing.T, node, name string, names ...string) {
 	write(t, filepath.Join(dir, "server.key"), string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: raw})))
 }
 
+// shown e um certificado como aquele com que um no se mostra (ver sealed/identity.go):
+// o nginx recusa o de uma autoridade.
+func shown() tls.Certificate {
+	private, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "bindnet"}, NotBefore: time.Unix(0, 0), NotAfter: time.Now().Add(24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	der, _ := x509.CreateCertificate(rand.Reader, template, template, &private.PublicKey, private)
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: private}
+}
+
 var listenPattern = regexp.MustCompile(`listen (443 ssl|80);`)
 
 // site adapta so os enderecos: cada nginx fica no seu IP, e o backend neste
@@ -92,7 +102,8 @@ var listenPattern = regexp.MustCompile(`listen (443 ssl|80);`)
 func site(t *testing.T, node, ip, name, content string) {
 	content = regexp.MustCompile(`(?m)^\s*listen \[::\].*\n`).ReplaceAllString(content, "")
 	content = listenPattern.ReplaceAllString(content, "listen "+ip+":$1;")
-	content = strings.ReplaceAll(content, "http://10.91.0.1:8090", "http://"+ip+":8090")
+	content = strings.ReplaceAll(content, "10.91.0.1:8090", ip+":8090")
+	content = strings.ReplaceAll(content, "server 127.0.0.1:443;", "server "+ip+":443;")
 	write(t, filepath.Join(node, "conf.d", name+".conf"), content)
 }
 
@@ -102,12 +113,11 @@ func TestPrepare(t *testing.T) {
 	caA, caB, caC := newAuthority(t, "CA A"), newAuthority(t, "CA B"), newAuthority(t, "CA C")
 	write(t, filepath.Join(dir, "ca-a.pem"), caA.pem)
 	write(t, filepath.Join(dir, "ca-c.pem"), caC.pem)
-	write(t, filepath.Join(a, "ssl", "peer-b.crt"), caB.pem)
-	write(t, filepath.Join(a, "ssl", "peer-c.crt"), caC.pem)
+	write(t, filepath.Join(dir, "ca-b.pem"), caB.pem)
 	closed := neighbours.List{Refused: []string{refused}}
 	for _, tunnel := range tunnels.Separate(
-		[]tunnels.Tunnel{{Domain: direct, Owner: "C", Hops: []string{ipC}, Pairing: idBC, Token: pairing.Token(idBC, key), PeerCA: "/etc/nginx/ssl/peer-c.crt", Neighbours: closed}},
-		[]tunnels.Tunnel{{Domain: service, Owner: "C\nreturn 500;", Via: "B", Hops: []string{ipB}, Pairing: idAB, Token: pairing.Token(idAB, key), RelayTo: fpC, PeerCA: "/etc/nginx/ssl/peer-b.crt", Neighbours: closed}}) {
+		[]tunnels.Tunnel{{Domain: direct, Owner: "C", Hops: []string{ipC}, Pairing: idBC, Token: pairing.EdgeToken(idBC, key), Neighbours: closed}},
+		[]tunnels.Tunnel{{Domain: service, Owner: "C\nreturn 500;", Via: "B", Hops: []string{ipB}, Pairing: idAB, Token: pairing.EdgeToken(idAB, key), RelayTo: fpC, Neighbours: closed}}) {
 		caA.issue(t, a, tunnels.CertificateName(tunnel), tunnel.Domain, "*."+tunnel.Domain)
 		site(t, a, ipA, tunnel.Domain, tunnels.Render(tunnel))
 	}
@@ -115,8 +125,11 @@ func TestPrepare(t *testing.T) {
 	site(t, b, ipB, "direct", entrances.RenderDirect(nil, nil, "8090"))
 	caB.issue(t, b, entrances.GatewayCertificateName, entrances.GatewayDomain)
 	site(t, b, ipB, "gateway", entrances.RenderGateway("https://b.example.org", nil, nil, "8531", "8090"))
+	caC.issue(t, c, entrances.DirectCertificateName, pairing.DirectDomain)
+	own := []entrances.Name{{Name: service}, {Name: direct}}
+	site(t, c, ipC, "direct", entrances.RenderDirect(own, nil, "8090"))
 	for _, name := range []string{service, direct} {
 		caC.issue(t, c, name, name)
-		site(t, c, ipC, name, strings.ReplaceAll(sites.Render(name, "svc.local.com", false, false), "127.0.0.1:80", ipC+":8000"))
+		site(t, c, ipC, name, strings.ReplaceAll(sites.Render(name, "svc.local.com", false, false), "server 127.0.0.1:80;", "server "+ipC+":8000;"))
 	}
 }

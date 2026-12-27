@@ -5,8 +5,6 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/model"
-	"bindnet/backend/internal/pairing/netaddr"
-	"bindnet/backend/internal/pairing/protocol"
 )
 
 // Notifier regista um evento no centro de notificacoes do painel (e, com
@@ -30,11 +28,10 @@ func (s *Node) PushChanged(p model.Pairing) {
 	if p.State != model.StateActive {
 		return
 	}
-	channels := netaddr.Ordered(p)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = protocol.CallPeer(ctx, channels, s.PanelPort, "POST", "/"+p.ID+"/changed", nil, p.ID, p.SharedKey, nil)
+		_ = s.CallPeer(ctx, p, "POST", "/"+p.ID+"/changed", nil, p.SharedKey, nil)
 	}()
 }
 

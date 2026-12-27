@@ -34,6 +34,9 @@ func (s *Service) send(ctx context.Context, p pairing.Pairing, m message, out ..
 	if len(out) > 0 {
 		reply = out[0]
 	}
+	if m.Action != "request" { // aceitar ou acabar duas vezes da o mesmo; pedir, nao
+		ctx = pairing.Repeatable(ctx)
+	}
 	err := s.peers.CallPeer(ctx, p, http.MethodPost, "/"+p.ID+"/"+s.kind.peer, m, reply)
 	if pairing.PeerStatus(err) == http.StatusNotFound {
 		return errTooOld

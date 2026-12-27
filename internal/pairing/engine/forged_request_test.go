@@ -23,7 +23,8 @@ func TestIncomingRequestKeepsTheOneSent(t *testing.T) {
 	ctx := context.Background()
 	a, serverA := testNode(t, dsnA, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "flowcore.a.bnet.com")
 	b, serverB := testNode(t, dsnB, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "app.b.bnet.com")
-	a.Node.PanelPort, b.Node.PanelPort = port(serverB), port(serverA)
+	facing(a, serverB)
+	facing(b, serverA)
 	terms := model.Terms{Consume: true}
 	sent, err := a.Actions.Issue(ctx, "127.0.0.1:8531", nil, terms)
 	if err != nil {

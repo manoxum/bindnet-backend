@@ -2,39 +2,24 @@ package engine
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"database/sql"
-	"encoding/pem"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/sealed/sealedtest"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-func testCA(t *testing.T) string {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "teste"}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-}
+func testCA(t *testing.T) string { return sealedtest.New(t).PEM }
 
 func testNode(t *testing.T, dsn, fingerprint, exposed string) (*Engine, *httptest.Server) {
 	db, err := sql.Open("pgx", dsn)
@@ -53,29 +38,25 @@ func testNode(t *testing.T, dsn, fingerprint, exposed string) (*Engine, *httptes
 	if _, err := db.Exec(`INSERT INTO mesh_exposures (fqdn, service) VALUES ($1, 'svc.local.com')`, exposed); err != nil {
 		t.Fatal(err)
 	}
-	s := New(db, testCA(t), nil)
+	authority := sealedtest.New(t)
+	s := New(db, authority.PEM, nil)
 	mux := http.NewServeMux()
 	s.RegisterPeerRoutes(mux)
-	// O canal direto fala com o nginx do outro no (/_bindnet/pairing).
-	server := httptest.NewServer(http.StripPrefix("/_bindnet/pairing", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	// O canal direto fala com o nginx do outro no (/_bindnet/pairing): em claro ate os
+	// dois se conhecerem, e por TLS dai em diante.
+	api := http.StripPrefix("/_bindnet/pairing", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/api/mesh/pairing" + r.URL.Path
 		mux.ServeHTTP(w, r)
-	})))
+	}))
+	server := httptest.NewServer(api)
 	t.Cleanup(server.Close)
+	secure[server] = authority.Edge(t, false, api)
 	return s, server
 }
 
 func port(server *httptest.Server) string {
 	_, p, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
 	return p
-}
-
-func authorizeAs(s *Engine, token, host, ip string) bool {
-	r := httptest.NewRequest("GET", "/api/mesh/pairing/authorize", nil)
-	r.Header.Set(signing.HeaderToken, token)
-	r.Header.Set("X-Original-Host", host)
-	r.Header.Set("X-Original-IP", ip)
-	return s.Gate.Authorize(context.Background(), r)
 }
 
 func pairedNodes(t *testing.T) (a, b *Engine, id string, serverB *httptest.Server) {
@@ -88,7 +69,8 @@ func pairedNodes(t *testing.T) (a, b *Engine, id string, serverB *httptest.Serve
 	var serverA *httptest.Server
 	a, serverA = testNode(t, dsnA, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "flowcore.a.bnet.com")
 	b, serverB = testNode(t, dsnB, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "app.b.bnet.com")
-	a.Node.PanelPort, b.Node.PanelPort = port(serverB), port(serverA)
+	facing(a, serverB)
+	facing(b, serverA)
 	ctx := context.Background()
 	issued, err := a.Actions.Issue(ctx, "127.0.0.1:8531", nil, model.Terms{OfferEnabled: true, OfferServices: []string{"flowcore.a.bnet.com"}, Consume: true})
 	if err != nil {

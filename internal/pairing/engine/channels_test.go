@@ -3,8 +3,6 @@ package engine
 import (
 	"context"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
 	"testing"
 
 	"bindnet/backend/internal/pairing/netaddr"
@@ -16,9 +14,8 @@ import (
 func TestAddChannelChecksReachability(t *testing.T) {
 	a, _, id, serverB := pairedNodes(t)
 	ctx := context.Background()
-	target, _ := url.Parse(serverB.URL)
-	serveOn(t, "127.0.0.4", a.Node.PanelPort, httputil.NewSingleHostReverseProxy(target)) // chega a B
-	serveOn(t, "127.0.0.6", a.Node.PanelPort, http.NotFoundHandler())                     // outro servidor
+	forward(t, "127.0.0.4", a.Node.Ways.SealedPort, secure[serverB].Listener.Addr().String()) // chega a B
+	serveOn(t, "127.0.0.6", a.Node.Ways.SealedPort, http.NotFoundHandler())                   // outro servidor
 
 	if _, err := a.Actions.AddChannel(ctx, id, "127.0.0.5:8531"); err == nil {
 		t.Fatal("canal sem ninguem a escutar foi aceite")

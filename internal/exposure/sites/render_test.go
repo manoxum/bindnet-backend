@@ -9,7 +9,7 @@ func TestRenderPicksUpstreamByOriginTLS(t *testing.T) {
 	tls := Render("tomatos.xcosta.bnet.com", "api.tomatos.local.com", true, false)
 	for _, want := range []string{
 		"server_name tomatos.xcosta.bnet.com;",
-		"proxy_pass https://127.0.0.1:443;",
+		"server 127.0.0.1:443;",
 		"set $exposure_host api.tomatos.local.com;",
 		"proxy_ssl_name $exposure_host;",
 		"proxy_set_header Host $exposure_host;",
@@ -21,7 +21,7 @@ func TestRenderPicksUpstreamByOriginTLS(t *testing.T) {
 		}
 	}
 	plain := Render("tomatos.xcosta.bnet.com", "api.tomatos.local.com", false, false)
-	if !strings.Contains(plain, "proxy_pass http://127.0.0.1:80;") || strings.Contains(plain, "proxy_ssl_name") {
+	if !strings.Contains(plain, "server 127.0.0.1:80;") || strings.Contains(plain, "proxy_ssl_name") {
 		t.Fatalf("config sem TLS na origem errada:\n%s", plain)
 	}
 }

@@ -37,11 +37,14 @@ func (s *Service) watchUse(status json.RawMessage, now time.Time) {
 	var seen struct {
 		Nodes  map[string]agentNodeStatus `json:"nodes"`
 		Cables []media.Cable              `json:"cables"`
+		// Bridges: um agente antigo nao os diz.
+		Bridges []string `json:"bridges"`
 	}
 	if json.Unmarshal(status, &seen) != nil {
 		return
 	}
 	media.Learn(seen.Cables)
+	media.LearnBridges(seen.Bridges)
 	for id, node := range seen.Nodes {
 		s.noteUse(id, node.Controlling || node.Controlled, node.Connected, now)
 		s.display.noteUse(id, node.Projecting, node.Projecting, now)

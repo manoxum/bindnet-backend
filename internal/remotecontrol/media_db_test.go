@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
 )
@@ -69,9 +70,9 @@ func TestGatewayCarriesTheAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	before := agentAddress
-	agentAddress = listener.Addr().String()
-	defer func() { agentAddress = before }()
+	before := agentlink.Address
+	agentlink.Address = listener.Addr().String()
+	defer func() { agentlink.Address = before }()
 	dialer := pipeDialer{make(chan net.Conn, 1)}
 
 	a.SetStatus(json.RawMessage(`{"nodes":{"` + pairID + `":{"connected":true}}}`))
@@ -87,7 +88,7 @@ func TestGatewayCarriesTheAgent(t *testing.T) {
 	far := <-dialer.far
 	_ = agent.SetDeadline(time.Now().Add(10 * time.Second))
 	head := make([]byte, 21)
-	if _, err := io.ReadFull(agent, head); err != nil || string(head[:5]) != gatewayDial {
+	if _, err := io.ReadFull(agent, head); err != nil || string(head[:5]) != agentlink.Call {
 		t.Fatalf("%q %v", head, err)
 	}
 	go func() { _, _ = agent.Write([]byte("ola")) }()

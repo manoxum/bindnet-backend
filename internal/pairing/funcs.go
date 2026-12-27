@@ -13,9 +13,6 @@ import (
 // SetHost liga a consulta ao worker (ver cmd/backend).
 func SetHost(lookup HostLookup) { netaddr.SetHost(lookup) }
 
-// ApplyHost poe o Host do canal direto nos pedidos HTTP em claro.
-func ApplyHost(req *http.Request) { netaddr.ApplyHost(req) }
-
 // RequestSource e o IP de quem fez o pedido, visto pelo nginx; vazio pelo gateway.
 func RequestSource(r *http.Request) string { return protocol.RequestSource(r) }
 
@@ -24,6 +21,9 @@ func PeerOffers(p Pairing, name string) bool { return model.PeerOffers(p, name) 
 
 // PeerReshares informa se o outro no deixa este repartilhar name.
 func PeerReshares(p Pairing, name string) bool { return model.PeerReshares(p, name) }
+
+// DirectOnly tira os caminhos pelo gateway.
+func DirectOnly(p Pairing) Pairing { return netaddr.DirectOnly(p) }
 
 // PeerStatus e o estado HTTP com que o outro no recusou; 0 se nao respondeu.
 func PeerStatus(err error) int { return protocol.PeerStatus(err) }
@@ -45,6 +45,9 @@ func SignedAt(p Pairing, method, path, timestamp, signature string, body []byte,
 
 // Token e o valor do cabecalho X-Bindnet-Pairing que o tunel envia.
 func Token(id, sharedKey string) string { return signing.Token(id, sharedKey) }
+
+// EdgeToken e o que o nginx deste no mostra ao backend para levar um pedido a outro.
+func EdgeToken(id, sharedKey string) string { return signing.EdgeToken(id, sharedKey) }
 
 // VerificationCode e o codigo mostrado nos dois paineis.
 func VerificationCode(publicA, publicB string) string {

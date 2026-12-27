@@ -40,7 +40,7 @@ func (s *Actions) AddChannel(ctx context.Context, id, address string) (model.Pai
 		return p, fmt.Errorf("no máximo %d canais acrescentados à mão", maxManualChannels)
 	}
 	var remote protocol.StatusMessage
-	if err := protocol.CallChannel(ctx, channel, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p.ID, p.SharedKey, &remote); err != nil {
+	if err := s.Ways.CallAt(ctx, p, channel, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p.SharedKey, &remote); err != nil {
 		return p, fmt.Errorf("o canal não chegou ao Bindnet emparelhado: %w", err)
 	}
 	if remote.Fingerprint != p.PeerFingerprint {
