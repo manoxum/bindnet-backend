@@ -26,15 +26,13 @@ import (
 type Pairings interface {
 	Repass(ctx context.Context, r *http.Request) (pairing.RelayGrant, error)
 	RenewRelay(ctx context.Context, grant pairing.RelayGrant) (pairing.RelayGrant, error)
+	// Carry leva o pedido ao dono, cifrado ate la (ver ways.Carry).
+	Carry(owner pairing.Pairing, host string, r *http.Request) (*http.Response, error)
 }
-
-// OwnerPath diz por que canais e gateway este no chega ao dono.
-type OwnerPath func(ctx context.Context, owner pairing.Pairing) (hops []string, gateway string, err error)
 
 // Relay segue os pedidos repassados e sabe quais estao em curso.
 type Relay struct {
 	pairings Pairings
-	routes   *routes
 	proxy    *httputil.ReverseProxy
 	mu       sync.Mutex
 	active   map[*passage]struct{}
@@ -42,11 +40,11 @@ type Relay struct {
 }
 
 // New monta o repasse.
-func New(pairings Pairings, path OwnerPath) *Relay {
-	s := &Relay{pairings: pairings, routes: &routes{path: path, port: "443", byOwner: map[string]*ownerRoute{}}, active: map[*passage]struct{}{}, usage: map[string]Usage{}}
+func New(pairings Pairings) *Relay {
+	s := &Relay{pairings: pairings, active: map[*passage]struct{}{}, usage: map[string]Usage{}}
 	s.proxy = &httputil.ReverseProxy{
 		Rewrite:       rewrite,
-		Transport:     s.routes,
+		Transport:     carrier{pairings},
 		FlushInterval: -1, // som, eventos e registos chegam a A assim que C os envia
 		ErrorHandler:  failed,
 		ModifyResponse: func(r *http.Response) error {
@@ -124,8 +122,15 @@ func rewrite(r *httputil.ProxyRequest) {
 		out.Header["X-Forwarded-For"] = forwarded
 	}
 	out.Header.Set("X-Forwarded-Proto", "https")
-	out.Header.Set(pairing.HeaderToken, pairing.Token(p.grant.Owner.ID, p.grant.Owner.SharedKey))
 	out.Header.Set(pairing.HeaderRelayFor, p.grant.To.PeerFingerprint)
+}
+
+// carrier leva ao dono o pedido ja autorizado; o token vai preso a ligacao.
+type carrier struct{ pairings Pairings }
+
+func (c carrier) RoundTrip(r *http.Request) (*http.Response, error) {
+	grant := passageOf(r.Context()).grant
+	return c.pairings.Carry(grant.Owner, grant.Host, r)
 }
 
 func failed(w http.ResponseWriter, r *http.Request, err error) {

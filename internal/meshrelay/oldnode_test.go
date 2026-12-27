@@ -6,12 +6,11 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
-	"bindnet/backend/internal/pairing/signing"
+	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -25,8 +24,8 @@ func trusting(caPEM string) *tls.Config {
 // sem esse campo, e bem assinada.
 type withoutRelay struct {
 	http.ResponseWriter
-	node *testNode
-	path string
+	node    *testNode
+	request *http.Request
 }
 
 func (w *withoutRelay) Write(raw []byte) (int, error) {
@@ -35,16 +34,13 @@ func (w *withoutRelay) Write(raw []byte) (int, error) {
 		return w.ResponseWriter.Write(raw)
 	}
 	delete(body, "relay")
-	old, _ := json.Marshal(body)
-	id := strings.Split(strings.TrimPrefix(w.path, "/api/mesh/pairing/"), "/")[0]
+	id := strings.Split(strings.TrimPrefix(w.request.URL.Path, "/api/mesh/pairing/"), "/")[0]
 	p, err := store.Get(context.Background(), w.node.Node.DB, id)
 	if err != nil {
 		return 0, err
 	}
-	now := time.Now().Unix()
-	w.Header().Set(signing.HeaderTimestamp, strconv.FormatInt(now, 10))
-	w.Header().Set(signing.HeaderSignature, signing.Sign(p.SharedKey, signing.ResponseMethod, w.path, now, old))
-	return w.ResponseWriter.Write(old)
+	protocol.WriteSigned(w.ResponseWriter, w.request, p, body)
+	return len(raw), nil
 }
 
 // C antigo nao saberia que o acesso e a favor de outro: B nao o repassa.

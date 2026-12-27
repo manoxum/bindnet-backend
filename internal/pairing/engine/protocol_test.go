@@ -26,7 +26,8 @@ func TestPairingProtocolEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	a, serverA := testNode(t, dsnA, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "flowcore.a.bnet.com")
 	b, serverB := testNode(t, dsnB, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "app.b.bnet.com")
-	a.Node.PanelPort, b.Node.PanelPort = port(serverB), port(serverA)
+	facing(a, serverB)
+	facing(b, serverA)
 
 	inHour, inHalf := time.Now().Add(time.Hour), time.Now().Add(30*time.Minute)
 	if _, err := a.Actions.Issue(ctx, "127.0.0.1:8531", nil, model.Terms{OfferEnabled: true, OfferServices: []string{"nao.exposto.bnet.com"}, Consume: true}); err == nil {
@@ -43,9 +44,10 @@ func TestPairingProtocolEndToEnd(t *testing.T) {
 	if _, err := b.Actions.Accept(ctx, issued.ID, model.Terms{OfferEnabled: true, OfferServices: []string{"app.b.bnet.com"}, Consume: true, ExpiresAt: &inHalf}); err != nil {
 		t.Fatal(err)
 	}
+	confirmBoth(t, a, b, issued.ID)
 	pa, _ := store.Get(ctx, a.Node.DB, issued.ID)
 	pb, _ := store.Get(ctx, b.Node.DB, issued.ID)
-	if pa.State != model.StateActive || pb.State != model.StateActive || pa.SharedKey == "" || pa.SharedKey != pb.SharedKey {
+	if pa.State != model.StateActive || pb.State != model.StateActive || pa.SharedKey == "" || pa.SharedKey != pb.SharedKey || pa.PrivateKey != "" || pb.PrivateKey != "" {
 		t.Fatalf("estados/chaves: A=%s B=%s", pa.State, pb.State)
 	}
 	if strings.Join(pa.PeerOfferServices, ",") != "app.b.bnet.com" || strings.Join(pb.PeerOfferServices, ",") != "flowcore.a.bnet.com" {
@@ -58,12 +60,15 @@ func TestPairingProtocolEndToEnd(t *testing.T) {
 		t.Fatal("codigo de verificacao diferente nos dois lados")
 	}
 
-	tokenB := signing.Token(pb.ID, pb.SharedKey) // o tunel de B usa este token para chegar a A
-	if !authorizeAs(a, tokenB, "flowcore.a.bnet.com", "10.0.0.5") || !authorizeAs(a, tokenB, "x.flowcore.a.bnet.com", "10.0.0.5") {
+	tokenB := boundTo(t, pb) // B chega assim a A
+	if !authorizeWith(a, tokenB, "flowcore.a.bnet.com", "10.0.0.5") || !authorizeWith(a, tokenB, "x.flowcore.a.bnet.com", "10.0.0.5") {
 		t.Fatal("token valido recusado")
 	}
-	if authorizeAs(a, tokenB, "outro.a.bnet.com", "10.0.0.5") || authorizeAs(a, pb.ID+".falso", "flowcore.a.bnet.com", "10.0.0.5") || authorizeAs(a, "", "flowcore.a.bnet.com", "10.0.0.5") {
+	if authorizeWith(a, tokenB, "outro.a.bnet.com", "10.0.0.5") || authorizeAs(a, pb.ID+".falso", "flowcore.a.bnet.com", "10.0.0.5") || authorizeAs(a, "", "flowcore.a.bnet.com", "10.0.0.5") {
 		t.Fatal("pedido sem token valido ou para nome nao oferecido aceite")
+	}
+	if authorizeAs(a, signing.Token(pb.ID, pb.SharedKey), "flowcore.a.bnet.com", "10.0.0.5") {
+		t.Fatal("o token fixo de um no novo foi aceite")
 	}
 	if a.Reconciler.SyncOnce(ctx) {
 		t.Fatal("sincronizar sem mudancas nao devia mudar nada")
@@ -77,7 +82,7 @@ func TestPairingProtocolEndToEnd(t *testing.T) {
 	if pa.State != model.StateRevokedRemote || pb.State != model.StateRevokedLocal {
 		t.Fatalf("revogacao: A=%s B=%s", pa.State, pb.State)
 	}
-	if authorizeAs(a, tokenB, "flowcore.a.bnet.com", "10.0.0.5") {
+	if authorizeWith(a, tokenB, "flowcore.a.bnet.com", "10.0.0.5") {
 		t.Fatal("token de emparelhamento revogado aceite")
 	}
 

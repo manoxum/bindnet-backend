@@ -36,7 +36,7 @@ func TestClipboardSharing(t *testing.T) {
 	}
 	defer db.Close()
 	key := strings.Repeat("ab", 32)
-	seedMesh(t, db, key)
+	seedMesh(t, db, key, "")
 	svc := storage.NewService(db, blobstore.New(t.TempDir()))
 	peers := NewPeers(svc, pairing.NewService(db, "", nil))
 	mux := http.NewServeMux()
@@ -59,7 +59,7 @@ func TestClipboardSharing(t *testing.T) {
 		if proof == "" {
 			proof = channel.ClipProof(pairing.Pairing{ID: meshPhone, SharedKey: key}, signed)
 		}
-		query := url.Values{"name": {name}, "size": {strconv.Itoa(len(body))}, channel.ClipQuery: {proof}}
+		query := url.Values{"name": {name}, "size": {strconv.Itoa(len(body))}, channel.ClipQuery: {proof}, channel.DigestParam: {hex.EncodeToString(sum[:])}}
 		if to != "" {
 			query.Set("to", to)
 		}

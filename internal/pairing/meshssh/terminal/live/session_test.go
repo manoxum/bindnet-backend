@@ -2,10 +2,13 @@ package live_test
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ostafen/clover"
+	"golang.org/x/crypto/ssh"
 
 	"bindnet/backend/internal/pairing/meshssh/terminal/flow"
 )
@@ -60,5 +63,43 @@ func TestTerminalRefusals(t *testing.T) {
 	b.offer(t, id, off)
 	if end := page.open(id, nil).notice(flow.TypeClosed); end.Reason != "refused" || !strings.Contains(end.Message, "não está oferecido") {
 		t.Errorf("SSH desligado: %+v", end)
+	}
+}
+
+// Quem entrou pela porta local da malha cai da mesma maneira.
+func TestTheLocalPortClosesWithTheRight(t *testing.T) {
+	for name, port := range map[string]string{"deste lado": "24523", "do lado do dono": "24524"} {
+		t.Run(name, func(t *testing.T) {
+			a, b, id := pair(t)
+			page := a.login(t)
+			request, _ := http.NewRequest(http.MethodPut, a.panel.URL+"/api/mesh/pairings/"+id+"/ssh", strings.NewReader(`{"forwardPort":`+port+`}`))
+			request.Header = page.headers()
+			if response, err := a.panel.Client().Do(request); err != nil || response.StatusCode != http.StatusOK {
+				t.Fatal("porta local:", err, response)
+			}
+			client, err := ssh.Dial("tcp", "127.0.0.1:"+port, &ssh.ClientConfig{User: "bn-a", Auth: []ssh.AuthMethod{ssh.Password(sshPassword)}, HostKeyCallback: ssh.InsecureIgnoreHostKey()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer client.Close()
+			closed := make(chan error, 1)
+			go func() { closed <- client.Wait() }()
+			time.Sleep(1200 * time.Millisecond)
+			select {
+			case err := <-closed:
+				t.Fatal("caiu com o acesso a valer:", err)
+			default:
+			}
+			revoker := a
+			if name != "deste lado" {
+				revoker = b
+			}
+			end(t, revoker, id)
+			select {
+			case <-closed:
+			case <-time.After(2 * time.Second):
+				t.Fatal("a sessão continua aberta 2 s depois de revogar")
+			}
+		})
 	}
 }

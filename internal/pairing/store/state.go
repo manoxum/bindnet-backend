@@ -50,8 +50,15 @@ func TouchContact(ctx context.Context, db *sql.DB, id string, contactErr error) 
 
 // SupersedeIncoming faz o mesmo para um pedido recebido, que ainda nao prova
 // quem o enviou: o fingerprint vem no proprio pedido, por isso nunca apaga o
-// pedido que este no enviou e ainda espera resposta.
+// pedido que este no enviou e ainda espera resposta, nem o que ja se confirma.
 func SupersedeIncoming(ctx context.Context, db *sql.DB, fingerprint string) error {
-	_, err := db.ExecContext(ctx, `DELETE FROM mesh_pairings WHERE peer_fingerprint = $1 AND state NOT IN ($2, $3)`, fingerprint, model.StateActive, model.StatePendingOut)
+	_, err := db.ExecContext(ctx, `DELETE FROM mesh_pairings WHERE peer_fingerprint = $1 AND state NOT IN ($2, $3, $4)`, fingerprint, model.StateActive, model.StatePendingOut, model.StateConfirming)
+	return err
+}
+
+// PinSignature lembra que o outro no conhece a assinatura version: dai em diante
+// recusa-se-lhe outra mais antiga.
+func PinSignature(ctx context.Context, db *sql.DB, id string, version int) error {
+	_, err := db.ExecContext(ctx, `UPDATE mesh_pairings SET signature_version = $2 WHERE id = $1::uuid AND signature_version < $2`, id, version)
 	return err
 }

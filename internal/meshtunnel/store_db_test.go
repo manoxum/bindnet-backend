@@ -26,6 +26,12 @@ func TestTunnelStoreRoundTrip(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := context.Background()
+	// A base pode trazer o que outra corrida, ou outro ensaio, la deixou.
+	for _, table := range []string{"discover_routes", "mesh_tunnels", "mesh_gateway"} {
+		if _, err := db.ExecContext(ctx, "DELETE FROM "+table); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO discover_routes (domain, owner, next_hop, next_hops, distance, source, state)
 VALUES ('ahmed.bnet.com', 'Ahmed', '10.234.2.140', '{10.234.2.140,192.168.15.1}', 1, '10.234.2.140:8531', 'ok')`); err != nil {
 		t.Fatal(err)

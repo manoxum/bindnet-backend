@@ -38,6 +38,7 @@ type (
 const (
 	StatePendingOut      = model.StatePendingOut
 	StatePendingIn       = model.StatePendingIn
+	StateConfirming      = model.StateConfirming
 	StateActive          = model.StateActive
 	StateDeclinedLocal   = model.StateDeclinedLocal
 	StateDeclinedRemote  = model.StateDeclinedRemote
@@ -57,6 +58,8 @@ const (
 	HeaderTimestamp = signing.HeaderTimestamp
 	HeaderSignature = signing.HeaderSignature
 	HeaderToken     = signing.HeaderToken
+	HeaderBound     = signing.HeaderBound
+	HeaderEdge      = signing.HeaderEdge
 )
 
 const (

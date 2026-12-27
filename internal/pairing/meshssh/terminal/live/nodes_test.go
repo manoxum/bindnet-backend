@@ -6,11 +6,7 @@ package live_test
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
-	"encoding/pem"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -28,6 +24,7 @@ import (
 	"bindnet/backend/internal/pairing/meshssh/records"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/pairtest"
 	"bindnet/backend/internal/pairing/panel"
 )
 
@@ -44,17 +41,6 @@ type bindnet struct {
 	panel  *httptest.Server // o painel, em HTTPS
 	audit  *audit.Client
 	filter func(http.Handler) http.Handler
-}
-
-func administrator() *auth.Administrator {
-	salt := []byte("sal-de-teste-123")
-	key := append([]byte{}, salt...)
-	for range 200_000 { // igual a auth.derivePassword
-		mac := hmac.New(sha256.New, []byte(panelPassword))
-		mac.Write(key)
-		key = mac.Sum(nil)
-	}
-	return &auth.Administrator{Username: "dono", SaltHex: hex.EncodeToString(salt), HashHex: hex.EncodeToString(key), SecretHex: hex.EncodeToString(salt)}
 }
 
 func start(t *testing.T, dsn, fingerprint string) *bindnet {
@@ -75,11 +61,12 @@ func start(t *testing.T, dsn, fingerprint string) *bindnet {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bindnet{Engine: engine.New(db, testCA(), nil), mux: http.NewServeMux(), audit: trail, filter: func(h http.Handler) http.Handler { return h }}
+	ca, direct := pairtest.Authority(t)
+	b := &bindnet{Engine: engine.New(db, ca, nil), mux: http.NewServeMux(), audit: trail, filter: func(h http.Handler) http.Handler { return h }}
 	admin := administrator()
 	auth.RegisterRoutes(b.mux, admin, trail)
 	panel.RegisterRoutes(b.mux, admin, b.Engine, trail)
-	b.mesh = httptest.NewServer(http.StripPrefix("/_bindnet/pairing", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	b.mesh = pairtest.Serve(t, direct, http.StripPrefix("/_bindnet/pairing", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/api/mesh/pairing" + r.URL.Path
 		b.filter(b.mux).ServeHTTP(w, r)
 	})))
@@ -90,15 +77,14 @@ func start(t *testing.T, dsn, fingerprint string) *bindnet {
 		defer visits.Done()
 		b.mux.ServeHTTP(w, r)
 	}))
-	t.Cleanup(func() { b.panel.Close(); b.mesh.Close(); visits.Wait(); trail.Disconnect(context.Background()) })
+	t.Cleanup(func() {
+		b.panel.Close()
+		b.mesh.CloseClientConnections()
+		b.mesh.Close()
+		visits.Wait()
+		trail.Disconnect(context.Background())
+	})
 	return b
-}
-
-// testCA reaproveita o certificado que o httptest traz.
-func testCA() string {
-	server := httptest.NewTLSServer(nil)
-	defer server.Close()
-	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}))
 }
 
 // pair liga A a B, com o SSH de B oferecido a A como no de confianca.
@@ -111,7 +97,9 @@ func pair(t *testing.T) (a, b *bindnet, id string) {
 	netaddr.IsHostOwn = func(net.IP) bool { return false }
 	t.Cleanup(func() { netaddr.IsHostOwn = netaddr.HostOwnIP })
 	a, b = start(t, dsnA, strings.Repeat("a", 32)), start(t, dsnB, strings.Repeat("b", 32))
-	a.Node.PanelPort, b.Node.PanelPort = port(b.mesh), port(a.mesh)
+	for one, other := range map[*bindnet]*bindnet{a: b, b: a} {
+		one.Node.PanelPort, one.Node.Ways.SealedPort = pairtest.Port(other.mesh), pairtest.Port(other.mesh)
+	}
 	ctx := context.Background()
 	issued, err := a.Actions.Issue(ctx, "127.0.0.1:8531", nil, model.Terms{Consume: true, OfferEnabled: true, OfferServices: []string{exposed}})
 	if err != nil {
@@ -119,6 +107,11 @@ func pair(t *testing.T) (a, b *bindnet, id string) {
 	}
 	if _, err := b.Actions.Accept(ctx, issued.ID, model.Terms{Consume: true, OfferEnabled: true, OfferServices: []string{exposed}}); err != nil {
 		t.Fatal(err)
+	}
+	for _, one := range []*bindnet{a, b} { // as duas pessoas confirmam o codigo
+		if _, err := one.Actions.Confirm(ctx, issued.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	clientKey, err := os.ReadFile(keyFile)
 	if err != nil {

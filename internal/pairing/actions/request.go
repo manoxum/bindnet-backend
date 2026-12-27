@@ -21,7 +21,7 @@ import (
 func requestFor(ctx context.Context, p model.Pairing, me protocol.Identity, terms model.Terms, channel string) protocol.RequestMessage {
 	message := protocol.RequestMessage{ID: p.ID, Fingerprint: me.Fingerprint, NodeName: me.NodeName, DiscoverPort: me.DiscoverPort,
 		PublicKey: p.PublicKey, CA: me.CA, OfferEnabled: terms.OfferEnabled, OfferServices: terms.OfferServices, OfferReshare: terms.OfferReshare,
-		Consume: terms.Consume, ExpiresAt: terms.ExpiresAt, Channels: []string{}}
+		Consume: terms.Consume, ExpiresAt: terms.ExpiresAt, Channels: []string{}, Commitment: p.Handshake.Commitment}
 	if strings.HasPrefix(channel, "https://") {
 		message.Gateway = me.Gateway
 		return message
@@ -46,7 +46,7 @@ func (s *Actions) sendRequest(ctx context.Context, p model.Pairing, me protocol.
 	}
 	var failures []string
 	for _, channel := range channels {
-		err := protocol.CallChannel(ctx, channel, s.PanelPort, "POST", "/inbox", requestFor(ctx, p, me, terms, channel), "", "", &peer)
+		err := protocol.CallChannel(ctx, channel, s.PanelPort, "POST", "/inbox", requestFor(ctx, p, me, terms, channel), p, &peer)
 		if err == nil {
 			return peer, nil
 		}

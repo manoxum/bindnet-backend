@@ -41,6 +41,8 @@ func ValidateRequest(m *RequestMessage) error {
 		return errors.New("chave pública inválida")
 	case !netaddr.PortPattern.MatchString(m.DiscoverPort):
 		return errors.New("porta de descoberta inválida")
+	case !KeyPattern.MatchString(m.Commitment) && !KeyPattern.MatchString(m.InviteProof):
+		return model.ErrOldPeer
 	}
 	m.NodeName = model.CleanName(m.NodeName)
 	m.Gateway = netaddr.NormalizeGateway(m.Gateway)
@@ -59,6 +61,9 @@ func ValidateRequest(m *RequestMessage) error {
 func ValidateAccept(m *AcceptMessage) error {
 	if !FingerprintPattern.MatchString(m.Fingerprint) || !KeyPattern.MatchString(m.PublicKey) {
 		return errors.New("identidade do outro Bindnet inválida")
+	}
+	if !KeyPattern.MatchString(m.Nonce) {
+		return model.ErrOldPeer
 	}
 	m.NodeName = model.CleanName(m.NodeName)
 	m.Gateway = netaddr.NormalizeGateway(m.Gateway)

@@ -7,8 +7,6 @@ package remotecontrol
 import (
 	"context"
 	"crypto/hmac"
-	"crypto/pbkdf2"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -22,26 +20,11 @@ import (
 const (
 	minPassword = 8
 	maxPassword = 128
-	// Caro de proposito: quem escute a rede local tem de o pagar por tentativa.
+	// Caro de proposito: quem leve a base de dados tem de o pagar por tentativa.
 	passwordRounds = 200_000
 	maxFailures    = 5
 	lockFor        = 15 * time.Minute
 )
-
-// accessKey e o app Android (PairingClient) tem de fazer a mesma conta.
-func accessKey(password, pairingID string) []byte {
-	key, err := pbkdf2.Key(sha256.New, password, []byte("bindnet-remote-password:"+pairingID), passwordRounds, sha256.Size)
-	if err != nil {
-		panic(err) // so com parametros impossiveis
-	}
-	return key
-}
-
-func proofOf(key []byte, grantID string) string {
-	mac := hmac.New(sha256.New, key)
-	mac.Write([]byte("bindnet-remote-proof:" + grantID))
-	return hex.EncodeToString(mac.Sum(nil))
-}
 
 // SetPassword define a senha com que este no passa a controlar este computador;
 // screen diz se com ela tambem ve o ecra. Senha vazia retira-a.
@@ -119,7 +102,11 @@ func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, grantID,
 	if err != nil {
 		return false, err
 	}
-	right := hmac.Equal([]byte(proofOf(key, grantID)), []byte(proof))
+	expected, err := proofOf(key, p.SharedKey, grantID)
+	if err != nil {
+		return false, err
+	}
+	right := hmac.Equal([]byte(expected), []byte(proof))
 	var until any
 	if right {
 		failures = 0

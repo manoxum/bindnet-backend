@@ -6,6 +6,7 @@ import (
 	"net"
 	"time"
 
+	"bindnet/backend/internal/pairing/agree"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
@@ -15,7 +16,7 @@ import (
 // Emparelhamento comecado no computador: o app Android, aberto e ainda sem
 // computador, atende na rede local (PhonePort) a busca e um pedido. Segue o
 // protocolo entre Bindnets (este no emite, o celular aceita com POST
-// /{id}/accept assinado), por isso os termos sao escolhidos aqui, ao pedir.
+// /{id}/accept), por isso os termos sao escolhidos aqui, ao pedir.
 
 // IssueToPhone pede a um celular encontrado que se emparelhe com este
 // computador, ja com os servicos que lhe liberta.
@@ -39,12 +40,6 @@ func (s *Phones) IssueToPhone(ctx context.Context, address, fingerprint string, 
 	} else if active {
 		return model.Pairing{}, errors.New("este celular já está emparelhado aqui; revogue esse emparelhamento antes de pedir outro")
 	}
-	// Como no QR, os canais seguem mesmo com a localizacao desligada: pedir a
-	// este celular e um ato explicito do dono.
-	invite, err := s.Invite(ctx)
-	if err != nil {
-		return model.Pairing{}, err
-	}
 	private, public, err := signing.NewKeyPair()
 	if err != nil {
 		return model.Pairing{}, err
@@ -55,10 +50,15 @@ func (s *Phones) IssueToPhone(ctx context.Context, address, fingerprint string, 
 	if err != nil {
 		return model.Pairing{}, err
 	}
+	p.Handshake.Nonce = signing.NewNonce(signing.NonceSize)
+	mine, _ := agree.Parties(p, me, "")
+	p.Handshake.Commitment = signing.Commitment(p.ID, mine)
+	// Como no QR, os canais seguem mesmo com a localizacao desligada: pedir a
+	// este celular e um ato explicito do dono.
 	message := protocol.RequestMessage{ID: p.ID, Fingerprint: me.Fingerprint, NodeName: me.NodeName, Gateway: me.Gateway, DiscoverPort: me.DiscoverPort,
-		Channels: invite.Channels, PublicKey: public, CA: me.CA, OfferEnabled: true, OfferServices: offered, ExpiresAt: terms.ExpiresAt}
+		Channels: hostChannels(ctx, me), Commitment: p.Handshake.Commitment, PublicKey: public, CA: me.CA, OfferEnabled: true, OfferServices: offered, ExpiresAt: terms.ExpiresAt}
 	var phone protocol.IdentityMessage
-	if err := protocol.CallChannel(ctx, net.JoinHostPort(host, DialPort), DialPort, "POST", "/inbox", message, "", "", &phone); err != nil {
+	if err := protocol.CallChannel(ctx, net.JoinHostPort(host, DialPort), DialPort, "POST", "/inbox", message, p, &phone); err != nil {
 		var refused *protocol.PeerError
 		if errors.As(err, &refused) {
 			return model.Pairing{}, err
@@ -67,6 +67,9 @@ func (s *Phones) IssueToPhone(ctx context.Context, address, fingerprint string, 
 	}
 	if !protocol.FingerprintPattern.MatchString(phone.Fingerprint) || phone.Fingerprint != fingerprint {
 		return model.Pairing{}, errors.New("respondeu outro celular neste endereço; procure de novo")
+	}
+	if phone.Protocol < signing.ProtocolVersion {
+		return model.Pairing{}, errors.New("o app deste celular é antigo e não sabe confirmar o código; atualize-o e volte a pedir")
 	}
 	p.PeerFingerprint, p.PeerName = phone.Fingerprint, model.CleanName(phone.NodeName)
 	if err := store.SupersedePending(ctx, s.DB, p.PeerFingerprint); err != nil {

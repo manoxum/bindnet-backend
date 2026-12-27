@@ -51,4 +51,15 @@ func registerPairingRoutes(mux *http.ServeMux, admin *auth.Administrator, e *eng
 		record(r, "mesh_pairing_accepted", p.ID)
 		respond.JSON(w, http.StatusOK, p.Public(p.UpdatedAt))
 	}))
+	// A pessoa comparou o codigo com o do outro lado e e o mesmo. Se nao for, usa-se
+	// POST /{id}/end, que cancela nos dois.
+	mux.HandleFunc("POST /api/mesh/pairings/{id}/confirm", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		p, err := e.Actions.Confirm(r.Context(), r.PathValue("id"))
+		if err != nil {
+			respond.Error(w, err)
+			return
+		}
+		record(r, "mesh_pairing_confirmed", p.ID)
+		respond.JSON(w, http.StatusOK, p.Public(p.UpdatedAt))
+	}))
 }

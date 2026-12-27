@@ -81,20 +81,18 @@ func TestControlKeyVector(t *testing.T) {
 	}
 }
 
-// Os canais dos servicos tem identificador e chave proprios, iguais no app Android.
-func TestTunnelKeysVector(t *testing.T) {
-	id, key := tunnelKeys("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-	if id != "f8a1a2c2c364f4292d4440c760e1c619" || key != "c412a4c3a0c976342b74f7abb93398ce0a0b9560daffe1d01bd01b8072a35538" {
-		t.Fatal(id, key)
-	}
-}
-
-func TestOnlyLivePhonesGetTunnels(t *testing.T) {
-	phone := pairing.Pairing{State: pairing.StateActive, Mobile: true, SharedKey: "aa", Role: pairing.RoleIssuer, PeerName: "Celular"}
+func TestTunnelsForPhonesAndDirectComputers(t *testing.T) {
+	phone := pairing.Pairing{ID: "celular", State: pairing.StateActive, Mobile: true, SharedKey: "aa", Role: pairing.RoleIssuer, PeerName: "Celular"}
 	computer, revoked := phone, phone
-	computer.Mobile, revoked.State = false, pairing.StateRevokedRemote
-	got := agentTunnels([]entry{{pairing: phone}, {pairing: computer}, {pairing: revoked}}, time.Now())
-	if len(got) != 1 || !got[0].Issuer || got[0].Name != "Celular" {
+	computer.ID, computer.Mobile, revoked.State = "computador", false, pairing.StateRevokedRemote
+	entries, both := []entry{{pairing: phone}, {pairing: computer}, {pairing: revoked}}, map[string]bool{"computador": true}
+	got := agentTunnels(entries, nil, time.Now())
+	if len(got) != 1 || !got[0].Issuer || got[0].Name != "Celular" || got[0].Entrance != "" || len(got[0].Asks) != 64 {
+		t.Fatal(got)
+	}
+	// Entre computadores so pela internet direta, e so se os dois a aceitam.
+	got = agentTunnels(entries, both, time.Now())
+	if len(got) != 2 || got[1].Node != "computador" || len(got[1].Entrance) != 64 || got[1].Asks != "" || len(got[1].Media) != 1 || got[1].Media[0] != "p2p" {
 		t.Fatal(got)
 	}
 }

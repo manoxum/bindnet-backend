@@ -29,13 +29,10 @@ func (s *Service) syncGateway(ctx context.Context, settings map[string]string) (
 		}
 		return true, false, sites.Remove(s.root, entrances.GatewaySiteName)
 	}
-	exposed, err := entrances.LoadExposed(ctx, s.db)
+	names, err := s.ownNames(ctx, settings)
 	if err != nil {
 		return false, false, err
 	}
-	domains := strings.FieldsFunc(settings[dns.KeyDomains], func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })
-	hosts, wildcards := dns.NginxNames(s.root)
-	names := entrances.OwnNames(domains, exposed, hosts, wildcards, exposure.LocalTLDs(settings[dns.KeyLocalTLDs]))
 	phone, plain, err := s.phoneNames(ctx)
 	if err != nil {
 		return false, false, err
@@ -51,6 +48,17 @@ func (s *Service) syncGateway(ctx context.Context, settings map[string]string) (
 		return false, false, err
 	}
 	return true, true, nil
+}
+
+// ownNames sao os nomes concretos que outros Bindnets podem pedir a este.
+func (s *Service) ownNames(ctx context.Context, settings map[string]string) ([]entrances.Name, error) {
+	exposed, err := entrances.LoadExposed(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	domains := strings.FieldsFunc(settings[dns.KeyDomains], func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })
+	hosts, wildcards := dns.NginxNames(s.root)
+	return entrances.OwnNames(domains, exposed, hosts, wildcards, exposure.LocalTLDs(settings[dns.KeyLocalTLDs])), nil
 }
 
 // GatewayDomain e o dominio local que o recurso Pangolin deve entregar.

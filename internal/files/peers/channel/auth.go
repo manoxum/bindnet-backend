@@ -37,7 +37,7 @@ func Announced(pr pairing.Pairing, r *http.Request, name string, size int64, to 
 	if !announcedDigest.MatchString(digest) {
 		return "", errors.New("SHA-256 do conteúdo inválido")
 	}
-	return digest, pairing.SignedAt(pr, r.Method, r.URL.Path, r.Header.Get(pairing.HeaderTimestamp), r.Header.Get(pairing.HeaderSignature), Canonical(name, size, digest, to), started)
+	return digest, pairing.SignedAt(r, pr, Canonical(name, size, digest, to), started)
 }
 
 // PeerAuth devolve o emparelhamento ativo a que o pedido diz pertencer, ou
@@ -62,7 +62,7 @@ func (p *Channel) PeerAuth(w http.ResponseWriter, r *http.Request) (pairing.Pair
 }
 
 func (p *Channel) VerifyEmpty(w http.ResponseWriter, r *http.Request, pr pairing.Pairing) bool {
-	err := pairing.SignedAt(pr, r.Method, r.URL.Path, r.Header.Get(pairing.HeaderTimestamp), r.Header.Get(pairing.HeaderSignature), nil, time.Now())
+	err := pairing.SignedAt(r, pr, nil, time.Now())
 	if err != nil {
 		http.Error(w, "assinatura inválida", http.StatusUnauthorized)
 	}

@@ -2,6 +2,7 @@ package meshrelay
 
 import (
 	"context"
+	"crypto/tls"
 	"net"
 	"net/http"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -92,16 +94,17 @@ func (n *nodes) request(t *testing.T, change ...func(*http.Request)) (*http.Resp
 	r, _ := http.NewRequest("GET", "https://"+netaddr.DirectDomain+"/a%2Fb//c?x=1", nil)
 	r.Header.Set("X-Bindnet-Host", service)
 	r.Header.Set(pairing.HeaderRelayTo, fpC)
-	r.Header.Set(pairing.HeaderToken, pairing.Token(p.ID, p.SharedKey))
+	mine := n.a.ca.Leaf(t, "A")
+	r.Header.Set(pairing.HeaderBound, signing.Bound(p.ID, p.SharedKey, mine.Certificate[0]))
 	for _, apply := range change {
 		apply(r)
 	}
-	route := &ownerRoute{hops: []string{n.b.ip}, resting: map[string]time.Time{}}
-	client := transport()
+	config := trusting(n.b.ca.PEM)
+	config.ServerName, config.Certificates = netaddr.DirectDomain, []tls.Certificate{mine}
+	client := &http.Transport{TLSClientConfig: config, DisableCompression: true, DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, n.b.ip+":"+n.b.Node.Ways.SealedPort)
+	}}
 	t.Cleanup(client.CloseIdleConnections)
-	client.DialTLSContext = func(ctx context.Context, _, address string) (net.Conn, error) {
-		return route.dial(ctx, trusting(n.b.caPEM), address, n.b.relay.routes.port)
-	}
 	return client.RoundTrip(r)
 }
 

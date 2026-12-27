@@ -2,18 +2,19 @@ package remotecontrol
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/hex"
 	"time"
 
+	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/remotecontrol/phonedevices"
 )
 
 // AgentTunnel deixa um celular emparelhado chegar aos servicos deste computador
-// por todos os canais do agente (USB, rede e Bluetooth). Nao depende de haver
-// acordo de controle: vale o mesmo que o emparelhamento.
+// por todos os canais do agente (USB, rede e Bluetooth), e dois computadores
+// trocarem servicos pela internet direta. Nao depende de haver acordo de
+// controle: vale o mesmo que o emparelhamento.
 type AgentTunnel struct {
 	ID     string `json:"id"`
 	Key    string `json:"key"`
@@ -23,32 +24,36 @@ type AgentTunnel struct {
 	Node string `json:"node"`
 	// Media: por que meios se aceita quem usa os servicos.
 	Media []string `json:"media"`
+	// Entrance, so entre computadores: a chave com que o backend prova ao agente
+	// que e ele a pedir ligacoes (ver agentlink).
+	Entrance string `json:"entrance,omitempty"`
+	// Asks, so num celular: a mesma chave, so para perguntar por que meio chegam
+	// os pedidos dele. Outro campo porque um agente antigo tomaria Entrance por um
+	// computador.
+	Asks string `json:"asks,omitempty"`
 	// Cards: a camara e o micro dele que se podem usar aqui agora. Vao dentro da
 	// entrada do celular para o programa de computador os passar sem os conhecer.
 	Cards []phonedevices.Card `json:"cards,omitempty"`
 }
 
-// tunnelKeys deriva o identificador e a chave dos canais. Sao proprios: a
-// sessao de controle do mesmo no pode estar aberta ao mesmo tempo.
-func tunnelKeys(shared string) (id, key string) {
-	secret, _ := hex.DecodeString(shared)
-	derive := func(label string) []byte {
-		h := hmac.New(sha256.New, secret)
-		h.Write([]byte(label))
-		return h.Sum(nil)
-	}
-	return hex.EncodeToString(derive("bindnet-tunnel-v1:id")[:16]), hex.EncodeToString(derive("bindnet-tunnel-v1:key"))
-}
-
-func agentTunnels(entries []entry, now time.Time) []AgentTunnel {
+// agentTunnels: celulares por todos os canais; computadores so pela internet
+// direta e so quando os dois a aceitam (direct), porque na rede local e pelo
+// gateway os nginx falam um com o outro sem o agente.
+func agentTunnels(entries []entry, direct map[string]bool, now time.Time) []AgentTunnel {
 	tunnels := []AgentTunnel{}
 	for _, e := range entries {
 		p := e.pairing
-		if !p.Mobile || p.SharedKey == "" || !p.Live(now) {
+		if !p.Mobile && !direct[p.ID] || p.SharedKey == "" || !p.Live(now) {
 			continue
 		}
-		id, key := tunnelKeys(p.SharedKey)
-		tunnels = append(tunnels, AgentTunnel{ID: id, Key: key, Issuer: p.Role == pairing.RoleIssuer, Name: p.PeerName, Node: p.ID, Media: e.grant.Media.Services})
+		keys := agentlink.KeysOf(p.SharedKey)
+		tunnel := AgentTunnel{ID: hex.EncodeToString(keys.ID[:]), Key: hex.EncodeToString(keys.Key), Issuer: p.Role == pairing.RoleIssuer, Name: p.PeerName, Node: p.ID, Media: e.grant.Media.Services}
+		if p.Mobile {
+			tunnel.Asks = hex.EncodeToString(keys.Entrance)
+		} else {
+			tunnel.Media, tunnel.Entrance = []string{media.P2P}, hex.EncodeToString(keys.Entrance)
+		}
+		tunnels = append(tunnels, tunnel)
 	}
 	return tunnels
 }

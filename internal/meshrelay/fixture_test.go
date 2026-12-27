@@ -2,25 +2,16 @@ package meshrelay
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"database/sql"
-	"encoding/pem"
-	"math/big"
-	"net"
 	"net/http"
 	"os"
 	"testing"
-	"time"
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/access"
 	"bindnet/backend/internal/pairing/engine"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/sealed/sealedtest"
 	"bindnet/backend/internal/pairing/store"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -34,14 +25,12 @@ const (
 )
 
 // testNode e um Bindnet inteiro em processo, com base, CA e IP proprios. Faz de
-// nginx: 443 com TLS da sua CA e a API entre nos em claro.
+// nginx: o canal direto com TLS da sua CA, e a API em claro ate os dois se conhecerem.
 type testNode struct {
 	*engine.Engine
 	ip     string
 	relay  *Relay
-	caPEM  string
-	ca     *x509.Certificate
-	caKey  *ecdsa.PrivateKey
+	ca     *sealedtest.Authority
 	origin http.HandlerFunc
 	// old: um Bindnet sem repartilha (nao a diz no status nem a atende).
 	old bool
@@ -76,33 +65,11 @@ func newNode(t *testing.T, env, ip, fingerprint, exposed string) *testNode {
 	if _, err := db.Exec(`INSERT INTO mesh_exposures (fqdn, service) VALUES ($1, 'svc.local.com')`, exposed); err != nil {
 		t.Fatal(err)
 	}
-	n := &testNode{ip: ip}
-	n.caKey, _ = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "CA " + ip}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &n.caKey.PublicKey, n.caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	n.ca, _ = x509.ParseCertificate(der)
-	n.caPEM = string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
-	n.Engine = engine.New(db, n.caPEM, nil)
-	n.relay = New(gate{n.Gate}, func(_ context.Context, owner pairing.Pairing) ([]string, string, error) {
-		var hops []string
-		for _, channel := range owner.Channels {
-			host, _, _ := net.SplitHostPort(channel)
-			hops = append(hops, host)
-		}
-		return hops, "", nil
-	})
+	n := &testNode{ip: ip, ca: sealedtest.New(t)}
+	n.Engine = engine.New(db, n.ca.PEM, nil)
+	n.relay = New(gate{n.Gate})
 	n.Node.AfterChange(func() { n.relay.Recheck(context.Background()) })
 	return n
-}
-
-func (n *testNode) leaf(names ...string) tls.Certificate {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	template := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: names[0]}, DNSNames: names, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour)}
-	der, _ := x509.CreateCertificate(rand.Reader, template, n.ca, &key.PublicKey, n.caKey)
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
 }
 
 // pair emparelha dois nos; cada um oferece ao outro o que se lhe disser.
@@ -116,6 +83,11 @@ func pair(t *testing.T, x, y *testNode, xOffers, yOffers []string) string {
 	y.channels(t, issued.ID, x.ip+":8531") // o pedido chega de 127.0.0.1, comum a todos
 	if _, err := y.Actions.Accept(ctx, issued.ID, model.Terms{OfferEnabled: len(yOffers) > 0, OfferServices: yOffers, Consume: true}); err != nil {
 		t.Fatal(err)
+	}
+	for _, one := range []*testNode{x, y} { // as duas pessoas confirmam o codigo
+		if _, err := one.Actions.Confirm(ctx, issued.ID); err != nil {
+			t.Fatal(err)
+		}
 	}
 	x.channels(t, issued.ID, y.ip+":443")
 	return issued.ID

@@ -6,9 +6,11 @@ import (
 	"sync"
 	"time"
 
+	"bindnet/backend/internal/pairing/invites"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/store"
+	"bindnet/backend/internal/pairing/ways"
 )
 
 // Node e o estado partilhado pelos subdominios do emparelhamento: base de
@@ -23,15 +25,23 @@ type Node struct {
 	Auth     AuthCache
 	Modes    ModeCache
 	Reach    Reach
+	Invites  invites.Invites
 	notifier Notifier
 	catalog  model.Catalog
 	after    []func()
+	direct   Direct
+	// Ways sao os caminhos cifrados ate aos outros nos, e Tunnels os que eles
+	// abriram ate este pelo gateway.
+	Ways    ways.Ways
+	Tunnels ways.Tunnels
 }
 
 // New monta o no; onChange e chamado quando um emparelhamento muda de forma
 // que afeta tuneis e acessos (ex.: reconciliar os tuneis).
 func New(db *sql.DB, caPEM string, onChange func()) *Node {
-	return &Node{DB: db, CAPEM: caPEM, PanelPort: netaddr.DirectPort, OnChange: onChange, Auth: NewAuthCache()}
+	s := &Node{DB: db, CAPEM: caPEM, PanelPort: netaddr.DirectPort, OnChange: onChange, Auth: NewAuthCache()}
+	s.Ways.DB = db
+	return s
 }
 
 // AfterChange junta quem tambem reage a cada mudanca (feito no arranque).
@@ -39,6 +49,8 @@ func (s *Node) AfterChange(react func()) { s.after = append(s.after, react) }
 
 func (s *Node) Changed() {
 	s.Auth.Clear()
+	s.Ways.Forget()
+	s.Tunnels.Recheck()
 	for _, react := range s.after {
 		go react()
 	}

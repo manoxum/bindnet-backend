@@ -13,6 +13,7 @@ import (
 
 	"bindnet/backend/internal/meshtunnel/entrances"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/signing"
 )
 
 func (r *rig) get(t *testing.T, client *http.Client, method, address string, body io.Reader, header ...string) (*http.Response, string) {
@@ -46,7 +47,7 @@ func TestEdgeUse(t *testing.T) {
 	if response.StatusCode != 200 || r.path != "/a%2Fb//c/../d?x=%20y" {
 		t.Error("o caminho nao chegou como foi pedido")
 	}
-	if r.asked.Get(pairing.HeaderRelayFor) != fpA || r.asked.Get(pairing.HeaderToken) != pairing.Token(idBC, key) || r.asked.Get("X-Original-Host") != service {
+	if r.asked.Get(pairing.HeaderRelayFor) != fpA || !holds(&http.Request{Header: r.asked}, idBC) || r.asked.Get("X-Original-Host") != service {
 		t.Errorf("C foi perguntado com %v", r.asked)
 	}
 	for name := range r.origin {
@@ -71,7 +72,9 @@ func TestEdgeRefuses(t *testing.T) {
 	if response, _ := r.get(t, r.from(refused), "GET", "https://"+direct+"/", nil); response.StatusCode != 403 {
 		t.Errorf("um vizinho usou o tunel direto: %d", response.StatusCode)
 	}
-	toB := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: pairing.DirectDomain}}}
+	mine, thief := shown(), shown()
+	config := &tls.Config{InsecureSkipVerify: true, ServerName: pairing.DirectDomain, Certificates: []tls.Certificate{mine}}
+	toB := &http.Client{Transport: &http.Transport{TLSClientConfig: config, DisableKeepAlives: true}}
 	host := pairing.DirectDomain
 	ask := func(address string, header ...string) int {
 		request, _ := http.NewRequest("GET", address, nil)
@@ -86,23 +89,40 @@ func TestEdgeRefuses(t *testing.T) {
 		response.Body.Close()
 		return response.StatusCode
 	}
-	token := pairing.Token(idAB, key)
+	token := signing.Bound(idAB, key, mine.Certificate[0])
 	for name, got := range map[string][2]int{
-		"token em claro":          {ask("http://"+ipB+"/", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service, pairing.HeaderToken, token), 404},
-		"claro, em /_bindnet/":    {ask("http://"+ipB+"/_bindnet/x", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service, pairing.HeaderToken, token), 404},
+		"token em claro":          {ask("http://"+ipB+"/", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service, pairing.HeaderBound, token), 404},
+		"claro, em /_bindnet/":    {ask("http://"+ipB+"/_bindnet/x", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service, pairing.HeaderBound, token), 404},
 		"local interno de fora":   {ask("https://" + ipB + "/_bindnet_relay"), 404},
 		"sem token":               {ask("https://"+ipB+"/", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service), 403},
-		"entrada forjada, valida": {ask("https://"+ipB+"/", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service, pairing.HeaderToken, token, "X-Bindnet-Entrance", "outra"), 200},
+		"entrada forjada, valida": {ask("https://"+ipB+"/", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service, pairing.HeaderBound, token, "X-Bindnet-Entrance", "outra"), 200},
 	} {
 		if got[0] != got[1] {
 			t.Errorf("%s: %d, esperado %d", name, got[0], got[1])
 		}
 	}
-	// A outra entrada de B: o gateway publico.
+	relayed := []string{pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service, pairing.HeaderBound, token}
+	config.Certificates = []tls.Certificate{thief}
+	if status := ask("https://"+ipB+"/", relayed...); status != 403 {
+		t.Errorf("token capturado, noutra ligacao: %d", status)
+	}
+	if status := ask("https://"+ipB+"/", append(relayed, signing.HeaderClientCertificate, "inventado")...); status != 403 {
+		t.Errorf("certificado inventado no cabecalho: %d", status)
+	}
+	config.Certificates, config.MaxVersion = []tls.Certificate{mine}, tls.VersionTLS12
+	if response, err := toB.Get("https://" + ipB + "/"); err == nil {
+		response.Body.Close()
+		t.Error("o canal direto aceitou TLS 1.2")
+	}
+	config.MaxVersion = 0
+	if status := ask("https://" + ipB + "/_bindnet/sealed"); status != 204 {
+		t.Errorf("o no nao diz que confere os tokens: %d", status)
+	}
+	// A outra entrada de B, o gateway publico, nao ve certificados: o token nao vale.
 	host = entrances.GatewayDomain
-	toB.Transport.(*http.Transport).TLSClientConfig.ServerName = host
-	if status := ask("https://"+ipB+"/", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service, pairing.HeaderToken, token); status != 200 {
-		t.Errorf("pelo gateway de B: %d", status)
+	config.ServerName = host
+	if status := ask("https://"+ipB+"/", relayed...); status != 403 {
+		t.Errorf("pelo gateway de B, com o token a vista: %d", status)
 	}
 	if status := ask("https://"+ipB+"/", pairing.HeaderRelayTo, fpC, "X-Bindnet-Host", service); status != 403 {
 		t.Errorf("pelo gateway de B, sem token: %d", status)

@@ -9,41 +9,12 @@ import (
 	"context"
 	"io"
 	"log"
-	"net"
 	"net/http"
 	"strings"
-	"time"
 
+	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing"
 )
-
-const (
-	agentUpgrade = "bindnet-agent"
-	// gatewayRecheck: em quanto tempo acaba uma ligacao que deixou de ser aceite.
-	gatewayRecheck = 2 * time.Second
-)
-
-// agentAddress e o agente visto do contentor (o computador na ponte «proxy»).
-var agentAddress = "10.91.0.1:8533"
-
-// O agente le isto antes do aperto de mao: a ligacao veio da internet, e ele
-// atende (answer) ou e ele quem fala primeiro ao no indicado (dial).
-const (
-	gatewayAnswer = "BNGW\x00"
-	gatewayDial   = "BNGW\x01"
-)
-
-func dialAgent(ctx context.Context, preamble string) (net.Conn, error) {
-	conn, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", agentAddress)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := io.WriteString(conn, preamble); err != nil {
-		conn.Close()
-		return nil, err
-	}
-	return conn, nil
-}
 
 func registerGateway(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
 	mux.HandleFunc("GET /api/mesh/pairing/{id}/agent", func(w http.ResponseWriter, r *http.Request) {
@@ -52,72 +23,34 @@ func registerGateway(mux *http.ServeMux, s *Service, pairings *pairing.Service) 
 		case err != nil:
 			http.Error(w, "pedido não autorizado", http.StatusUnauthorized)
 			return
-		case !strings.EqualFold(r.Header.Get("Upgrade"), agentUpgrade):
+		case !strings.EqualFold(r.Header.Get("Upgrade"), agentlink.Upgrade):
 			http.Error(w, "pedido inválido", http.StatusBadRequest)
 			return
 		case !s.presentation(r.Context(), p.ID).open:
 			http.Error(w, "este computador não aceita esta sessão pela internet", http.StatusForbidden)
 			return
 		}
-		agent, err := dialAgent(r.Context(), gatewayAnswer)
+		agent, err := agentlink.Dial(r.Context(), agentlink.Answer)
 		if err != nil {
 			http.Error(w, "o programa Bindnet não está aberto neste computador", http.StatusBadGateway)
 			return
 		}
 		defer agent.Close()
-		conn, buffered, err := http.NewResponseController(w).Hijack()
+		peer, err := agentlink.Switch(w)
 		if err != nil {
 			log.Printf("[backend] sessao pelo gateway com %s: %v", p.PeerName, err)
 			return
 		}
-		defer conn.Close()
-		_ = conn.SetDeadline(time.Time{})
-		if _, err := io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: "+agentUpgrade+"\r\nConnection: Upgrade\r\n\r\n"); err != nil {
-			return
-		}
-		s.carry(context.Background(), p.ID, "in", agent, struct {
-			io.Reader
-			io.WriteCloser
-		}{buffered.Reader, conn})
+		s.carry(context.Background(), p.ID, "in", agent, peer)
 	})
 }
 
-// bridge e uma ligacao pelo gateway em curso.
-type bridge struct{ close func() }
-
-// carry copia nos dois sentidos ate um lado fechar, o canal deixar de ser
-// aceite, ou o que ele pode levar mudar (assim volta a abrir de novo). Uma ligacao nova do mesmo no, no mesmo sentido (way), substitui a
-// anterior; com uma em cada sentido, os agentes ficam so com uma.
-func (s *Service) carry(parent context.Context, id, way string, agent, peer io.ReadWriteCloser) {
-	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
-	s.mu.Lock()
-	previous, mine := s.bridges[id+way], &bridge{cancel}
-	s.bridges[id+way] = mine
-	s.mu.Unlock()
-	if previous != nil {
-		previous.close()
-	}
-	defer func() {
-		s.mu.Lock()
-		if s.bridges[id+way] == mine {
-			delete(s.bridges, id+way)
-		}
-		s.mu.Unlock()
-	}()
+// carry leva os bytes ate um lado fechar, o canal deixar de ser aceite, ou o
+// que ele pode levar mudar (assim volta a abrir de novo).
+func (s *Service) carry(ctx context.Context, id, way string, agent, peer io.ReadWriteCloser) {
 	opened := s.presentation(ctx, id)
-	go func() { _, _ = io.Copy(agent, peer); cancel() }()
-	go func() { _, _ = io.Copy(peer, agent); cancel() }()
-	for {
-		select {
-		case <-ctx.Done():
-			agent.Close()
-			peer.Close()
-			return
-		case <-time.After(gatewayRecheck):
-			if now := s.presentation(ctx, id); !now.open || now != opened {
-				cancel()
-			}
-		}
-	}
+	s.bridges.Carry(ctx, id+way, agent, peer, func(ctx context.Context) bool {
+		now := s.presentation(ctx, id)
+		return now.open && now == opened
+	})
 }

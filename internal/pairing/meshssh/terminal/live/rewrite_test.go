@@ -2,17 +2,19 @@ package live_test
 
 import (
 	"bufio"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"net"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/pairing/meshssh/gateway"
 )
 
-// rewrite poe alguem no meio do canal direto, a mudar a resposta que abre a
-// ligacao SSH (o canal e HTTP).
+// rewrite muda a resposta que abre a ligacao SSH, como um outro no diferente.
 func (b *bindnet) rewrite(_ *testing.T, change func(answer string) string) {
 	b.filter = func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +76,13 @@ func fingerprintable(t *testing.T, pem string) string {
 	return strings.Join(strings.Fields(line)[:2], " ")
 }
 
-func port(s *httptest.Server) string {
-	_, p, _ := net.SplitHostPort(strings.TrimPrefix(s.URL, "http://"))
-	return p
+func administrator() *auth.Administrator {
+	salt := []byte("sal-de-teste-123")
+	key := append([]byte{}, salt...)
+	for range 200_000 { // igual a auth.derivePassword
+		mac := hmac.New(sha256.New, []byte(panelPassword))
+		mac.Write(key)
+		key = mac.Sum(nil)
+	}
+	return &auth.Administrator{Username: "dono", SaltHex: hex.EncodeToString(salt), HashHex: hex.EncodeToString(key), SecretHex: hex.EncodeToString(salt)}
 }

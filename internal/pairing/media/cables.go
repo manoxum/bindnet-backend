@@ -2,6 +2,7 @@ package media
 
 import (
 	"net/netip"
+	"slices"
 	"sync"
 )
 
@@ -15,6 +16,8 @@ type Cable struct {
 var cables struct {
 	mu    sync.Mutex
 	known []Cable
+	// bridges: enderecos do computador nas redes dos contentores.
+	bridges []string
 }
 
 // Learn guarda as redes por cabo que o agente viu agora.
@@ -22,6 +25,28 @@ func Learn(known []Cable) {
 	cables.mu.Lock()
 	defer cables.mu.Unlock()
 	cables.known = known
+}
+
+// LearnBridges guarda os enderecos do computador nas redes dos contentores.
+func LearnBridges(addresses []string) {
+	cables.mu.Lock()
+	defer cables.mu.Unlock()
+	cables.bridges = addresses
+}
+
+// Bridge: o endereco e deste computador visto de um contentor. O nginx ve assim
+// o que o agente lhe entrega, mas tambem outras ligacoes: so o agente sabe quais.
+func Bridge(address string) bool {
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return false
+	}
+	cables.mu.Lock()
+	defer cables.mu.Unlock()
+	return slices.ContainsFunc(cables.bridges, func(own string) bool {
+		known, err := netip.ParseAddr(own)
+		return err == nil && known.Unmap() == ip.Unmap()
+	})
 }
 
 // Of diz por que meio chegou um pedido vindo deste endereco.

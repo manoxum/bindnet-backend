@@ -6,8 +6,11 @@ import (
 
 // Estados de um emparelhamento do ponto de vista deste no.
 const (
-	StatePendingOut      = "pending_out"
-	StatePendingIn       = "pending_in"
+	StatePendingOut = "pending_out"
+	StatePendingIn  = "pending_in"
+	// StateConfirming: ja ha chave, falta as pessoas confirmarem o codigo. Nada
+	// funciona ainda (ver Live).
+	StateConfirming      = "confirming"
 	StateActive          = "active"
 	StateDeclinedLocal   = "declined_local"
 	StateDeclinedRemote  = "declined_remote"
@@ -62,4 +65,8 @@ type Pairing struct {
 	// resolve, incluindo o que aparecer depois; OfferServices fica vazia.
 	OfferAll     bool   `json:"offerAll"`
 	MobileAccept string `json:"-"`
+	// SignatureVersion e a versao mais nova que o outro no ja mostrou conhecer;
+	// dai para tras nada dele se aceita.
+	SignatureVersion int       `json:"-"`
+	Handshake        Handshake `json:"-"`
 }

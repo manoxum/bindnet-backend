@@ -36,7 +36,7 @@ func TestAnnounceAndUse(t *testing.T) {
 	if n.path != "/a%2Fb//c?x=1" {
 		t.Fatalf("o caminho mudou: %s", n.path)
 	}
-	if n.seen.Get(pairing.HeaderRelayFor) != fpA || n.seen.Get("X-Bindnet-Extra") != "" || n.seen.Get(pairing.HeaderRelayTo) != "" || n.seen.Get("Authorization") == "" {
+	if n.seen.Get(pairing.HeaderRelayFor) != fpA || n.seen.Get("X-Bindnet-Extra") != "" || n.seen.Get(pairing.HeaderRelayTo)+n.seen.Get(pairing.HeaderToken) != "" || n.seen.Get("Authorization") == "" {
 		t.Fatalf("cabecalhos que chegaram a C: %v", n.seen)
 	}
 	within(t, quick, "C saber a quem e repassado", func() bool {

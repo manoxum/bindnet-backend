@@ -2,12 +2,10 @@ package actions
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"time"
 
 	"bindnet/backend/internal/pairing/model"
-	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
@@ -49,6 +47,9 @@ func (s *Actions) Accept(ctx context.Context, id string, terms model.Terms) (mod
 	if err != nil {
 		return p, err
 	}
+	if p.Handshake.Commitment == "" && p.Handshake.Invite == "" { // chegou antes desta versao
+		return p, model.ErrOldPeer
+	}
 	private, public, err := signing.NewKeyPair()
 	if err != nil {
 		return p, err
@@ -57,21 +58,15 @@ func (s *Actions) Accept(ctx context.Context, id string, terms model.Terms) (mod
 	if err != nil {
 		return p, err
 	}
+	p.PrivateKey, p.PublicKey, p.SharedKey, p.SignatureVersion = private, public, shared, signing.ProtocolVersion
+	p.Handshake.Nonce = signing.NewNonce(signing.NonceSize)
 	message := protocol.AcceptMessage{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Gateway: me.Gateway, Channels: protocol.AnnouncedChannels(ctx, me), PublicKey: public,
-		CA: me.CA, OfferEnabled: terms.OfferEnabled, OfferServices: offered, OfferReshare: terms.OfferReshare, Consume: terms.Consume, ExpiresAt: terms.ExpiresAt}
-	if p.Mobile {
-		// O celular nao recebe ligacoes: guarda-se a aceitacao e ele le-a.
-		raw, err := json.Marshal(message)
-		if err != nil {
-			return p, err
-		}
-		p.MobileAccept = string(raw)
-	} else if err := protocol.CallPeer(ctx, netaddr.Ordered(p), s.PanelPort, "POST", "/"+p.ID+"/accept", message, p.ID, shared, nil); err != nil {
+		CA: me.CA, OfferEnabled: terms.OfferEnabled, OfferServices: offered, OfferReshare: terms.OfferReshare, Consume: terms.Consume, ExpiresAt: terms.ExpiresAt, Nonce: p.Handshake.Nonce}
+	if err := s.agreeOn(ctx, &p, me, message); err != nil {
 		store.TouchContact(ctx, s.DB, p.ID, err)
 		return p, err
 	}
 	now := time.Now()
-	p.State, p.PrivateKey, p.PublicKey, p.SharedKey = model.StateActive, private, public, shared
 	p.OfferAll = terms.OfferAll
 	p.OfferExpiresAt = terms.OfferExpiresAt
 	p.OfferEnabled, p.OfferServices, p.OfferReshare, p.ExpiresAt = terms.OfferEnabled, terms.OfferServices, terms.OfferReshare, terms.ExpiresAt
@@ -80,7 +75,9 @@ func (s *Actions) Accept(ctx context.Context, id string, terms model.Terms) (mod
 	if err := store.Save(ctx, s.DB, p); err != nil {
 		return p, err
 	}
-	store.DropStale(ctx, s.DB, p.PeerFingerprint, p.ID)
-	s.Changed()
+	if p.State == model.StateActive {
+		store.DropStale(ctx, s.DB, p.PeerFingerprint, p.ID)
+		s.Changed()
+	}
 	return p, nil
 }
