@@ -15,6 +15,7 @@ type auditRecorder interface {
 
 func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder) {
 	known := &device.Known{}
+	admin.known = known
 	registerLogin(mux, admin, known, aud)
 
 	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
@@ -33,21 +34,10 @@ func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder)
 	// Termina todas as sessoes, em todos os dispositivos, menos esta: quem carrega
 	// no botao continua dentro, com uma sessao nova.
 	mux.HandleFunc("POST /api/auth/sessions/end", RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
-		err := admin.endAll()
-		var kept session
-		if err == nil {
-			kept, err = newSession(admin.Username)
-		}
-		if err == nil {
-			dropSessionCookies(w, r)
-			err = renew(w, r, admin, kept)
-		}
-		if err != nil {
+		if err := keepOnlyThis(w, r, admin, known); err != nil {
 			http.Error(w, "falha ao terminar as sessões", http.StatusInternalServerError)
 			return
 		}
-		// O segredo mudou: este browser continua conhecido, os outros deixam de o ser.
-		known.Remember(w, r, admin.secret(), overTLS(r))
 		aud.Record(r.Context(), "sessions_ended", admin.Username, nil)
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -81,6 +71,24 @@ func renew(w http.ResponseWriter, r *http.Request, admin *Administrator, s sessi
 	token, err := issueToken(s, admin.secret())
 	if err == nil {
 		setSessionCookie(w, r, token)
+	}
+	return err
+}
+
+// keepOnlyThis termina todas as sessoes e da uma nova a quem fez o pedido.
+func keepOnlyThis(w http.ResponseWriter, r *http.Request, admin *Administrator, known *device.Known) error {
+	err := admin.endAll()
+	var kept session
+	if err == nil {
+		kept, err = newSession(admin.Username)
+	}
+	if err == nil {
+		dropSessionCookies(w, r)
+		err = renew(w, r, admin, kept)
+	}
+	if err == nil && known != nil {
+		// O segredo mudou: este browser continua conhecido, os outros deixam de o ser.
+		known.Remember(w, r, admin.secret(), overTLS(r))
 	}
 	return err
 }

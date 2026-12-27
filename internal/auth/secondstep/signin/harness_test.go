@@ -108,13 +108,11 @@ func with(extra body) body {
 func (p *panel) enter(extra body) *http.Cookie {
 	p.Helper()
 	answer := p.login(extra)
-	for _, cookie := range answer.Result().Cookies() {
-		if answer.Code == http.StatusNoContent && strings.HasSuffix(cookie.Name, "bindnet_session") {
-			return cookie
-		}
+	opened := sessionOf(answer)
+	if answer.Code != http.StatusNoContent || opened == nil {
+		p.Fatalf("nao entrou: %d %s", answer.Code, answer.Body)
 	}
-	p.Fatalf("nao entrou: %d %s", answer.Code, answer.Body)
-	return nil
+	return opened
 }
 
 func (p *panel) refuses(what string, answer *httptest.ResponseRecorder, status int) {
@@ -134,7 +132,7 @@ func (p *panel) enableCode(session *http.Cookie, proof body) ([]byte, []string) 
 		p.Fatal("sem segredo", err)
 	}
 	var done struct{ RecoveryCodes []string }
-	p.post("second-step/code/confirm", session, body{"id": setup.ID, "code": code(secret, 0)}, &done)
+	renewed(session, p.post("second-step/code/confirm", session, body{"id": setup.ID, "code": code(secret, 0)}, &done))
 	return secret, done.RecoveryCodes
 }
 

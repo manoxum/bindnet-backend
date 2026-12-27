@@ -27,6 +27,14 @@ func UseSecondStep(mux *http.ServeMux, admin *Administrator, step *secondstep.Se
 			return secondstep.Who{Owner: "session:" + s.ID, User: s.Username}, ok && s.ID != ""
 		},
 		Password: admin.validPassword, Audit: aud, Notify: notify,
+		// Quem ja tinha sessao entrou so com a senha: fica de fora, menos quem ligou.
+		TurnedOn: func(w http.ResponseWriter, r *http.Request) error {
+			err := keepOnlyThis(w, r, admin, admin.known)
+			if err == nil {
+				aud.Record(r.Context(), "sessions_ended", admin.Username, map[string]any{"reason": "second_step"})
+			}
+			return err
+		},
 	})
 	admin.step = step
 }
