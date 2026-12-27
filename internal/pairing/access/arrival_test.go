@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 	"net"
+	"net/http"
 	"testing"
 
 	"bindnet/backend/internal/pairing/media"
@@ -85,11 +86,19 @@ func TestWhatComesInsideTheGatewayIsTheGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, port, _ := net.SplitHostPort(conn.LocalAddr().String())
-	r := asking("10.91.0.1", headerEntrance, "direct", "X-Bindnet-Channel", "direct", "X-Forwarded-For", "10.91.0.1", headerOriginalPort, port)
+	address, port, _ := net.SplitHostPort(conn.LocalAddr().String())
+	from := func(address string) *http.Request {
+		return asking(address, headerEntrance, "direct", "X-Bindnet-Channel", "direct", "X-Forwarded-For", "192.0.2.9, "+address, headerOriginalPort, port)
+	}
+	// Outro aparelho pode sair pela mesma porta: esse nao veio pelo gateway.
+	if other := from("192.0.2.7"); gate.Medium(context.Background(), other, p) != media.Network || gate.PeerMedium(context.Background(), other, p) != media.Network {
+		t.Error("a porta sozinha fez passar um aparelho da rede pelo gateway")
+	}
+	r := from(address)
 	service, peer := gate.Medium(context.Background(), r, p), gate.PeerMedium(context.Background(), r, p)
 	gate.Tunnels.Drop(conn)
-	if service != media.Gateway || peer != media.Gateway || gate.Medium(context.Background(), r, p) != media.P2P {
+	after := gate.Medium(context.Background(), from("10.91.0.1"), p)
+	if service != media.Gateway || peer != media.Gateway || after != media.P2P {
 		t.Fatal(service, peer)
 	}
 }

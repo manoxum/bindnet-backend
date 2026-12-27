@@ -19,6 +19,8 @@ const (
 	// maxIdle ligacoes de sobra por caminho: chegam para uma pagina, e cada uma
 	// custa umas dezenas de KB.
 	maxIdle = 6
+	// maxOpen ligacoes por caminho: os pedidos a mais esperam por uma livre.
+	maxOpen = 32
 	// idleFor fica abaixo dos 75 s com que o nginx fecha.
 	idleFor = 45 * time.Second
 	// handshakeWait: sem o TLS pronto neste prazo segue-se pelo caminho seguinte.
@@ -112,7 +114,9 @@ func newLine(all *Lines, p model.Pairing, source string, roots *x509.CertPool, o
 		// Sem retomar sessoes: cada ligacao faz chaves novas e mostra o certificado.
 		// Em TLS 1.3 retomar nao poupava nenhuma volta.
 	}
-	line.transport = line.pool(func(ctx context.Context, _, _ string) (net.Conn, error) { return line.Dial(ctx) })
+	dial := func(ctx context.Context, _, _ string) (net.Conn, error) { return line.Dial(ctx) }
+	line.transport, line.lasting = line.pool(dial), line.pool(dial)
+	line.lasting.MaxConnsPerHost = 0
 	return line
 }
 
@@ -120,6 +124,7 @@ func (l *Line) pool(dial func(ctx context.Context, network, address string) (net
 	return &http.Transport{
 		DialTLSContext:      dial,
 		MaxIdleConnsPerHost: maxIdle,
+		MaxConnsPerHost:     maxOpen,
 		IdleConnTimeout:     idleFor,
 		DisableCompression:  true, // o conteudo passa tal como o outro o enviou
 		WriteBufferSize:     8 << 10,

@@ -34,6 +34,8 @@ type Ways struct {
 	mu       sync.Mutex
 	accepted map[string][]string
 	readAt   time.Time
+	usedAt   time.Time // ultimo pedido a um servico (ver Watch)
+	network  string
 }
 
 // Path e um caminho ate a API e aos servicos do outro no.

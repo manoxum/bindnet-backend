@@ -17,6 +17,7 @@ import (
 // proprio procura-se sempre, porque ele nao tem como chamar.
 func TestWhoIntroducesWhom(t *testing.T) {
 	r, ctx := start(t, nil), context.Background()
+	r.known.pair.PeerGateway = "https://ana.example.org" // e por ele que os agentes se apresentam
 	look := func() int32 {
 		before := r.known.dialed.Load()
 		r.look(ctx, map[string]attempt{})

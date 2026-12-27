@@ -4,6 +4,8 @@ import (
 	"context"
 	"io"
 	"net"
+	"net/netip"
+	"strings"
 	"sync"
 	"time"
 )
@@ -24,19 +26,26 @@ type tunnel struct {
 }
 
 // Tunnels sao os fios de bytes que outros nos abriram ate este pelo gateway. O
-// nginx ve o pedido de dentro chegar deste backend: e a porta de onde saiu que diz
-// por onde entrou, e nada no pedido a pode mudar.
+// nginx ve o pedido de dentro chegar deste backend: e o endereco e a porta de onde
+// saiu que dizem por onde entrou, e nada no pedido os pode mudar.
 type Tunnels struct {
 	mu   sync.Mutex
-	open map[string]*tunnel // por porta de saida
+	open map[string]*tunnel // por endereco e porta de saida
 }
 
-// Has diz se a ligacao que o nginx viu sair desta porta e um destes fios.
-func (t *Tunnels) Has(port string) bool {
+// Has diz se a ligacao que o nginx viu chegar daqui e um destes fios. A porta sozinha
+// nao chega: um aparelho da rede pode sair pela mesma.
+func (t *Tunnels) Has(address, port string) bool {
+	ip, err := netip.ParseAddr(strings.TrimSpace(address))
+	if err != nil {
+		return false
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return port != "" && t.open[port] != nil
+	return t.open[net.JoinHostPort(ip.Unmap().String(), port)] != nil
 }
+
+func leaving(edge net.Conn) string { return edge.LocalAddr().String() }
 
 // Recheck confere ja todos (um emparelhamento mudou).
 func (t *Tunnels) Recheck() {
@@ -67,13 +76,12 @@ func (t *Tunnels) Join(ctx context.Context, id string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, port, _ := net.SplitHostPort(conn.LocalAddr().String())
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.open == nil {
 		t.open = map[string]*tunnel{}
 	}
-	t.open[port] = &tunnel{id: id, check: make(chan struct{}, 1)}
+	t.open[leaving(conn)] = &tunnel{id: id, check: make(chan struct{}, 1)}
 	return conn, nil
 }
 
@@ -81,15 +89,14 @@ func (t *Tunnels) Join(ctx context.Context, id string) (net.Conn, error) {
 func (t *Tunnels) Carry(edge net.Conn, peer io.ReadWriteCloser, valid func(context.Context) bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	_, port, _ := net.SplitHostPort(edge.LocalAddr().String())
 	t.mu.Lock()
-	mine := t.open[port]
+	mine := t.open[leaving(edge)]
 	t.mu.Unlock()
 	defer func() {
 		peer.Close()
 		edge.Close()
 		t.mu.Lock()
-		delete(t.open, port)
+		delete(t.open, leaving(edge))
 		t.mu.Unlock()
 	}()
 	go func() { _, _ = io.Copy(edge, peer); cancel() }()
@@ -107,9 +114,8 @@ func (t *Tunnels) Carry(edge net.Conn, peer io.ReadWriteCloser, valid func(conte
 
 // Drop desfaz um Join que nao chegou a servir.
 func (t *Tunnels) Drop(edge net.Conn) {
-	_, port, _ := net.SplitHostPort(edge.LocalAddr().String())
 	edge.Close()
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	delete(t.open, port)
+	delete(t.open, leaving(edge))
 }

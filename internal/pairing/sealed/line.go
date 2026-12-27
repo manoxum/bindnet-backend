@@ -33,6 +33,9 @@ type Line struct {
 	open      Opener
 	config    *tls.Config
 	transport *http.Transport
+	// lasting leva o que muda de protocolo (WebSocket): fica aberto horas, e contado com
+	// os outros deixava-os a espera.
+	lasting *http.Transport
 
 	mu     sync.Mutex
 	old    time.Time       // quando se soube que o outro no e antigo
@@ -41,6 +44,7 @@ type Line struct {
 
 func (l *Line) rest() {
 	l.transport.CloseIdleConnections()
+	l.lasting.CloseIdleConnections()
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.legacy != nil {
@@ -74,7 +78,11 @@ func (l *Line) RoundTrip(r *http.Request) (*http.Response, error) {
 	out.Header.Del(signing.HeaderToken) // o fixo nunca sai por aqui
 	out.Header.Set(signing.HeaderBound, l.token)
 	out.Header.Set(signing.HeaderChallenge, signing.NewChallenge())
-	response, err := l.transport.RoundTrip(out)
+	over := l.transport
+	if out.Header.Get("Upgrade") != "" {
+		over = l.lasting
+	}
+	response, err := over.RoundTrip(out)
 	if err == nil {
 		signing.SettleRefusal(response, out.Header, l.id, l.key)
 	}

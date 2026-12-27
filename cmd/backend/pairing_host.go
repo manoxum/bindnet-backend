@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"time"
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/platform/config"
@@ -32,4 +33,5 @@ func wirePairingHost(pairings *pairing.Service, worker *workerapi.Client) {
 	}
 	pairings.SetLocator(scan(config.Getenv("DISCOVER_PORT", "8531")))
 	pairings.SetPhoneLocator(scan(pairing.PhonePort))
+	go pairings.WatchNetwork(context.Background(), 2*time.Second)
 }

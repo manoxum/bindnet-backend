@@ -45,7 +45,8 @@ func TestTheGatewayServerReadsNothing(t *testing.T) {
 	var r *rig
 	fromGateway := false
 	r = start(t, func(w http.ResponseWriter, request *http.Request) {
-		fromGateway = r.known.tunnels.Has(request.Header.Get("X-Original-Port"))
+		address, port, _ := net.SplitHostPort(request.RemoteAddr)
+		fromGateway = r.known.tunnels.Has(address, port) && !r.known.tunnels.Has("192.0.2.7", port)
 		_, _ = io.Copy(w, request.Body)
 		_, _ = io.WriteString(w, " resposta-secreta")
 	})

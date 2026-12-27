@@ -5,6 +5,7 @@ import (
 	"errors"
 	"iter"
 	"net/http"
+	"time"
 
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/protocol"
@@ -50,6 +51,11 @@ func NoPath(p Pairing) error {
 // Carry leva um pedido ao servico host de p pelo primeiro caminho que abrir.
 func (s *Service) Carry(p Pairing, host string, r *http.Request) (*http.Response, error) {
 	return s.e.Node.Carry(p, host, r)
+}
+
+// WatchNetwork deixa de usar as ligacoes de uma rede de que este computador saiu.
+func (s *Service) WatchNetwork(ctx context.Context, every time.Duration) {
+	s.e.Node.Ways.Watch(ctx, every)
 }
 
 // Tunnels sao os fios que outros nos abriram ate este pelo gateway.

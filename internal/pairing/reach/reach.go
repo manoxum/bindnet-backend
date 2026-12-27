@@ -22,9 +22,6 @@ const (
 	maxKnown   = 512
 )
 
-// Dial abre a ligacao de prova. Variavel so para os testes.
-var Dial = (&net.Dialer{}).DialContext
-
 // Memory sao os canais que falharam ha pouco.
 type Memory struct {
 	mu     sync.Mutex
@@ -57,6 +54,14 @@ func (m *Memory) warmFirst(channels []string) (known string, rest []string) {
 		}
 	}
 	return known, rest
+}
+
+// Forget esquece tudo: a rede deste computador mudou, e o que falhava pode ja
+// servir, tal como o contrario.
+func (m *Memory) Forget() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.missed, m.worked = nil, nil
 }
 
 // Miss lembra que o canal nao serviu.

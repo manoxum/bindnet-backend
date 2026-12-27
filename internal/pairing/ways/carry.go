@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
@@ -31,6 +32,7 @@ const headerHost = "X-Bindnet-Host"
 // se le uma vez. O resto de r (caminho, cabecalhos) segue como veio.
 func (w *Ways) Carry(p model.Pairing, host string, r *http.Request) (*http.Response, error) {
 	ctx := r.Context()
+	w.used(time.Now())
 	if p.PeerCA == "" {
 		return nil, fmt.Errorf("%w: %w", ErrUnreachable, sealed.ErrNoCA)
 	}

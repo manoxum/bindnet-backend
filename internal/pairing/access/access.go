@@ -45,6 +45,7 @@ const headerOriginalPort = "X-Original-Port"
 
 // tunnelled: o pedido veio por dentro de um fio que o outro no abriu pelo gateway
 // (ver ways.Tunnels). Sem isto passava por internet direta quando ela existe.
-func (s *Gate) tunnelled(r *http.Request) bool {
-	return s.Tunnels.Has(r.Header.Get(headerOriginalPort))
+// from e o endereco de onde o nginx a viu chegar.
+func (s *Gate) tunnelled(r *http.Request, from string) bool {
+	return s.Tunnels.Has(from, r.Header.Get(headerOriginalPort))
 }
