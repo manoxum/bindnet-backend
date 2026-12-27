@@ -111,14 +111,14 @@ func fill(nodes []*Node) {
 	taken, loose := map[[2]int]bool{}, []*Node{}
 	for _, n := range nodes {
 		switch {
-		case n.State != StateActive:
+		// Sem sessao, o no continua a guardar a sua celula.
 		case n.placed():
 			for x := range max(n.W, 1) {
 				for y := range max(n.H, 1) {
 					taken[[2]int{n.X + x, n.Y + y}] = true
 				}
 			}
-		case steps[n.Side] != [2]int{}:
+		case n.State == StateActive && steps[n.Side] != [2]int{}:
 			loose = append(loose, n)
 		}
 	}
