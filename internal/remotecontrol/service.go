@@ -180,7 +180,7 @@ func (s *Service) Nodes(ctx context.Context) ([]Node, error) {
 		if entries[i].pairing.Live(now) {
 			node := newNode(entries[i].pairing, entries[i].grant, now)
 			secret, found := secrets[node.ID]
-			node.Password, node.PasswordScreen, node.PasswordID = found, secret.screen, secret.id
+			node.Password, node.PasswordScreen, node.PasswordPIN, node.PasswordID = found, secret.screen, secret.pin, secret.id
 			nodes = append(nodes, node)
 		}
 	}

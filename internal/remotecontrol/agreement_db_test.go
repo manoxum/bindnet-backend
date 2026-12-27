@@ -27,6 +27,7 @@ type fakePeers struct {
 	state   string
 	mobile  bool
 	gateway string
+	near    bool
 	other   *Service
 	offline atomic.Bool
 }
@@ -50,6 +51,7 @@ func (f *fakePeers) CallPeer(ctx context.Context, p pairing.Pairing, _, suffix s
 	if strings.HasSuffix(suffix, "/display") {
 		target = target.Displays()
 	}
+	m.near = f.near
 	given, err := target.receive(ctx, p, m)
 	if answer, ok := out.(*accepted); ok && err == nil {
 		*answer = given

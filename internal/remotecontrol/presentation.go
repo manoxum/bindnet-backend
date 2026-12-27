@@ -24,7 +24,7 @@ func levelOf(control, display entry, now time.Time) level {
 	for _, kind := range []struct {
 		e        entry
 		accepted []string
-	}{{control, control.grant.Media.Control}, {display, display.grant.Media.Display}} {
+	}{{control, control.grant.reach().Control}, {display, display.grant.reach().Display}} {
 		if kind.e.pairing.ID != "" && newNode(kind.e.pairing, kind.e.grant, now).State == StateActive {
 			found.allow(kind.accepted)
 		}

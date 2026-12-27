@@ -22,15 +22,16 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 	if m.Action == "request" && m.OldProof != "" && m.Proof == "" {
 		return given, refusal{http.StatusUpgradeRequired, "atualize este Bindnet (ou app) para entrar com a senha, ou peça sem senha"}
 	}
-	unlocked := m.Action == "request" && m.Proof != ""
+	unlocked, byPIN := m.Action == "request" && m.Proof != "", false
 	if unlocked {
-		if s.kind == Control && terms.Mode != ModeReceive {
+		if s.kind == Control && terms.Mode == ModeSend {
 			return given, refusal{http.StatusBadRequest, "a senha só dá acesso para controlar este computador"}
 		}
-		screen, err := s.checkPassword(ctx, p, m.GrantID, m.Proof)
+		screen, pin, err := s.checkPassword(ctx, p, m)
 		if err != nil {
 			return given, err
 		}
+		byPIN = pin
 		// Mostrar o ecra daqui no outro no e ve-lo; receber o dele nao.
 		if s.kind == Display && terms.Mode != ModeReceive && !screen {
 			return given, refusal{http.StatusForbidden, "a senha deste nó não inclui ver o ecrã; peça sem senha"}
@@ -52,7 +53,7 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				if g.State != StateActive {
 					return stale
 				}
-				given = accepted{true, g.Terms}
+				given = accepted{true, g.Near, g.Terms}
 				return nil
 			}
 			if p.Mobile && !unlocked {
@@ -72,13 +73,13 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			if common, agreed := g.meet(terms); agreed && !unlocked {
 				g.ID = m.GrantID
 				g.activate(common, "right", time.Now())
-				given = accepted{true, g.Terms}
+				given = accepted{true, g.Near, g.Terms}
 				title, text = s.kind.title("Sessão ativa: "), p.PeerName+" confirmou."
 				return nil
 			}
 			// Um celular le daqui o acordo que ja tem; trocar a chave cortava a sessao.
-			if p.Mobile && !unlocked && g.State == StateActive && terms.within(g.Terms) {
-				given = accepted{true, g.Terms}
+			if p.Mobile && !unlocked && g.State == StateActive && !g.Near && terms.within(g.Terms) {
+				given = accepted{true, g.Near, g.Terms}
 				return nil
 			}
 			if m.Paired && !unlocked {
@@ -88,12 +89,13 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			if !unlocked && g.State == StatePendingOut && g.ID != m.GrantID {
 				return refusal{http.StatusConflict, "há um pedido de controle no sentido contrário por responder"}
 			}
-			g.ID, g.State, g.Terms, g.ExpiresAt, g.Notice, g.Enabled = m.GrantID, StatePendingIn, terms, nil, false, false
+			g.ID, g.State, g.Terms, g.ExpiresAt, g.Notice, g.Enabled, g.Near = m.GrantID, StatePendingIn, terms, nil, false, false, false
 			title, text = s.kind.title("Pedido de "), p.PeerName+" "+s.kind.wish(terms.Mode)+"."
 			if unlocked {
 				g.activate(terms, "left", time.Now())
-				given = accepted{true, g.Terms}
-				title, text = s.kind.title("Entrou com senha: "), p.PeerName+" não precisou de confirmação."
+				g.Near = byPIN
+				given = accepted{true, g.Near, g.Terms}
+				title, text = s.kind.title(map[bool]string{false: "Entrou com senha: ", true: "Entrou com PIN: "}[byPIN]), p.PeerName+" não precisou de confirmação."
 			}
 		case "accept":
 			if g.State == StateActive && g.ID == m.GrantID {
@@ -103,6 +105,7 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				return stale
 			}
 			g.activate(terms, "right", time.Now())
+			g.Near = m.Near
 			title, text = s.kind.title("Sessão ativa: "), p.PeerName+" aceitou o pedido."
 		case "narrow":
 			if g.State != StateActive || g.ID != m.GrantID || !terms.within(g.Terms) {

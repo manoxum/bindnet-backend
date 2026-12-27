@@ -22,12 +22,14 @@ func (s *Service) Adjust(ctx context.Context, id string, terms Terms, password .
 		return Node{}, err
 	}
 	node := newNode(e.pairing, e.grant, time.Now())
+	// Entrar outra vez: com um segredo, ou para um acordo aberto com PIN deixar de ser so de perto.
+	entering := len(password) > 0 && password[0] != "" || e.grant.Near && terms == e.grant.Terms
 	switch {
 	case node.State != StateActive:
 		return Node{}, errors.New("não há uma sessão ativa de " + s.kind.label + " para ajustar")
-	case terms == e.grant.Terms:
+	case terms == e.grant.Terms && !entering:
 		return node, nil
-	case !terms.within(e.grant.Terms):
+	case entering || !terms.within(e.grant.Terms):
 		return s.request(ctx, id, terms, true, password...)
 	}
 	var narrowed Grant

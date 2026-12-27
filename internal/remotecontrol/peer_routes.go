@@ -22,6 +22,8 @@ type phoneView struct {
 	STUN string `json:"stun"`
 	// Proof: quem pediu escreveu a senha do celular; ele confere-a e aceita sozinho.
 	Proof string `json:"passwordProof,omitempty"`
+	// Near: aberto com um PIN, so vale perto.
+	Near bool `json:"near,omitempty"`
 }
 
 func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
@@ -42,6 +44,7 @@ func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
 			http.Error(w, "corpo inválido", http.StatusBadRequest)
 			return
 		}
+		m.near = m.Proof != "" && arrivedNear(r.Context(), r, p, pairings)
 		given, err := s.receive(r.Context(), p, m)
 		if err != nil {
 			http.Error(w, err.Error(), statusOf(err))

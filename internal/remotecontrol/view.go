@@ -84,7 +84,7 @@ func (s *Service) Status() json.RawMessage {
 // phoneViewOf mostra o acordo do lado do celular.
 func phoneViewOf(e entry) phoneView {
 	node := newNode(e.pairing, e.grant, time.Now())
-	view := phoneView{State: node.State, GrantID: node.Grant.ID, Terms: node.Terms.reversed(), Media: node.Media}
+	view := phoneView{State: node.State, GrantID: node.Grant.ID, Terms: node.Terms.reversed(), Media: node.Media, Near: node.Near}
 	switch node.State {
 	case StatePendingIn:
 		view.State = StatePendingOut

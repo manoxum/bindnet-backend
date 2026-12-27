@@ -47,7 +47,7 @@ func (s *Service) SetPassword(ctx context.Context, id, password string, screen b
 		_, err = s.db.ExecContext(ctx, `
 			INSERT INTO mesh_remote_password (pairing_id, access_key, screen, failures, locked_until, updated_at)
 			VALUES ($1::uuid, $2, $3, 0, NULL, CURRENT_TIMESTAMP)
-			ON CONFLICT (pairing_id) DO UPDATE SET access_key = EXCLUDED.access_key, screen = EXCLUDED.screen, password_id = NULL,
+			ON CONFLICT (pairing_id) DO UPDATE SET access_key = EXCLUDED.access_key, screen = EXCLUDED.screen, password_id = NULL, pin_key = '',
 				failures = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP`,
 			id, hex.EncodeToString(proof.Key(password, id)), screen)
 	}
@@ -61,13 +61,13 @@ func (s *Service) SetPassword(ctx context.Context, id, password string, screen b
 }
 
 type nodePassword struct {
-	id     string
-	screen bool
+	id          string
+	screen, pin bool
 }
 
 // passwords devolve a senha de cada no que tem uma.
 func passwords(ctx context.Context, db *sql.DB) (map[string]nodePassword, error) {
-	rows, err := db.QueryContext(ctx, `SELECT pairing_id::text, screen, COALESCE(password_id::text, '') FROM mesh_remote_password`)
+	rows, err := db.QueryContext(ctx, `SELECT pairing_id::text, screen, pin_key <> '', COALESCE(password_id::text, '') FROM mesh_remote_password`)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func passwords(ctx context.Context, db *sql.DB) (map[string]nodePassword, error)
 	for rows.Next() {
 		var id string
 		var found nodePassword
-		if err := rows.Scan(&id, &found.screen, &found.id); err != nil {
+		if err := rows.Scan(&id, &found.screen, &found.pin, &found.id); err != nil {
 			return nil, err
 		}
 		all[id] = found
@@ -84,34 +84,34 @@ func passwords(ctx context.Context, db *sql.DB) (map[string]nodePassword, error)
 	return all, rows.Err()
 }
 
-// checkPassword confere a prova de um pedido e devolve se inclui o ecra.
-func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, grantID, given string) (bool, error) {
+// checkPassword confere a prova de um pedido e devolve se inclui o ecra e se foi o PIN. De
+// longe o PIN nem se experimenta: dizer que estava certo ajudava a adivinha-lo.
+func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, m message) (includes, byPIN bool, err error) {
 	s.guard.Lock()
 	defer s.guard.Unlock()
-	var stored string
+	var stored, pin string
 	var screen bool
 	var failures int
 	var locked sql.NullTime
-	err := s.db.QueryRowContext(ctx, `SELECT access_key, screen, failures, locked_until FROM mesh_remote_password
-		WHERE pairing_id = $1::uuid`, p.ID).Scan(&stored, &screen, &failures, &locked)
+	err = s.db.QueryRowContext(ctx, `SELECT access_key, pin_key, screen, failures, locked_until FROM mesh_remote_password
+		WHERE pairing_id = $1::uuid`, p.ID).Scan(&stored, &pin, &screen, &failures, &locked)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, refusal{http.StatusForbidden, "este computador não definiu uma senha para este nó; peça sem senha"}
+		return false, false, refusal{http.StatusForbidden, "este computador não definiu uma senha para este nó; peça sem senha"}
 	}
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	if locked.Valid && time.Now().Before(locked.Time) {
-		return false, refusal{http.StatusTooManyRequests, "demasiadas senhas erradas; tente daqui a 15 minutos"}
+		return false, false, refusal{http.StatusTooManyRequests, "demasiadas senhas erradas; tente daqui a 15 minutos"}
 	}
-	key, err := hex.DecodeString(stored)
+	right, err := proves(stored, p, m)
+	if err == nil && !right && m.near {
+		right, err = proves(pin, p, m)
+		byPIN = right
+	}
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	expected, err := proof.Of(key, p.SharedKey, grantID)
-	if err != nil {
-		return false, err
-	}
-	right := hmac.Equal([]byte(expected), []byte(given))
 	var until any
 	if right {
 		failures = 0
@@ -121,10 +121,26 @@ func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, grantID,
 	}
 	if _, err := s.db.ExecContext(ctx, `UPDATE mesh_remote_password SET failures = $2, locked_until = $3
 		WHERE pairing_id = $1::uuid`, p.ID, failures, until); err != nil {
-		return false, err
+		return false, false, err
 	}
 	if !right {
-		return false, refusal{http.StatusForbidden, "senha errada"}
+		if pin != "" && !m.near {
+			return false, false, refusal{http.StatusForbidden, "senha errada; o PIN só abre perto (rede local, USB ou Bluetooth)"}
+		}
+		return false, false, refusal{http.StatusForbidden, "senha ou PIN errado"}
 	}
-	return screen, nil
+	return screen, byPIN, nil
+}
+
+// proves: a prova do pedido foi feita com este segredo; sem segredo, nunca.
+func proves(stored string, p pairing.Pairing, m message) (bool, error) {
+	if stored == "" {
+		return false, nil
+	}
+	key, err := hex.DecodeString(stored)
+	if err != nil {
+		return false, err
+	}
+	expected, err := proof.Of(key, p.SharedKey, m.GrantID)
+	return err == nil && hmac.Equal([]byte(expected), []byte(m.Proof)), err
 }

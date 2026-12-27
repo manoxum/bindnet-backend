@@ -91,6 +91,8 @@ type Grant struct {
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 	// ViewOnly: o outro ve este computador mas nao mexe nele (quem o cumpre e o agente daqui).
 	ViewOnly bool `json:"viewOnly"`
+	// Near: aberto com um PIN; nao passa pela internet (near.go).
+	Near bool `json:"near"`
 	// Media: por que meios este no aceita cada sessao (pairing/media).
 	Media media.Rules `json:"media"`
 	Layout
@@ -102,7 +104,7 @@ func newGrant() Grant { return Grant{State: StateNone, Layout: Layout{Clipboard:
 // houver uma escolhida.
 func (g *Grant) activate(terms Terms, side string, now time.Time) {
 	g.State, g.Terms, g.ExpiresAt, g.Notice = StateActive, terms, terms.expiry(now), false
-	g.StartedAt = nil
+	g.StartedAt, g.Near = nil, false
 	g.Enabled = terms.Mode != ModeReceive
 	if g.Side == "" && g.Enabled {
 		g.Side = side
@@ -119,6 +121,8 @@ type Node struct {
 	// com ela tambem ve o ecra.
 	Password       bool `json:"password"`
 	PasswordScreen bool `json:"passwordScreen"`
+	// PasswordPIN: ha tambem (ou so) um PIN.
+	PasswordPIN bool `json:"passwordPin"`
 	// PasswordID: a senha central ligada a este no ("" = senha so deste no).
 	PasswordID string `json:"passwordId"`
 }

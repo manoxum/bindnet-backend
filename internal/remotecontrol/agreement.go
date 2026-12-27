@@ -26,11 +26,15 @@ type message struct {
 	// Paired: o celular repete o que a pessoa escolheu ao emparelhar. Quem aceitou aqui
 	// ja o viu e decidiu, por isso nunca se volta a perguntar.
 	Paired bool `json:"paired,omitempty"`
+	// Near: ao aceitar, o celular diz que entrou por PIN.
+	Near bool `json:"near,omitempty"`
+	near bool // veio de perto: um PIN serve
 }
 
 // accepted e a resposta a um pedido com a senha certa.
 type accepted struct {
 	Accepted bool `json:"accepted"`
+	Near     bool `json:"near,omitempty"`
 	Terms
 }
 
@@ -82,14 +86,14 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 	case state == StatePendingIn && (len(password) == 0 || password[0] == ""):
 		return Node{}, errors.New("este nó já pediu esta sessão: responda a esse pedido")
 	}
-	grantID, next := newGrantID(), StatePendingOut
+	grantID, next, near := newGrantID(), StatePendingOut, false
 	secret := ""
 	if len(password) > 0 && password[0] != "" {
 		secret = password[0]
 	}
 	switch {
 	case secret == "":
-	case s.kind == Control && terms.Mode != ModeSend:
+	case s.kind == Control && terms.Mode == ModeReceive:
 		return Node{}, errors.New("a senha só dá acesso para controlar o outro computador")
 	case !e.pairing.Live(now):
 		return Node{}, errors.New("o emparelhamento ainda não foi aceite: a senha não chega para isso")
@@ -115,7 +119,7 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 		if answer.Accepted {
 			// O outro pode ter dado menos (sem ecra).
 			if given := s.kind.adjust(answer.Terms.reversed()); given.validate() == nil && given.within(terms) {
-				terms, next = given, StateActive
+				terms, next, near = given, StateActive, answer.Near
 			}
 		}
 	}
@@ -127,9 +131,10 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 		g.ID = grantID
 		if next == StateActive {
 			g.activate(terms, "right", time.Now())
+			g.Near = near
 			return nil
 		}
-		g.State, g.Terms, g.ExpiresAt, g.Notice, g.Enabled = next, terms, nil, false, false
+		g.State, g.Terms, g.ExpiresAt, g.Notice, g.Enabled, g.Near = next, terms, nil, false, false, false
 		return nil
 	})
 }

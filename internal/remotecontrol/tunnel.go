@@ -61,7 +61,7 @@ func agentTunnels(entries []entry, direct map[string]bool, now time.Time) []Agen
 func (s *Service) withCards(ctx context.Context, entries []entry, tunnels []AgentTunnel) ([]AgentTunnel, error) {
 	live, display := []pairing.Pairing{}, map[string][]string{}
 	for _, e := range entries {
-		live, display[e.pairing.ID] = append(live, e.pairing), e.grant.Media.Display
+		live, display[e.pairing.ID] = append(live, e.pairing), e.grant.reach().Display
 	}
 	cards, err := s.devices.Cards(ctx, live, display)
 	for i := range tunnels {

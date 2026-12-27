@@ -75,7 +75,7 @@ func agentNode(control, display entry, now time.Time) (AgentNode, bool) {
 		node = Node{ID: p.ID, Name: p.PeerName, Mobile: p.Mobile, Grant: Grant{ID: shown.Grant.ID, State: StateActive, ExpiresAt: shown.ExpiresAt}}
 	}
 	out := newAgentNode(p, node, 0)
-	out.Display, out.ControlMedia, out.DisplayMedia = mode, control.grant.Media.Control, control.grant.Media.Display
+	out.Display, out.ControlMedia, out.DisplayMedia = mode, control.grant.reach().Control, display.grant.reach().Display
 	if mode != "" {
 		out.MonitorSide = display.grant.Side
 		placed := display.grant.Layout
