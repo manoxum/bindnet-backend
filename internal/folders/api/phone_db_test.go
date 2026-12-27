@@ -48,11 +48,11 @@ func TestAPhoneOpensAFolderThroughTheAgent(t *testing.T) {
 		want    int
 	}{
 		{"internet direta", bit(media.P2P), false, http.StatusSwitchingProtocols},
-		{"gateway sem o dono o deixar", bit(media.Gateway), false, http.StatusForbidden},
+		{"gateway sem o dono o deixar", bit(media.Gateway), false, http.StatusMisdirectedRequest},
 		{"gateway com o dono a deixar", bit(media.Gateway), true, http.StatusSwitchingProtocols},
-		{"os dois ao mesmo tempo contam como gateway", bit(media.P2P) | bit(media.Gateway), false, http.StatusForbidden},
-		{"o agente nao traz nada dele", 0, true, http.StatusForbidden},
-		{"agente antigo", -1, true, http.StatusForbidden},
+		{"os dois ao mesmo tempo contam como gateway", bit(media.P2P) | bit(media.Gateway), false, http.StatusMisdirectedRequest},
+		{"o agente nao traz nada dele", 0, true, http.StatusMisdirectedRequest},
+		{"agente antigo", -1, true, http.StatusMisdirectedRequest},
 	} {
 		r.agent.Media.Store(c.said)
 		r.gateway(t, c.gateway, c.gateway)
@@ -63,7 +63,7 @@ func TestAPhoneOpensAFolderThroughTheAgent(t *testing.T) {
 	// O dono deixou de aceitar a internet direta.
 	r.agent.Media.Store(bit(media.P2P))
 	r.accept(t, r.a, media.Rules{Services: []string{media.Network}, Control: media.Default().Control, Display: media.Default().Display})
-	if got := open(); got != http.StatusForbidden {
+	if got := open(); got != http.StatusMisdirectedRequest {
 		t.Error("internet direta por aceitar:", got)
 	}
 }

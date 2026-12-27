@@ -18,7 +18,7 @@ func TestGatewayOnlyWhenTheOwnerAllows(t *testing.T) {
 	a.medium = media.Gateway
 	go a.program(ctx)
 	time.Sleep(100 * time.Millisecond)
-	if _, err := b.Connect(ctx, shareID); StatusOf(err) != http.StatusForbidden {
+	if _, err := b.Connect(ctx, shareID); StatusOf(err) != http.StatusMisdirectedRequest {
 		t.Fatalf("passou pelo gateway sem o dono o ligar: %v", err)
 	}
 	if _, err := b.SetGateway(ctx, shareID, true); err == nil {
@@ -33,7 +33,7 @@ func TestGatewayOnlyWhenTheOwnerAllows(t *testing.T) {
 		t.Fatal(err)
 	}
 	closes(t, conn)
-	if _, err := b.Connect(ctx, shareID); StatusOf(err) != http.StatusForbidden {
+	if _, err := b.Connect(ctx, shareID); StatusOf(err) != http.StatusMisdirectedRequest {
 		t.Fatalf("continuou a passar: %v", err)
 	}
 }

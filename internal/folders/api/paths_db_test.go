@@ -93,7 +93,7 @@ func TestAFolderByEachPath(t *testing.T) {
 	}
 	// O dono fechou o gateway, e B ainda nao o sabe.
 	r.gateway(t, false, true)
-	r.refused(t, "gateway fechado", http.StatusForbidden)
+	r.refused(t, "gateway fechado", http.StatusMisdirectedRequest)
 	r.gateway(t, false, false)
 	r.last.Store("")
 	r.refused(t, "sem gateway nem caminho direto", http.StatusBadGateway)
@@ -117,7 +117,7 @@ func TestWithdrawingTheDirectInternetOnEachSide(t *testing.T) {
 			t.Fatal("a pasta continuou aberta depois de o dono retirar o meio")
 		}
 		conn.Close()
-		r.refused(t, name, http.StatusForbidden, http.StatusBadGateway)
+		r.refused(t, name, http.StatusMisdirectedRequest, http.StatusBadGateway)
 		r.accept(t, side, media.Default())
 	}
 }

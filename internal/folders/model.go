@@ -119,8 +119,9 @@ var errNoDirect = refusal{502, "não há caminho direto para o outro computador;
 
 var tooMany = refusal{http.StatusTooManyRequests, "demasiadas ligações a esta pasta"}
 
-// Dependem do caminho por onde o pedido veio: por outro ainda pode valer.
+// Dependem do caminho por onde o pedido veio: por outro ainda pode valer. O 421
+// diz isso mesmo; um 403 e de vez, e o app nao tentaria o caminho seguinte.
 var (
-	errByGateway = refusal{http.StatusForbidden, "esta pasta não passa pelo gateway"}
-	errByMedium  = refusal{http.StatusForbidden, "este computador não aceita serviços por este meio"}
+	errByGateway = refusal{http.StatusMisdirectedRequest, "esta pasta não passa pelo gateway"}
+	errByMedium  = refusal{http.StatusMisdirectedRequest, "este computador não aceita serviços por este meio"}
 )
