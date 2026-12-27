@@ -22,12 +22,13 @@ const pairID = "11111111-2222-4333-8444-555555555555"
 type fakePeers struct {
 	db      *sql.DB
 	state   string
+	mobile  bool
 	other   *Service
 	offline atomic.Bool
 }
 
 func (f *fakePeers) pairing() pairing.Pairing {
-	return pairing.Pairing{ID: pairID, State: f.state, PeerName: "outro", SharedKey: strings.Repeat("ab", 32), Role: pairing.RoleIssuer}
+	return pairing.Pairing{ID: pairID, State: f.state, Mobile: f.mobile, PeerName: "outro", SharedKey: strings.Repeat("ab", 32), Role: pairing.RoleIssuer}
 }
 
 func (f *fakePeers) List(context.Context) ([]pairing.Public, error) {

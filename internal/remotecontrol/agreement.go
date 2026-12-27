@@ -48,7 +48,8 @@ func newGrantID() string {
 }
 
 // Request pede o controle. Com o emparelhamento ainda por aceitar fica
-// planeado; a um celular vale logo, porque so o dono deste computador decide.
+// planeado; um celular nao recebe ligacoes: ve o pedido quando pergunta e a
+// pessoa confirma la, como em qualquer outro no.
 // Com a senha certa do outro computador fica ativo sem ninguem aceitar.
 func (s *Service) Request(ctx context.Context, id string, terms Terms, password ...string) (Node, error) {
 	terms = s.kind.adjust(terms)
@@ -84,7 +85,6 @@ func (s *Service) Request(ctx context.Context, id string, terms Terms, password 
 	case !e.pairing.Live(now):
 		return Node{}, pairing.ErrNotLive
 	case e.pairing.Mobile:
-		next = StateActive
 	default:
 		m, answer := message{Action: "request", GrantID: grantID, Terms: terms}, &accepted{}
 		if secret != "" {
@@ -207,6 +207,7 @@ func (s *Service) settle(ctx context.Context) {
 		if !e.pairing.Live(time.Now()) {
 			continue
 		}
+		s.settleOnce(ctx, e, time.Now())
 		callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		switch {
 		case e.grant.State == StatePlanned:

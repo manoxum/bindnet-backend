@@ -54,6 +54,19 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				given = accepted{true, g.Terms}
 				return nil
 			}
+			// Os dois quiseram o mesmo: esta de acordo, nao se volta a perguntar.
+			if common, agreed := g.meet(terms); agreed && !unlocked {
+				g.ID = m.GrantID
+				g.activate(common, "right", time.Now())
+				given = accepted{true, g.Terms}
+				title, text = s.kind.title("Sessão ativa: "), p.PeerName+" confirmou."
+				return nil
+			}
+			// Um celular le daqui o acordo que ja tem; trocar a chave cortava a sessao.
+			if p.Mobile && !unlocked && g.State == StateActive && terms.within(g.Terms) {
+				given = accepted{true, g.Terms}
+				return nil
+			}
 			// Quem pede de novo ja nao tem o acordo anterior: substitui-o.
 			if g.State == StatePendingOut && g.ID != m.GrantID {
 				return refusal{http.StatusConflict, "há um pedido de controle no sentido contrário por responder"}
@@ -95,6 +108,22 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 		s.peers.Notify(title, text, m.Action == "request")
 	}
 	return given, err
+}
+
+// meet junta dois pedidos cruzados no mesmo sentido: fica o mais estreito de
+// cada termo, que e o que os dois lados quiseram.
+func (g Grant) meet(terms Terms) (Terms, bool) {
+	if g.State != StatePendingOut && g.State != StatePlanned {
+		return Terms{}, false
+	}
+	common := Terms{Mode: g.Mode, Minutes: terms.Minutes, Screen: g.Screen && terms.Screen}
+	if g.Mode == ModeBoth {
+		common.Mode = terms.Mode
+	}
+	if !common.within(g.Terms) {
+		common.Minutes = g.Minutes
+	}
+	return common, common.within(g.Terms) && common.within(terms)
 }
 
 func statusOf(err error) int {

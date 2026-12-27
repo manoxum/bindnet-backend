@@ -34,7 +34,7 @@ const (
 const maxMinutes = 366 * 24 * 60
 
 // Terms e o que se acorda. Minutes conta a partir da aceitacao, em cada relogio
-// (0 = enquanto durar o emparelhamento).
+// (0 = enquanto durar o emparelhamento; onceMinutes = so a proxima sessao).
 type Terms struct {
 	Mode    string `json:"mode"`
 	Minutes int    `json:"minutes"`
@@ -57,7 +57,7 @@ func (t Terms) validate() error {
 	if !slices.Contains([]string{ModeReceive, ModeSend, ModeBoth}, t.Mode) {
 		return errors.New("sentido do controle inválido")
 	}
-	if t.Minutes < 0 || t.Minutes > maxMinutes {
+	if t.Minutes < onceMinutes || t.Minutes > maxMinutes {
 		return errors.New("validade inválida")
 	}
 	return nil
@@ -66,11 +66,13 @@ func (t Terms) validate() error {
 // within diz se t so estreita o que foi pedido.
 func (t Terms) within(asked Terms) bool {
 	mode := t.Mode == asked.Mode || asked.Mode == ModeBoth
-	return mode && (asked.Screen || !t.Screen) && (asked.Minutes == 0 || (t.Minutes > 0 && t.Minutes <= asked.Minutes))
+	// Uma so sessao e menos do que qualquer prazo.
+	time := asked.Minutes == 0 || t.Minutes == onceMinutes || (t.Minutes > 0 && t.Minutes <= asked.Minutes)
+	return mode && time && (asked.Screen || !t.Screen)
 }
 
 func (t Terms) expiry(now time.Time) *time.Time {
-	if t.Minutes == 0 {
+	if t.Minutes <= 0 {
 		return nil
 	}
 	at := now.Add(time.Duration(t.Minutes) * time.Minute)
@@ -84,6 +86,8 @@ type Grant struct {
 	Terms
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
 	Notice    bool       `json:"-"`
+	// StartedAt: quando comecou a sessao que gasta um acordo de uma so sessao.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
 	Layout
 }
 
@@ -93,6 +97,7 @@ func newGrant() Grant { return Grant{State: StateNone, Layout: Layout{Clipboard:
 // houver uma escolhida.
 func (g *Grant) activate(terms Terms, side string, now time.Time) {
 	g.State, g.Terms, g.ExpiresAt, g.Notice = StateActive, terms, terms.expiry(now), false
+	g.StartedAt = nil
 	g.Enabled = terms.Mode != ModeReceive
 	if g.Side == "" && g.Enabled {
 		g.Side = side

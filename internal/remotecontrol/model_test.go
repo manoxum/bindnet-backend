@@ -98,3 +98,32 @@ func TestOnlyLivePhonesGetTunnels(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// Pedidos cruzados: os dois quiseram o mesmo, vale o mais estreito.
+func TestCrossedRequestsMeet(t *testing.T) {
+	mine := Terms{Mode: ModeSend, Minutes: 60}
+	for name, c := range map[string]struct {
+		mine, theirs, common Terms
+		ok                   bool
+	}{
+		"iguais":              {mine, mine, mine, true},
+		"o dele e mais curto": {mine, Terms{Mode: ModeSend, Minutes: 15}, Terms{Mode: ModeSend, Minutes: 15}, true},
+		"o dele e mais longo": {mine, Terms{Mode: ModeSend, Screen: true}, mine, true},
+		"uma so sessao":       {Terms{Mode: ModeSend, Minutes: onceMinutes}, mine, Terms{Mode: ModeSend, Minutes: onceMinutes}, true},
+		"eu quis os dois":     {Terms{Mode: ModeBoth, Minutes: 60}, mine, mine, true},
+		"ele quis os dois":    {mine, Terms{Mode: ModeBoth, Minutes: 60}, mine, true},
+		"sentido contrario":   {mine, Terms{Mode: ModeReceive, Minutes: 60}, Terms{}, false},
+	} {
+		for _, state := range []string{StatePendingOut, StatePlanned} {
+			common, ok := Grant{State: state, Terms: c.mine}.meet(c.theirs)
+			if ok != c.ok || ok && common != c.common {
+				t.Errorf("%s (%s): %+v %v", name, state, common, ok)
+			}
+		}
+	}
+	for _, state := range []string{StateNone, StatePendingIn, StateActive, StateEnded, StateDeclined} {
+		if _, ok := (Grant{State: state, Terms: mine}).meet(mine); ok {
+			t.Errorf("em %s ninguém pediu daqui", state)
+		}
+	}
+}

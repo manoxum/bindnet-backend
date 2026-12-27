@@ -57,9 +57,11 @@ func (s *Service) Project(ctx context.Context, id string) (Node, error) {
 
 // SetStatus guarda o que o agente ve (canais, latencias, avisos) para o painel.
 func (s *Service) SetStatus(status json.RawMessage) {
+	now := time.Now()
+	s.watchUse(status, now)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.status, s.seenAt = status, time.Now()
+	s.status, s.seenAt = status, now
 }
 
 // Status devolve o ultimo estado do agente; nil se nao estiver aberto.

@@ -141,14 +141,22 @@ func (s *Service) SetLayout(ctx context.Context, id string, layout Layout) (Node
 	if err := layout.validate(); err != nil {
 		return Node{}, err
 	}
-	return s.update(ctx, id, func(p pairing.Pairing, g *Grant) error {
+	var owner pairing.Pairing
+	stopped := false
+	node, err := s.update(ctx, id, func(p pairing.Pairing, g *Grant) error {
 		if layout.Enabled && (newNode(p, *g, time.Now()).State != StateActive || g.Mode == ModeReceive) {
 			return errors.New("não há emparelhamento de controle válido para controlar este nó")
 		}
 		if layout.Screens == nil {
 			layout.Screens = g.Screens
 		}
+		owner, stopped = p, g.StartedAt != nil && g.Enabled && !layout.Enabled
 		g.Layout = layout.over(g.Layout)
 		return nil
 	})
+	if err == nil && stopped {
+		// Parar o controle acaba a sessao: se era so uma, o acordo acaba com ela.
+		return s.endOnce(ctx, owner)
+	}
+	return node, err
 }

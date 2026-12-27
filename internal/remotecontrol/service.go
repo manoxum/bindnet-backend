@@ -35,12 +35,13 @@ type Service struct {
 	mu      sync.Mutex
 	changed chan struct{} // fecha-se a cada mudanca
 	views   map[string]int
+	uses    map[string]use // so para os acordos de uma sessao
 	status  json.RawMessage
 	seenAt  time.Time
 }
 
 func newKind(kind Kind, db *sql.DB, peers Peers) *Service {
-	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}}
+	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, uses: map[string]use{}}
 }
 
 // NewService monta o controle remoto, com o ecra externo por dentro.
@@ -104,11 +105,15 @@ func (s *Service) update(ctx context.Context, id string, change func(p pairing.P
 	if err != nil {
 		return Node{}, err
 	}
+	before := e.grant
 	if err := change(e.pairing, &e.grant); err != nil {
 		return Node{}, err
 	}
 	if err := save(ctx, s.db, s.kind.table, id, e.grant); err != nil {
 		return Node{}, err
+	}
+	if before.ID != e.grant.ID || before.State != e.grant.State {
+		s.forgetUse(id)
 	}
 	s.wake()
 	return newNode(e.pairing, e.grant, time.Now()), nil
