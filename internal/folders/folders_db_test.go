@@ -83,7 +83,11 @@ func TestStreamsLiveWithTheShare(t *testing.T) {
 	if _, err := a.End(ctx, shareID); err != nil {
 		t.Fatal(err)
 	}
-	if took := closes(t, conn); took > 200*time.Millisecond {
+	if left := a.relay.Alive(shareID); left != 0 {
+		t.Fatalf("revogada com %d ligacoes por cortar", left)
+	}
+	// Cortada antes de End responder; o fecho chega por TCP, onde repetir um segmento custa logo 200 ms.
+	if took := closes(t, conn); took > 600*time.Millisecond {
 		t.Fatalf("revogar demorou %v a cortar", took)
 	}
 	time.Sleep(200 * time.Millisecond)
