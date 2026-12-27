@@ -20,13 +20,23 @@ type Server struct {
 	File   string `json:"file,omitempty"`
 }
 
+// logsDir e a pasta onde o nginx escreve registos.
+const logsDir = "bindnet-logs"
+
 func Scan(root string) []Server {
 	serversByName := map[string]Server{}
 	if _, err := os.Stat(root); err != nil {
 		return nil
 	}
 	_ = filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
+		if err != nil {
+			return nil
+		}
+		if entry.IsDir() {
+			// O registo de pedidos (httplog) chega a 50 MB e nao e configuracao.
+			if entry.Name() == logsDir {
+				return filepath.SkipDir
+			}
 			return nil
 		}
 		data, err := os.ReadFile(path)
