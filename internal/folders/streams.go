@@ -42,7 +42,7 @@ func (s *Service) Connect(ctx context.Context, id string) (string, error) {
 	if !s.relay.Begin(one) {
 		return "", tooMany
 	}
-	peer, err := s.peers.DialAny(ctx, p, "/"+p.ID+"/folder/"+f.ID, relay.Upgrade, relay.TicketLife+5*time.Second)
+	peer, err := s.peers.DialAny(ctx, p, "/folder/"+f.ID, relay.Upgrade, relay.TicketLife+5*time.Second)
 	if err != nil {
 		s.relay.Finish(one)
 		return "", err
