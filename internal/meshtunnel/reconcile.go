@@ -28,7 +28,8 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if !meshmode.Parse(config[meshmode.Key]).CanReceive() {
+	receiving := meshmode.Parse(config[meshmode.Key]).CanReceive()
+	if !receiving {
 		// Malha sem receber: nenhum servico remoto tem tunel (os que havia
 		// saem do nginx e do DNS neste ciclo).
 		routes = nil
@@ -37,8 +38,12 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	paired, err := s.withPairings(ctx, tunnels.Desired(routes, s.scope(config)), routes)
+	allowed := s.scope(config)
+	paired, err := s.withPairings(ctx, tunnels.Desired(routes, allowed), routes)
 	if err != nil {
+		return err
+	}
+	if paired, err = s.complete(ctx, paired, allowed, receiving); err != nil {
 		return err
 	}
 	desired := map[string]tunnels.Tunnel{}

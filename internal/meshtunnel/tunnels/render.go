@@ -18,16 +18,19 @@ import (
 // Dominio, IPs e gateway ja chegam validados.
 func Render(tunnel Tunnel) string {
 	id := strings.ReplaceAll(tunnel.Domain, ".", "_")
-	serverName := fmt.Sprintf("~^(?:[a-z0-9-]+\\.)*%s$", regexp.QuoteMeta(tunnel.Domain))
+	serverName := fmt.Sprintf("~^%s(?:[a-z0-9-]+\\.)*%s$", exceptPattern(tunnel.Except), regexp.QuoteMeta(tunnel.Domain))
 	certificate, key := sites.CertificatePaths(CertificateName(tunnel))
 
 	var body strings.Builder
 	fmt.Fprintf(&body, "# Gerado pelo Bindnet: tunel local para %s (%s) pelos canais %s; gateway: %s.\n# Nao editar a mao: e refeito a partir das rotas da malha.\n",
-		tunnel.Domain, tunnel.Owner, strings.Join(tunnel.Hops, ", "), orNone(tunnel.Gateway))
+		tunnel.Domain, oneLine(tunnel.Owner), strings.Join(tunnel.Hops, ", "), orNone(tunnel.Gateway))
 	if len(tunnel.Hops) > 0 {
 		fmt.Fprintf(&body, "upstream bindnet_tunnel_%s_443 {\n", id)
 		for _, hop := range tunnel.Hops {
 			fmt.Fprintf(&body, "    server %s:443 max_fails=1 fail_timeout=30s;\n", hop)
+		}
+		if tunnel.RelayTo != "" {
+			body.WriteString("    keepalive 16;\n") // o salto a mais nao paga outro aperto de mao por pedido
 		}
 		body.WriteString("}\n")
 	}
@@ -39,7 +42,8 @@ func Render(tunnel Tunnel) string {
 			body.WriteString("    listen 80;\n    listen [::]:80;\n")
 		}
 		fmt.Fprintf(&body, "    server_name %s;\n    client_max_body_size 128m;\n", serverName)
-		body.WriteString("    set $tunnel_connection close;\n    if ($http_upgrade != \"\") { set $tunnel_connection upgrade; }\n")
+		body.WriteString(tunnel.Neighbours.Rules())
+		fmt.Fprintf(&body, "    set $tunnel_connection %s;\n    if ($http_upgrade != \"\") { set $tunnel_connection upgrade; }\n", idleConnection(tunnel))
 		if tunnel.Gateway != "" {
 			fmt.Fprintf(&body, "    resolver 127.0.0.11 valid=30s ipv6=off;\n    resolver_timeout 5s;\n    set $bindnet_gateway %s;\n", tunnel.Gateway)
 		}
@@ -47,13 +51,32 @@ func Render(tunnel Tunnel) string {
 			body.WriteString("    location / {\n" + gatewayProxy(tunnel) + "    }\n}\n")
 			continue
 		}
-		body.WriteString("    location / {\n" + directProxy(id, tunnel))
+		body.WriteString("    location / {\n" + directHop(id, tunnel))
 		if tunnel.Gateway != "" {
 			body.WriteString("        error_page 502 504 = @bindnet_gateway;\n    }\n    location @bindnet_gateway {\n" + gatewayProxy(tunnel))
 		}
 		body.WriteString("    }\n}\n")
 	}
 	return body.String()
+}
+
+// directHop escolhe o salto na rede: ao dono, ou ao par que repassa.
+func directHop(id string, tunnel Tunnel) string {
+	if tunnel.RelayTo != "" {
+		return relayProxy(id, tunnel)
+	}
+	return directProxy(id, tunnel)
+}
+
+// oneLine: o nome vem de outro no; uma quebra de linha sairia do comentario e
+// seria configuracao do nginx.
+func oneLine(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' || r == 0x7f {
+			return -1
+		}
+		return r
+	}, name)
 }
 
 func orNone(value string) string {
@@ -119,5 +142,5 @@ func tokenHeader(tunnel Tunnel) string {
 	if tunnel.Token == "" {
 		return ""
 	}
-	return fmt.Sprintf("        proxy_set_header X-Bindnet-Pairing %s;\n", tunnel.Token)
+	return fmt.Sprintf("        proxy_set_header X-Bindnet-Pairing %s;\n", tunnel.Token) + relayHeaders(tunnel)
 }

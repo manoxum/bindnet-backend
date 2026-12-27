@@ -30,5 +30,5 @@ func AuthorizeLocation(hostVar, entrance string) string {
 }
 
 // authorizeDirectives entram no location protegido: consulta e nao deixa o
-// token seguir para o servico.
-const authorizeDirectives = "        auth_request /_bindnet_authz;\n        proxy_set_header X-Bindnet-Pairing \"\";\n"
+// token, nem a origem de um pedido repassado, seguir para o servico.
+const authorizeDirectives = "        auth_request /_bindnet_authz;\n        proxy_set_header X-Bindnet-Pairing \"\";\n        proxy_set_header X-Bindnet-Relay-For \"\";\n"

@@ -124,6 +124,7 @@ func main() {
 	meshTunnels.SetPairings(pairings)
 	wirePairingHost(pairings, worker)
 	pairing.RegisterRoutes(mux, admin, pairings, auditClient)
+	handler := wireRelay(mux, admin, pairings, meshTunnels, auditClient)
 	pairings.SetNotifier(func(kind, title, message, link string, external bool) {
 		notify.Publish(context.Background(), database, kind, title, message, link, external)
 	})
@@ -144,7 +145,7 @@ func main() {
 
 	port := config.Getenv("BACKEND_PORT", "8090")
 	log.Println("[backend] ouvindo em :" + port)
-	if err := http.ListenAndServe(":"+port, mux); err != nil {
+	if err := http.ListenAndServe(":"+port, handler); err != nil {
 		log.Fatalf("[backend] erro no servidor: %v", err)
 	}
 }

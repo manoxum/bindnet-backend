@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
@@ -22,7 +23,8 @@ import (
 //     reencaminhar para o site exposto, conectores locais como o Pangolin);
 //     pedidos que entraram pelo gateway nunca contam como locais;
 //   - traz o token de um emparelhamento ativo, dentro da validade, que
-//     oferece esse nome ao outro no.
+//     oferece esse nome ao outro no. Se o pedido diz ser a favor de um terceiro
+//     (X-Bindnet-Relay-For), o nome tem de estar marcado para repartilhar.
 // Os vizinhos na mesma rede, sem emparelhamento, ficam de fora.
 
 const (
@@ -30,6 +32,8 @@ const (
 	headerOriginalIP   = "X-Original-IP"
 	headerViaGateway   = "X-Bindnet-Via-Gateway"
 	headerEntrance     = "X-Bindnet-Entrance"
+	// Nome pedido por quem entra pelo canal direto ou pelo gateway.
+	headerRequestedHost = "X-Bindnet-Host"
 )
 
 // mediumOf diz por que meio chegou o pedido; "" quando veio do proprio
@@ -50,6 +54,10 @@ func mediumOf(r *http.Request) string {
 func (s *Gate) accepts(ctx context.Context, id, medium string) bool {
 	rules, err := media.Get(ctx, s.DB, id)
 	return err == nil && (medium == "" || slices.Contains(rules.Services, medium))
+}
+
+func holdsToken(p model.Pairing, token string) bool {
+	return p.SharedKey != "" && subtle.ConstantTimeCompare([]byte(signing.Token(p.ID, p.SharedKey)), []byte(token)) == 1
 }
 
 // authorize decide um pedido do nginx.
@@ -75,14 +83,18 @@ func (s *Gate) Authorize(ctx context.Context, r *http.Request) bool {
 	}
 	now := time.Now()
 	medium := mediumOf(r)
-	key := token + "|" + host + "|" + medium
+	origin := relayOrigin(r)
+	key := token + "|" + host + "|" + medium + "|" + origin
 	if allowed, ok := s.Auth.Get(key, now); ok {
+		s.Relayed.count(allowed, id, host, origin, now)
 		return allowed
 	}
+	version := s.Auth.Version()
 	allowed := false
 	if p, err := store.Get(ctx, s.DB, id); err == nil && p.Live(now) && p.SharedKey != "" {
-		allowed = subtle.ConstantTimeCompare([]byte(signing.Token(p.ID, p.SharedKey)), []byte(token)) == 1 && s.Offers(ctx, p, host) && s.accepts(ctx, id, medium)
+		allowed = holdsToken(p, token) && s.Offers(ctx, p, host) && s.accepts(ctx, id, medium) && (origin == "" || s.relayable(ctx, p, host, origin))
 	}
-	s.Auth.Put(key, allowed, now)
+	s.Auth.Put(key, allowed, now, version)
+	s.Relayed.count(allowed, id, host, origin, now)
 	return allowed
 }

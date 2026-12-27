@@ -31,6 +31,8 @@ type Service struct {
 	ensureCert func(name string, domains []string) error
 	pairings   *pairing.Service
 	mu         sync.Mutex
+	// addresses sao os IPs de rede deste computador na ultima resposta do worker.
+	addresses []string
 }
 
 func NewService(db *sql.DB, worker *workerapi.Client, ensureCert func(string, []string) error) *Service {

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 
@@ -11,6 +12,7 @@ import (
 	"bindnet/backend/internal/pairing/mobile"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/reconcile"
+	"bindnet/backend/internal/pairing/relay"
 )
 
 // Engine liga os subdominios do emparelhamento sobre o mesmo no.
@@ -21,15 +23,18 @@ type Engine struct {
 	Phones     *mobile.Phones
 	Gate       *access.Gate
 	Inbound    *inbound.Inbound
+	Relay      *relay.Relay
 	SSH        *meshssh.SSH
 }
 
 // New monta o emparelhamento deste no (ver node.New).
 func New(db *sql.DB, caPEM string, onChange func()) *Engine {
 	n := node.New(db, caPEM, onChange)
-	reconciler := &reconcile.Reconciler{Node: n}
-	return &Engine{Node: n, Actions: &actions.Actions{Node: n}, Reconciler: reconciler, Phones: &mobile.Phones{Node: n},
-		Gate: &access.Gate{Node: n}, Inbound: &inbound.Inbound{Node: n, Sync: reconciler}, SSH: &meshssh.SSH{Node: n}}
+	relays := &relay.Relay{Node: n}
+	n.AfterChange(func() { relays.Announce(context.Background()) })
+	reconciler := &reconcile.Reconciler{Node: n, Relay: relays}
+	return &Engine{Node: n, Actions: &actions.Actions{Node: n}, Reconciler: reconciler, Phones: &mobile.Phones{Node: n}, Relay: relays,
+		Gate: &access.Gate{Node: n, Relay: relays}, Inbound: &inbound.Inbound{Node: n, Sync: reconciler, Relay: relays}, SSH: &meshssh.SSH{Node: n}}
 }
 
 // RegisterPeerRoutes regista a API publica entre nos.

@@ -54,6 +54,11 @@ func (p Pairing) Offers(name string) bool {
 	return coveredBy(name, p.OfferServices)
 }
 
+// Reshares informa se este no deixa o outro repartilhar name.
+func (p Pairing) Reshares(name string) bool {
+	return p.OfferEnabled && coveredBy(name, p.OfferReshare)
+}
+
 func coveredBy(name string, services []string) bool {
 	name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
 	for _, service := range services {
@@ -63,6 +68,9 @@ func coveredBy(name string, services []string) bool {
 	}
 	return false
 }
+
+// Covers informa se host e o servico ou esta dentro dele.
+func Covers(service, host string) bool { return coveredBy(host, []string{service}) }
 
 // PeerOffers informa se o outro no oferece name a este (nome oferecido ou
 // dentro de um nome oferecido).

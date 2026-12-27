@@ -40,3 +40,39 @@ func TestRenderBalancesAcrossAllChannels(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderRelayAsksThePeerForTheOwner(t *testing.T) {
+	owner := strings.Repeat("c", 32)
+	site := Render(Tunnel{Domain: "app.c.bnet.com", Owner: "C\n}\nserver {", Via: "B", Hops: []string{"10.0.0.2"}, Token: "id.tok", RelayTo: owner, PeerCA: "/ca.crt"})
+	for _, want := range []string{"X-Bindnet-Relay-To " + owner + ";", `X-Bindnet-Relay-For "";`, "proxy_ssl_name mesh-direct.bindnet.internal;", "proxy_ssl_verify on;", "X-Bindnet-Host $host;", "keepalive 16;"} {
+		if !strings.Contains(site, want) {
+			t.Errorf("falta %q:\n%s", want, site)
+		}
+	}
+	if strings.Count(site, "\nserver {") != 2 || strings.Count(site, "\n}\n") != 3 {
+		t.Errorf("o nome do dono saiu do comentario:\n%s", site)
+	}
+	// Um tunel direto nunca deixa este computador falar em nome de outro no.
+	if direct := Render(Tunnel{Domain: "app.c.bnet.com", Hops: []string{"10.0.0.2"}, Token: "id.tok"}); !strings.Contains(direct, `X-Bindnet-Relay-To "";`) || !strings.Contains(direct, `X-Bindnet-Relay-For "";`) {
+		t.Errorf("tunel direto sem limpar a repartilha:\n%s", direct)
+	}
+}
+
+func TestSeparateGivesEachNameOneTunnel(t *testing.T) {
+	direct := []Tunnel{{Domain: "app.c.bnet.com"}, {Domain: "d.bnet.com"}}
+	relayed := []Tunnel{{Domain: "app.c.bnet.com", Via: "B"}, {Domain: "loja.d.bnet.com", Via: "B"}, {Domain: "c.bnet.com", Via: "B"}, {Domain: "x.e.bnet.com", Via: "B"}, {Domain: "x.e.bnet.com", Via: "F"}}
+	got := map[string]Tunnel{}
+	for _, tunnel := range Separate(direct, relayed) {
+		if _, twice := got[tunnel.Domain]; twice {
+			t.Fatalf("%s em dois tuneis", tunnel.Domain)
+		}
+		got[tunnel.Domain] = tunnel
+	}
+	if len(got) != 4 || got["app.c.bnet.com"].Via != "" || got["x.e.bnet.com"].Via != "B" {
+		t.Fatalf("ficaram %+v", got)
+	}
+	pattern := Render(got["c.bnet.com"])
+	if !strings.Contains(pattern, `(?!(?:[a-z0-9-]+\.)*(?:app\.c\.bnet\.com)$)`) {
+		t.Fatalf("a zona repassada ficou com o nome do tunel direto:\n%s", pattern)
+	}
+}

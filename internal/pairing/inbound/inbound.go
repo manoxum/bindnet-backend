@@ -6,6 +6,7 @@ import (
 
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/reconcile"
+	"bindnet/backend/internal/pairing/relay"
 )
 
 // Endpoints publicos chamados pelo outro Bindnet (sem sessao do painel):
@@ -17,7 +18,8 @@ const maxPendingIn = 20
 // Inbound recebe o que o outro Bindnet envia.
 type Inbound struct {
 	*node.Node
-	Sync *reconcile.Reconciler
+	Sync  *reconcile.Reconciler
+	Relay *relay.Relay
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {

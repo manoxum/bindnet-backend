@@ -37,6 +37,11 @@ func (s *Inbound) Status(ctx context.Context, r *http.Request, id string) (proto
 		if rules, err := media.Get(ctx, s.DB, p.ID); err == nil {
 			message.OfferMedia = rules.Services
 		}
+		// Calar a repartilha por uma falha daqui faria deste no um antigo, e o
+		// outro largava tudo: falhar deixa-o com o que ja sabia.
+		if message.Relay, err = s.Relay.MessageFor(ctx, p); err != nil {
+			return protocol.StatusMessage{}, p, false, http.StatusServiceUnavailable
+		}
 		message.Channels, message.CA = protocol.AnnouncedChannels(ctx, me), me.CA
 	}
 	return message, p, signed, http.StatusOK

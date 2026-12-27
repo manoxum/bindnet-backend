@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+
+	"bindnet/backend/internal/meshtunnel/tunnels/neighbours"
 )
 
 // Tunnel e uma zona remota servida pelo nginx local. Names sao todos os
@@ -25,6 +27,14 @@ type Tunnel struct {
 	Pairing string `json:"pairing,omitempty"`
 	Token   string `json:"-"`
 	PeerCA  string `json:"-"`
+	// Via e o par que repassa o servico (repartilha); vazio = direto ao dono.
+	// RelayTo e o fingerprint do dono, que o par confere antes de repassar.
+	Via     string `json:"via,omitempty"`
+	RelayTo string `json:"-"`
+	// Except sao nomes abaixo de Domain servidos por outro tunel.
+	Except []string `json:"-"`
+	// Neighbours sao os vizinhos da rede que nao podem usar este tunel.
+	Neighbours neighbours.List `json:"-"`
 }
 
 type RemoteRoute struct {

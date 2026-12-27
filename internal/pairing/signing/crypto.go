@@ -20,6 +20,10 @@ const (
 	HeaderTimestamp = "X-Bindnet-Timestamp"
 	HeaderSignature = "X-Bindnet-Signature"
 	HeaderToken     = "X-Bindnet-Pairing"
+	// Repartilha: RelayTo pede ao par que repasse ao dono com este fingerprint;
+	// RelayFor diz ao dono a favor de quem o par esta a pedir.
+	HeaderRelayTo   = "X-Bindnet-Relay-To"
+	HeaderRelayFor  = "X-Bindnet-Relay-For"
 	signatureWindow = 5 * time.Minute
 )
 

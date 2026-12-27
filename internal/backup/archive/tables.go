@@ -63,6 +63,13 @@ var tables = []table{
 	{name: "mesh_access_password"}, // antes de mesh_remote_password, que a refere
 	{name: "mesh_remote_password"},
 	{name: "mesh_external_display"},
+	// Todas as que referem mesh_pairings tem de estar aqui: o TRUNCATE falha se
+	// faltar uma, e nada se restaura. As passageiras vao sem linhas.
+	{name: "mesh_ssh_peers"},
+	{name: "mesh_ssh_requests", where: "FALSE"},
+	{name: "mesh_session_media"},
+	{name: "mesh_relay_offers"},
+	{name: "mesh_relay_peers", where: "FALSE"},
 	{name: "phone_mesh_visibility"},
 	{name: "app_integrations"},
 	{name: "vpn_settings"},

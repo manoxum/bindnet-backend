@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"strings"
 	"testing"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -29,6 +30,16 @@ func TestExportRestoreRoundTrip(t *testing.T) {
 		if _, err := db.ExecContext(ctx, q, args...); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
+	}
+	// Uma tabela nova que refira outra da copia impediria todo o restauro.
+	var missing string
+	listed := make([]string, len(tables))
+	for i, t := range tables {
+		listed[i] = t.name
+	}
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(string_agg(DISTINCT conrelid::regclass::text, ', '), '') FROM pg_constraint
+WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')) AND NOT conrelid::regclass::text = ANY(string_to_array($1, ','))`, strings.Join(listed, ",")).Scan(&missing); err != nil || missing != "" {
+		t.Fatalf("faltam na copia: %s (%v)", missing, err)
 	}
 	mustExec(`DELETE FROM monitor_events`)
 	mustExec(`DELETE FROM monitor_targets`)
