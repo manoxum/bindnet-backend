@@ -28,6 +28,7 @@ import (
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/remotecontrol"
+	"bindnet/backend/internal/remotecontrol/phonedevices"
 	"bindnet/backend/internal/snx"
 	"bindnet/backend/internal/vpn"
 	"bindnet/backend/internal/workerapi"
@@ -69,6 +70,8 @@ func registerFeatures(deps featureDeps) {
 	control := remotecontrol.NewService(deps.db, deps.pairings)
 	remotecontrol.RegisterRoutes(deps.mux, deps.admin, control, deps.pairings, deps.audit)
 	go control.RunLoop(ctx, 5*time.Second)
+	phonedevices.RegisterRoutes(deps.mux, deps.admin, control.Devices(), deps.pairings, deps.audit)
+	go control.Devices().RunLoop(ctx, 5*time.Second)
 	go control.History().Run(ctx, 5*time.Second)
 	go control.RunGateway(ctx, deps.pairings, 5*time.Second)
 	go control.Displays().RunLoop(ctx, 5*time.Second)
