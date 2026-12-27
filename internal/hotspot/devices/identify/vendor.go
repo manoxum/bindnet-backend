@@ -99,25 +99,34 @@ func loadLocalOUIVendors() (map[string]string, error) {
 	}
 	defer file.Close()
 
-	reader := csv.NewReader(file)
-	reader.FieldsPerRecord = -1
-	records, err := reader.ReadAll()
-	if err != nil {
-		return map[string]string{}, err
-	}
+	return parseOUI(file)
+}
 
+// parseOUI le linha a linha: guardar o CSV inteiro antes de montar o mapa
+// triplicava a memoria usada na carga.
+func parseOUI(data io.Reader) (map[string]string, error) {
+	reader := csv.NewReader(data)
+	reader.FieldsPerRecord = -1
+	reader.ReuseRecord = true
 	vendors := map[string]string{}
-	for index, record := range records {
+	for index := 0; ; index++ {
+		record, err := reader.Read()
+		if err == io.EOF {
+			return vendors, nil
+		}
+		if err != nil {
+			return map[string]string{}, err
+		}
 		if index == 0 || len(record) < 3 {
 			continue
 		}
 		prefix := strings.ToUpper(strings.TrimSpace(record[1]))
 		vendor := strings.TrimSpace(record[2])
 		if prefix != "" && vendor != "" && !strings.EqualFold(vendor, "PRIVATE") {
-			vendors[prefix] = vendor
+			// copia: os campos partilham a memoria da linha inteira
+			vendors[strings.Clone(prefix)] = strings.Clone(vendor)
 		}
 	}
-	return vendors, nil
 }
 
 func normalizedMACHex(mac string) string {
