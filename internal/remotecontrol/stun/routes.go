@@ -29,6 +29,22 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, a
 		server, err := Load(r.Context(), db)
 		reply(w, server, err)
 	}))
+	finder := &Finder{}
+	mux.HandleFunc("GET "+path+"/address", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		server, err := Load(r.Context(), db)
+		if err != nil {
+			reply(w, "", err)
+			return
+		}
+		address, err := finder.Find(r.Context(), server)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		_ = json.NewEncoder(w).Encode(map[string]string{"address": address})
+	}))
 	mux.HandleFunc("PUT "+path, auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		var body setting
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body) != nil {
