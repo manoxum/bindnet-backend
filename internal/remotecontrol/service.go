@@ -37,6 +37,8 @@ type Service struct {
 	db    *sql.DB
 	peers Peers
 
+	// guard conta uma senha errada de cada vez; e o mesmo nos dois tipos de sessao.
+	guard *sync.Mutex
 	// saving protege ler-decidir-gravar; nunca se fala com o outro no com ele.
 	saving sync.Mutex
 
@@ -44,20 +46,22 @@ type Service struct {
 	changed chan struct{} // fecha-se a cada mudanca
 	views   map[string]int
 	uses    map[string]use // so para os acordos de uma sessao
+	proofs  map[string]offered
 	status  json.RawMessage
 	seenAt  time.Time
 	bridges agentlink.Bridges // ligacoes pelo gateway abertas agora
 }
 
 func newKind(kind Kind, db *sql.DB, peers Peers) *Service {
-	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, uses: map[string]use{}}
+	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, uses: map[string]use{},
+		guard: &sync.Mutex{}, proofs: map[string]offered{}}
 }
 
 // NewService monta o controle remoto, com o ecra externo por dentro.
 func NewService(db *sql.DB, peers Peers) *Service {
 	control := newKind(Control, db, peers)
 	control.display = newKind(Display, db, peers)
-	control.display.onWake = control.wake
+	control.display.onWake, control.display.guard = control.wake, control.guard
 	control.history = history.New(db)
 	control.display.history = control.history
 	control.devices = phonedevices.New(db, peers, control.wake)

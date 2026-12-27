@@ -27,6 +27,9 @@ type phoneDevice struct {
 	Asked        bool   `json:"asked"`
 	AskedMinutes int    `json:"askedMinutes"`
 	Wish         Wish   `json:"wish"`
+	// AskID e Proof: o pedido traz a prova da senha do celular.
+	AskID string `json:"askId,omitempty"`
+	Proof string `json:"passwordProof,omitempty"`
 }
 
 type phoneView struct {
@@ -42,6 +45,9 @@ func (s *Service) phoneView(ctx context.Context, id string) (phoneView, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		found := phoneDevice{State: g.State, GrantID: g.ID, Minutes: g.Minutes, Asked: g.Asked, AskedMinutes: g.AskedMinutes, ExpiresAt: g.until(), Wish: s.turns[at].wish}
+		if g.Asked {
+			found.AskID, found.Proof = s.turns[at].ask, s.turns[at].proof
+		}
 		return found, err
 	}
 	camera, cameraErr := read(Camera)

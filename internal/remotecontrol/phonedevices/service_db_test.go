@@ -12,6 +12,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/proof"
 )
 
 const (
@@ -55,13 +56,32 @@ func cards(t *testing.T, s *Service, p pairing.Pairing) []Card {
 	return found[p.ID]
 }
 
+func TestAnAskWithThePasswordCarriesItsProof(t *testing.T) {
+	ctx := context.Background()
+	s, p := open(t)
+	if _, err := s.Ask(ctx, phoneID, Camera, 60, "senha-certa-1"); err != nil {
+		t.Fatal(err)
+	}
+	view, err := s.phoneView(ctx, phoneID)
+	want, _ := proof.Of(proof.Key("senha-certa-1", phoneID), p.SharedKey, "camera:"+view.Camera.AskID)
+	if err != nil || view.Camera.Proof != want || view.Microphone.Proof != "" || len(view.Camera.AskID) != 32 {
+		t.Fatalf("%+v %v", view, err)
+	}
+	if _, err := s.Ask(ctx, phoneID, Camera, 60, ""); err != nil {
+		t.Fatal(err)
+	}
+	if view, _ = s.phoneView(ctx, phoneID); !view.Camera.Asked || view.Camera.Proof != "" {
+		t.Fatal("o pedido sem senha levou a prova do anterior")
+	}
+}
+
 func TestOnlyThePhoneAllows(t *testing.T) {
 	ctx := context.Background()
 	s, p := open(t)
 	if len(cards(t, s, p)) != 0 {
 		t.Fatal("tem de nascer desligado")
 	}
-	if g, err := s.Ask(ctx, phoneID, Camera, 60); err != nil || !g.Asked || len(cards(t, s, p)) != 0 {
+	if g, err := s.Ask(ctx, phoneID, Camera, 60, ""); err != nil || !g.Asked || len(cards(t, s, p)) != 0 {
 		t.Fatalf("pedir não pode dar acesso: %+v %v", g, err)
 	}
 	if view, err := s.phoneView(ctx, phoneID); err != nil || !view.Camera.Asked || view.Camera.AskedMinutes != 60 || view.Microphone.Asked {
@@ -106,7 +126,7 @@ func TestDenyKeepsAnEarlierGrant(t *testing.T) {
 	ctx := context.Background()
 	s, p := open(t)
 	_ = s.receive(ctx, p, message{Action: "allow", Device: Microphone, GrantID: grantA})
-	_, _ = s.Ask(ctx, phoneID, Microphone, 0)
+	_, _ = s.Ask(ctx, phoneID, Microphone, 0, "")
 	if err := s.receive(ctx, p, message{Action: "deny", Device: Microphone}); err != nil || len(cards(t, s, p)) != 1 {
 		t.Fatal(err)
 	}

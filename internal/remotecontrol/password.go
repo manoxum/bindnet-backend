@@ -1,7 +1,7 @@
 package remotecontrol
 
-// Senha de acesso: cada no pode ter a sua, e quem a der fica com o controle sem
-// ninguem ter de aceitar. Pela rede so passa uma prova ligada ao pedido; aqui
+// Senha de acesso: cada no pode ter a sua, e quem a der controla este computador ou
+// projeta nele sem ninguem ter de aceitar. Pela rede so passa uma prova ligada ao pedido; aqui
 // guarda-se a chave derivada, nunca a senha.
 
 import (
@@ -15,15 +15,14 @@ import (
 	"unicode/utf8"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/proof"
 )
 
 const (
 	minPassword = 8
 	maxPassword = 128
-	// Caro de proposito: quem leve a base de dados tem de o pagar por tentativa.
-	passwordRounds = 200_000
-	maxFailures    = 5
-	lockFor        = 15 * time.Minute
+	maxFailures = 5
+	lockFor     = 15 * time.Minute
 )
 
 // SetPassword define a senha com que este no passa a controlar este computador;
@@ -44,7 +43,7 @@ func (s *Service) SetPassword(ctx context.Context, id, password string, screen b
 			VALUES ($1::uuid, $2, $3, 0, NULL, CURRENT_TIMESTAMP)
 			ON CONFLICT (pairing_id) DO UPDATE SET access_key = EXCLUDED.access_key, screen = EXCLUDED.screen, password_id = NULL,
 				failures = 0, locked_until = NULL, updated_at = CURRENT_TIMESTAMP`,
-			id, hex.EncodeToString(accessKey(password, id)), screen)
+			id, hex.EncodeToString(proof.Key(password, id)), screen)
 	}
 	if err != nil {
 		return Node{}, err
@@ -80,9 +79,9 @@ func passwords(ctx context.Context, db *sql.DB) (map[string]nodePassword, error)
 }
 
 // checkPassword confere a prova de um pedido e devolve se inclui o ecra.
-func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, grantID, proof string) (bool, error) {
-	s.saving.Lock()
-	defer s.saving.Unlock()
+func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, grantID, given string) (bool, error) {
+	s.guard.Lock()
+	defer s.guard.Unlock()
 	var stored string
 	var screen bool
 	var failures int
@@ -102,11 +101,11 @@ func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, grantID,
 	if err != nil {
 		return false, err
 	}
-	expected, err := proofOf(key, p.SharedKey, grantID)
+	expected, err := proof.Of(key, p.SharedKey, grantID)
 	if err != nil {
 		return false, err
 	}
-	right := hmac.Equal([]byte(expected), []byte(proof))
+	right := hmac.Equal([]byte(expected), []byte(given))
 	var until any
 	if right {
 		failures = 0

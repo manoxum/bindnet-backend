@@ -5,8 +5,12 @@ package phonedevices
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"time"
+
+	"bindnet/backend/internal/remotecontrol/proof"
 )
 
 // agentGone: sem noticias ha mais do que isto, o programa nao esta aberto.
@@ -71,15 +75,32 @@ func (s *Service) View(ctx context.Context) (View, error) {
 	return view, nil
 }
 
-// Ask pede o aparelho: aparece no celular, e a pessoa decide la.
-func (s *Service) Ask(ctx context.Context, id, device string, minutes int) (Grant, error) {
+// Ask pede o aparelho: aparece no celular, e a pessoa decide la. Com a senha dele, o
+// celular aceita sozinho.
+func (s *Service) Ask(ctx context.Context, id, device string, minutes int, password string) (Grant, error) {
 	if err := validMinutes(minutes); err != nil {
 		return Grant{}, err
 	}
-	if _, err := s.phone(ctx, id); err != nil {
+	p, err := s.phone(ctx, id)
+	if err != nil {
 		return Grant{}, err
 	}
-	return s.update(ctx, slot{id, device}, func(g *Grant, now time.Time) error {
+	ask, proved := "", ""
+	if password != "" {
+		raw := make([]byte, 16)
+		_, _ = rand.Read(raw)
+		ask = hex.EncodeToString(raw)
+		if proved, err = proof.Of(proof.Key(password, p.ID), p.SharedKey, device+":"+ask); err != nil {
+			return Grant{}, err
+		}
+	}
+	at := slot{id, device}
+	s.mu.Lock()
+	turn := s.turns[at]
+	turn.ask, turn.proof = ask, proved
+	s.turns[at] = turn
+	s.mu.Unlock()
+	return s.update(ctx, at, func(g *Grant, now time.Time) error {
 		g.AskedAt, g.AskedMinutes = &now, minutes
 		return nil
 	})

@@ -20,6 +20,8 @@ type phoneView struct {
 	Media media.Rules `json:"media"`
 	// STUN: o servidor que o app usa na internet direta ("" = desligado).
 	STUN string `json:"stun"`
+	// Proof: quem pediu escreveu a senha do celular; ele confere-a e aceita sozinho.
+	Proof string `json:"passwordProof,omitempty"`
 }
 
 func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
@@ -66,6 +68,9 @@ func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
 		if view.STUN, err = stun.Load(r.Context(), s.db); err != nil {
 			http.Error(w, "erro interno", http.StatusInternalServerError)
 			return
+		}
+		if view.State == StatePendingIn {
+			view.Proof = s.offered(p.ID, view.GrantID)
 		}
 		pairing.WriteSigned(w, r, p, view)
 	})

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/proof"
 )
 
 // message e o que os dois nos trocam em POST /{id}/control (assinado). Mode e
@@ -54,9 +55,8 @@ func newGrantID() string {
 }
 
 // Request pede o controle. Com o emparelhamento ainda por aceitar fica
-// planeado; um celular nao recebe ligacoes: ve o pedido quando pergunta e a
-// pessoa confirma la, como em qualquer outro no.
-// Com a senha certa do outro computador fica ativo sem ninguem aceitar.
+// planeado; um celular nao recebe ligacoes: ve o pedido quando pergunta e responde
+// depois. Com a senha certa do outro no fica ativo sem ninguem aceitar.
 func (s *Service) Request(ctx context.Context, id string, terms Terms, password ...string) (Node, error) {
 	terms = s.kind.adjust(terms)
 	if err := terms.validate(); err != nil {
@@ -75,15 +75,21 @@ func (s *Service) Request(ctx context.Context, id string, terms Terms, password 
 	}
 	grantID, next := newGrantID(), StatePendingOut
 	secret := ""
-	if len(password) > 0 && !e.pairing.Mobile && s.kind == Control {
+	if len(password) > 0 && password[0] != "" {
 		secret = password[0]
 	}
 	switch {
 	case secret == "":
-	case terms.Mode != ModeSend:
+	case s.kind == Control && terms.Mode != ModeSend:
 		return Node{}, errors.New("a senha só dá acesso para controlar o outro computador")
 	case !e.pairing.Live(now):
 		return Node{}, errors.New("o emparelhamento ainda não foi aceite: a senha não chega para isso")
+	}
+	proved := ""
+	if secret != "" {
+		if proved, err = proof.Of(proof.Key(secret, e.pairing.ID), e.pairing.SharedKey, grantID); err != nil {
+			return Node{}, err
+		}
 	}
 	switch {
 	case e.pairing.State == pairing.StatePendingOut:
@@ -91,13 +97,9 @@ func (s *Service) Request(ctx context.Context, id string, terms Terms, password 
 	case !e.pairing.Live(now):
 		return Node{}, pairing.ErrNotLive
 	case e.pairing.Mobile:
+		s.offer(id, grantID, proved)
 	default:
-		m, answer := message{Action: "request", GrantID: grantID, Terms: terms}, &accepted{}
-		if secret != "" {
-			if m.Proof, err = proofOf(accessKey(secret, e.pairing.ID), e.pairing.SharedKey, grantID); err != nil {
-				return Node{}, err
-			}
-		}
+		m, answer := message{Action: "request", GrantID: grantID, Terms: terms, Proof: proved}, &accepted{}
 		if err := s.send(ctx, e.pairing, m, answer); err != nil {
 			return Node{}, err
 		}

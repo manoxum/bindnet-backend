@@ -14,6 +14,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/proof"
 	"bindnet/backend/internal/remotecontrol/sound"
 )
 
@@ -223,17 +224,17 @@ func TestPasswordGivesControlWithoutAsking(t *testing.T) {
 
 	// Um pedido com senha ja usado nao reabre o que foi encerrado.
 	shared := strings.Repeat("ab", 32)
-	proof, err := proofOf(accessKey("senha-certa-1", pairID), shared, theirs.Grant.ID)
+	proved, err := proof.Of(proof.Key("senha-certa-1", pairID), shared, theirs.Grant.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	used := message{Action: "request", GrantID: theirs.Grant.ID, Terms: terms, Proof: proof}
+	used := message{Action: "request", GrantID: theirs.Grant.ID, Terms: terms, Proof: proved}
 	if _, err := b.End(ctx, pairID); err != nil {
 		t.Fatal(err)
 	}
 	p := pairing.Pairing{ID: pairID, State: pairing.StateActive, PeerName: "outro", SharedKey: shared}
 	// Um no antigo, com a prova que se podia adivinhar, nao entra nem conta como erro.
-	if _, err := b.receive(ctx, p, message{Action: "request", GrantID: newGrantID(), Terms: terms, OldProof: proof}); err == nil || err.(refusal).status != http.StatusUpgradeRequired {
+	if _, err := b.receive(ctx, p, message{Action: "request", GrantID: newGrantID(), Terms: terms, OldProof: proved}); err == nil || err.(refusal).status != http.StatusUpgradeRequired {
 		t.Fatalf("prova antiga: %v", err)
 	}
 	if _, err := b.receive(ctx, p, used); err == nil || node(t, b).State == StateActive {

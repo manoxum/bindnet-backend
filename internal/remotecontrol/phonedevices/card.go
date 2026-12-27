@@ -74,4 +74,6 @@ func (w Wish) valid() error {
 type turns struct {
 	stop int
 	wish Wish
+	// ask e proof acompanham um pedido feito com a senha do celular.
+	ask, proof string
 }

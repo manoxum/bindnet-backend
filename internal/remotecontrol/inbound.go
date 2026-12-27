@@ -22,16 +22,20 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 	if m.Action == "request" && m.OldProof != "" && m.Proof == "" {
 		return given, refusal{http.StatusUpgradeRequired, "atualize este Bindnet (ou app) para entrar com a senha, ou peça sem senha"}
 	}
-	unlocked := m.Action == "request" && m.Proof != "" && s.kind == Control
+	unlocked := m.Action == "request" && m.Proof != ""
 	if unlocked {
-		if terms.Mode != ModeReceive {
+		if s.kind == Control && terms.Mode != ModeReceive {
 			return given, refusal{http.StatusBadRequest, "a senha só dá acesso para controlar este computador"}
 		}
 		screen, err := s.checkPassword(ctx, p, m.GrantID, m.Proof)
 		if err != nil {
 			return given, err
 		}
-		terms.Screen = terms.Screen && screen
+		// Mostrar o ecra daqui no outro no e ve-lo; receber o dele nao.
+		if s.kind == Display && terms.Mode != ModeReceive && !screen {
+			return given, refusal{http.StatusForbidden, "a senha deste nó não inclui ver o ecrã; peça sem senha"}
+		}
+		terms.Screen = s.kind == Display || terms.Screen && screen
 	}
 	stale := refusal{http.StatusConflict, "este pedido de controle já não vale"}
 	title, text := "", ""
@@ -73,7 +77,7 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			if unlocked {
 				g.activate(terms, "left", time.Now())
 				given = accepted{true, g.Terms}
-				title, text = "🖱️ Acesso remoto com senha", p.PeerName+" passou a controlar este computador com a senha."
+				title, text = s.kind.title("Entrou com senha: "), p.PeerName+" não precisou de confirmação."
 			}
 		case "accept":
 			if g.State == StateActive && g.ID == m.GrantID {

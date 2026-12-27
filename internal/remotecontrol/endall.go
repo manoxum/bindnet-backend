@@ -29,8 +29,11 @@ type EndedAll struct {
 // Uma falha num no nao poupa os outros.
 func (s *Service) EndAll(ctx context.Context) (EndedAll, error) {
 	out := EndedAll{Nodes: []string{}}
+	// Os dois: um pedido com senha a meio, de qualquer tipo, tem de dar por ela apagada.
 	s.saving.Lock()
+	s.display.saving.Lock()
 	result, failure := s.db.ExecContext(ctx, `DELETE FROM mesh_remote_password`)
+	s.display.saving.Unlock()
 	s.saving.Unlock()
 	if failure == nil {
 		count, _ := result.RowsAffected()

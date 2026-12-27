@@ -72,12 +72,13 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 		switch action {
 		case "request":
 			var body struct {
-				Minutes int `json:"minutes"`
+				Minutes  int    `json:"minutes"`
+				Password string `json:"password"`
 			}
 			if !decode(w, r, &body) {
 				return
 			}
-			grant, err = s.Ask(r.Context(), id, device, body.Minutes)
+			grant, err = s.Ask(r.Context(), id, device, body.Minutes, body.Password)
 		case "stop":
 			grant, err = s.Stop(r.Context(), id, device)
 		case "end":

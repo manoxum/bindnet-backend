@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/proof"
 )
 
 // AccessPassword e uma senha central, sem o segredo.
@@ -109,7 +110,7 @@ func (s *Service) SavePassword(ctx context.Context, id string, in PasswordInput)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO mesh_remote_password (pairing_id, access_key, screen, password_id)
 			VALUES ($1::uuid, $2, $3, $4::uuid) ON CONFLICT (pairing_id) DO UPDATE SET access_key = EXCLUDED.access_key,
 			screen = EXCLUDED.screen, password_id = EXCLUDED.password_id, failures = 0, locked_until = NULL,
-			updated_at = CURRENT_TIMESTAMP`, node, hex.EncodeToString(accessKey(secret, node)), out.Screen, out.ID); err != nil {
+			updated_at = CURRENT_TIMESTAMP`, node, hex.EncodeToString(proof.Key(secret, node)), out.Screen, out.ID); err != nil {
 			return out, err
 		}
 	}
