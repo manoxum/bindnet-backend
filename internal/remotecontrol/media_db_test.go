@@ -17,14 +17,14 @@ func TestMediaPerSession(t *testing.T) {
 	ctx := context.Background()
 	a, b, _, _ := pair(t)
 	once(t, a, b)
-	if a.throughGateway(ctx, pairID) {
-		t.Fatal("por defeito o controle não passa pela internet")
+	if got := a.presentation(ctx, pairID); got != (level{open: true}) {
+		t.Fatal("por defeito o gateway só apresenta", got)
 	}
 	rules := media.Rules{Services: []string{"network"}, Control: []string{"usb", "gateway"}, Display: []string{"bluetooth"}}
 	if _, _, err := a.SetMedia(ctx, pairID, rules); err != nil {
 		t.Fatal(err)
 	}
-	if !a.throughGateway(ctx, pairID) || b.throughGateway(ctx, pairID) {
+	if !a.presentation(ctx, pairID).data || b.presentation(ctx, pairID).data {
 		t.Fatal("a escolha é de cada nó")
 	}
 	nodes, err := a.AgentNodes(ctx)
@@ -38,7 +38,7 @@ func TestMediaPerSession(t *testing.T) {
 		t.Fatal("aceitou uma sessão sem nenhum meio")
 	}
 	// A internet aceite para o ecra nao abre o controle, que ja acabou.
-	if _, err := a.End(ctx, pairID); err != nil || a.throughGateway(ctx, pairID) {
+	if _, err := a.End(ctx, pairID); err != nil || a.presentation(ctx, pairID).open {
 		t.Fatal("sem sessão ativa não há gateway", err)
 	}
 }
@@ -75,7 +75,7 @@ func TestGatewayCarriesTheAgent(t *testing.T) {
 	dialer := pipeDialer{make(chan net.Conn, 1)}
 
 	a.SetStatus(json.RawMessage(`{"nodes":{"` + pairID + `":{"connected":true}}}`))
-	if len(a.unreached(ctx)) != 0 {
+	if len(a.unreached(ctx, map[string]attempt{})) != 0 {
 		t.Fatal("com canal direto não se usa a internet")
 	}
 	a.SetStatus(json.RawMessage(`{"nodes":{"` + pairID + `":{"connected":false}}}`))
@@ -95,7 +95,7 @@ func TestGatewayCarriesTheAgent(t *testing.T) {
 	if _, err := io.ReadFull(far, got); err != nil || string(got) != "ola" {
 		t.Fatalf("%q %v", got, err)
 	}
-	if len(a.unreached(ctx)) != 0 {
+	if len(a.unreached(ctx, map[string]attempt{})) != 0 {
 		t.Fatal("já há uma ligação aberta")
 	}
 	rules.Control = []string{"network"}

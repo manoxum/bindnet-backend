@@ -10,27 +10,31 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/media"
 )
 
-// gatewayRest: depois de o outro no recusar, nao se insiste.
-const gatewayRest = time.Minute
+// gatewayRest: depois de uma tentativa nao se insiste. Se o canal so serve para
+// apresentar, cada falha seguida dobra a espera ate 2^maxBackoff vezes.
+const (
+	gatewayRest = time.Minute
+	maxBackoff  = 3
+)
 
 // Dialer abre uma ligacao de bytes ao outro no pelo gateway dele.
 type Dialer interface {
 	DialPeer(ctx context.Context, p pairing.Pairing, suffix, name string) (io.ReadWriteCloser, error)
 }
 
-// RunGateway procura pela internet os computadores que nenhum canal direto
-// alcanca. O celular liga-se ele proprio.
+// RunGateway procura pela internet os computadores que nenhum canal
+// alcanca, tambem para lhes voltar a apresentar a internet direta quando cai.
+// O celular liga-se ele proprio.
 func (s *Service) RunGateway(ctx context.Context, dialer Dialer, interval time.Duration) {
-	rest := map[string]time.Time{}
+	pace := map[string]attempt{}
 	for {
-		for _, p := range s.unreached(ctx) {
-			if time.Now().Before(rest[p.ID]) {
-				continue
+		for _, c := range s.unreached(ctx, pace) {
+			if due(pace, c, time.Now()) {
+				go s.reach(ctx, dialer, c.pairing)
 			}
-			rest[p.ID] = time.Now().Add(gatewayRest)
-			go s.reach(ctx, dialer, p)
 		}
 		select {
 		case <-ctx.Done():
@@ -40,11 +44,40 @@ func (s *Service) RunGateway(ctx context.Context, dialer Dialer, interval time.D
 	}
 }
 
-// unreached lista os computadores com uma sessao que aceita a internet, com
-// gateway conhecido e sem nenhum canal, segundo o agente.
-func (s *Service) unreached(ctx context.Context) []pairing.Pairing {
+type attempt struct {
+	at     time.Time
+	misses int
+}
+
+type candidate struct {
+	pairing pairing.Pairing
+	data    bool // o canal pelo gateway pode levar a sessao
+}
+
+// due diz se ja se pode tentar de novo, e conta a tentativa.
+func due(pace map[string]attempt, c candidate, now time.Time) bool {
+	last, wait := pace[c.pairing.ID], gatewayRest
+	if !c.data {
+		wait <<= min(max(last.misses-1, 0), maxBackoff)
+	}
+	if now.Sub(last.at) < wait {
+		return false
+	}
+	pace[c.pairing.ID] = attempt{now, last.misses + 1}
+	return true
+}
+
+// unreached lista os computadores que o gateway pode apresentar, com gateway
+// conhecido e sem nenhum canal, segundo o agente. Quem ja tem um canal que nao
+// e o do gateway volta a contar do zero.
+func (s *Service) unreached(ctx context.Context, pace map[string]attempt) []candidate {
 	var seen struct {
-		Nodes map[string]agentNodeStatus `json:"nodes"`
+		Nodes map[string]struct {
+			Connected bool `json:"connected"`
+			Links     []struct {
+				Kind string `json:"kind"`
+			} `json:"links"`
+		} `json:"nodes"`
 	}
 	if json.Unmarshal(s.Status(), &seen) != nil {
 		return nil
@@ -53,16 +86,24 @@ func (s *Service) unreached(ctx context.Context) []pairing.Pairing {
 	if err != nil {
 		return nil
 	}
-	found := []pairing.Pairing{}
+	found := []candidate{}
 	for _, e := range entries {
-		status, known := seen.Nodes[e.pairing.ID]
+		id := e.pairing.ID
+		status, known := seen.Nodes[id]
+		for _, link := range status.Links {
+			if link.Kind != media.Gateway {
+				delete(pace, id)
+			}
+		}
 		s.mu.Lock()
-		open := s.bridges[e.pairing.ID+"in"] != nil || s.bridges[e.pairing.ID+"out"] != nil
+		open := s.bridges[id+"in"] != nil || s.bridges[id+"out"] != nil
 		s.mu.Unlock()
-		if !known || status.Connected || open || e.pairing.Mobile || e.pairing.PeerGateway == "" || !s.throughGateway(ctx, e.pairing.ID) {
+		if !known || status.Connected || open || e.pairing.Mobile || e.pairing.PeerGateway == "" {
 			continue
 		}
-		found = append(found, e.pairing)
+		if level := s.presentation(ctx, id); level.open {
+			found = append(found, candidate{e.pairing, level.data})
+		}
 	}
 	return found
 }

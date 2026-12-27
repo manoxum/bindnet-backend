@@ -35,7 +35,8 @@ func (s *Inbound) Status(ctx context.Context, r *http.Request, id string) (proto
 			message.OfferEnabled, message.OfferServices, message.OfferReshare = false, []string{}, []string{}
 		}
 		if rules, err := media.Get(ctx, s.DB, p.ID); err == nil {
-			message.OfferMedia = rules.Services
+			// O app antigo ignora o nome novo; um Bindnet antigo nao (media.Offered).
+			message.OfferMedia = media.Offered(rules.Services, p.Mobile || r.Header.Get(protocol.HeaderMedia) == protocol.MediaKnown)
 		}
 		// Calar a repartilha por uma falha daqui faria deste no um antigo, e o
 		// outro largava tudo: falhar deixa-o com o que ja sabia.

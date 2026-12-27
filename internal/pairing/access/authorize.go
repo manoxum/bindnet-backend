@@ -52,7 +52,13 @@ func mediumOf(r *http.Request) string {
 // accepts: o dono deixa usar os servicos por este meio.
 func (s *Gate) accepts(ctx context.Context, id, medium string) bool {
 	rules, err := media.Get(ctx, s.DB, id)
-	return err == nil && (medium == "" || slices.Contains(rules.Services, medium))
+	return err == nil && allows(rules.Services, medium)
+}
+
+// allows: a internet direta nunca e o meio de um pedido HTTP (quem a usa e o
+// agente), por isso aceita-la nao abre a rede local nem o gateway.
+func allows(services []string, medium string) bool {
+	return medium == "" || medium != media.P2P && slices.Contains(services, medium)
 }
 
 func holdsToken(p model.Pairing, token string) bool {

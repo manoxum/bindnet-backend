@@ -55,14 +55,15 @@ func PeerServices(ctx context.Context, db *sql.DB) (map[string][]string, error) 
 		if err := rows.Scan(&id, &services); err != nil {
 			return nil, err
 		}
-		found[id] = parse(services, Default().Services)
+		// Estragada vale o de um no antigo, que nao tem a internet direta.
+		found[id] = parse(services, without(all, P2P))
 	}
 	return found, rows.Err()
 }
 
 // SavePeerServices guarda o que o outro no disse e informa se mudou.
 func SavePeerServices(ctx context.Context, db *sql.DB, id string, services []string) (bool, error) {
-	cleaned, err := clean(services)
+	cleaned, err := clean(Known(services))
 	if err != nil { // um Bindnet antigo nao o diz: aceita por todos
 		cleaned = nil
 	}

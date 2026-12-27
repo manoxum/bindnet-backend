@@ -1,8 +1,9 @@
 package remotecontrol
 
-// O controle e o ecra externo pela internet: bytes ja cifrados entre os dois
-// agentes, levados pelo gateway de um dos nos. So com o meio «gateway» aceite
-// numa sessao ativa; o backend nao os consegue ler.
+// O canal entre os dois agentes pelo gateway de um dos nos: bytes ja cifrados,
+// que o backend nao consegue ler. Com o meio «gateway» aceite leva a sessao; so
+// com a internet direta («p2p») serve para os apresentar, e o agente e o app
+// nao deixam passar mais nada (docs/SoT/remote-control.md).
 
 import (
 	"context"
@@ -10,12 +11,10 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
 	"bindnet/backend/internal/pairing"
-	"bindnet/backend/internal/pairing/media"
 )
 
 const (
@@ -33,17 +32,6 @@ const (
 	gatewayAnswer = "BNGW\x00"
 	gatewayDial   = "BNGW\x01"
 )
-
-// throughGateway diz se alguma sessao ativa com o no aceita a internet aqui.
-func (s *Service) throughGateway(ctx context.Context, id string) bool {
-	for _, kind := range []*Service{s, s.display} {
-		e, err := kind.find(ctx, id)
-		if err == nil && newNode(e.pairing, e.grant, time.Now()).State == StateActive && slices.Contains(kind.accepted(e.grant.Media), media.Gateway) {
-			return true
-		}
-	}
-	return false
-}
 
 func dialAgent(ctx context.Context, preamble string) (net.Conn, error) {
 	conn, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", agentAddress)
@@ -67,7 +55,7 @@ func registerGateway(mux *http.ServeMux, s *Service, pairings *pairing.Service) 
 		case !strings.EqualFold(r.Header.Get("Upgrade"), agentUpgrade):
 			http.Error(w, "pedido inválido", http.StatusBadRequest)
 			return
-		case !s.throughGateway(r.Context(), p.ID):
+		case !s.presentation(r.Context(), p.ID).open:
 			http.Error(w, "este computador não aceita esta sessão pela internet", http.StatusForbidden)
 			return
 		}
@@ -97,8 +85,8 @@ func registerGateway(mux *http.ServeMux, s *Service, pairings *pairing.Service) 
 // bridge e uma ligacao pelo gateway em curso.
 type bridge struct{ close func() }
 
-// carry copia nos dois sentidos ate um lado fechar ou o meio deixar de ser
-// aceite. Uma ligacao nova do mesmo no, no mesmo sentido (way), substitui a
+// carry copia nos dois sentidos ate um lado fechar, o canal deixar de ser
+// aceite, ou o que ele pode levar mudar (assim volta a abrir de novo). Uma ligacao nova do mesmo no, no mesmo sentido (way), substitui a
 // anterior; com uma em cada sentido, os agentes ficam so com uma.
 func (s *Service) carry(parent context.Context, id, way string, agent, peer io.ReadWriteCloser) {
 	ctx, cancel := context.WithCancel(parent)
@@ -117,6 +105,7 @@ func (s *Service) carry(parent context.Context, id, way string, agent, peer io.R
 		}
 		s.mu.Unlock()
 	}()
+	opened := s.presentation(ctx, id)
 	go func() { _, _ = io.Copy(agent, peer); cancel() }()
 	go func() { _, _ = io.Copy(peer, agent); cancel() }()
 	for {
@@ -126,7 +115,7 @@ func (s *Service) carry(parent context.Context, id, way string, agent, peer io.R
 			peer.Close()
 			return
 		case <-time.After(gatewayRecheck):
-			if !s.throughGateway(ctx, id) {
+			if now := s.presentation(ctx, id); !now.open || now != opened {
 				cancel()
 			}
 		}

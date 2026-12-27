@@ -10,6 +10,7 @@ import (
 	"bindnet/backend/internal/meshtunnel/tunnels"
 	"bindnet/backend/internal/meshtunnel/zones"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/media"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
@@ -69,5 +70,16 @@ func TestRelayedServicesGetATunnelThroughThePeer(t *testing.T) {
 	exec(`UPDATE mesh_pairings SET peer_ca = ''`)
 	if none, err := s.complete(context.Background(), nil, allowed, true); err != nil || len(none) != 0 {
 		t.Fatalf("sem CA do par nao se confirma quem responde: %+v %v", none, err)
+	}
+}
+
+// A internet direta nao e um canal do nginx: so ela nao deixa rede local nem gateway.
+func TestDirectInternetIsNoTunnelEntrance(t *testing.T) {
+	tunnel := tunnels.Tunnel{Hops: []string{"10.0.0.2"}, Gateway: "https://outro.exemplo"}
+	if got := reachable(tunnel, []string{media.P2P}); got.Hops != nil || got.Gateway != "" {
+		t.Fatal(got)
+	}
+	if got := reachable(tunnel, []string{media.P2P, media.Network}); got.Hops == nil || got.Gateway != "" {
+		t.Fatal(got)
 	}
 }

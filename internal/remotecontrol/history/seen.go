@@ -24,7 +24,7 @@ var (
 	knownKinds      = []string{Control, Display}
 	knownDirections = []string{In, Out}
 	knownUses       = []string{"control", "image", "sound", "files"}
-	knownMedia      = []string{"network", "usb", "bluetooth", "gateway"}
+	knownMedia      = []string{"network", "usb", "bluetooth", "gateway", "p2p"}
 )
 
 // Activity e uma sessao em uso agora, segundo o agente.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/remotecontrol/sound"
+	"bindnet/backend/internal/remotecontrol/stun"
 )
 
 const (
@@ -113,9 +114,13 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
+		server, err := stun.Load(ctx, s.db)
+		if err != nil {
+			return nil, err
+		}
 		tunnels := agentTunnels(entries, time.Now())
-		if current := tagOf(nodes, screens, tunnels, group); current != tag || !time.Now().Before(deadline) {
-			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group})
+		if current := tagOf(nodes, screens, tunnels, group, server); current != tag || !time.Now().Before(deadline) {
+			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server})
 		}
 		select {
 		case <-ctx.Done():

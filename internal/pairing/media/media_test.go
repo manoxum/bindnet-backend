@@ -18,11 +18,17 @@ func TestRulesNeedOneMediumPerSession(t *testing.T) {
 	}
 }
 
-// O rato e o teclado nunca passam pela internet sem o dono o escolher.
-func TestDefaultKeepsControlOffTheInternet(t *testing.T) {
+// O rato e o teclado nunca passam pelo gateway sem o dono o escolher; a
+// internet direta vem aceite nas tres sessoes.
+func TestDefaultKeepsControlOffTheGateway(t *testing.T) {
 	rules := Default()
 	if slices.Contains(rules.Control, Gateway) || slices.Contains(rules.Display, Gateway) || !slices.Contains(rules.Services, Gateway) {
 		t.Fatal(rules)
+	}
+	for _, list := range [][]string{rules.Services, rules.Control, rules.Display} {
+		if !slices.Contains(list, P2P) {
+			t.Fatal("sem internet direta", rules)
+		}
 	}
 	if got := parse("lixo", rules.Control); !slices.Equal(got, rules.Control) {
 		t.Fatal(got)
@@ -36,5 +42,26 @@ func TestMediumOfAnAddress(t *testing.T) {
 		if got := Of(address); got != kind {
 			t.Errorf("%s: %s", address, got)
 		}
+	}
+}
+
+// A internet direta nao e um meio local; um meio de um no mais novo ignora-se.
+func TestDirectInternetIsNotALocalMedium(t *testing.T) {
+	if Direct([]string{P2P}) || Direct([]string{P2P, Gateway}) || !Direct([]string{P2P, Network}) {
+		t.Fatal("p2p contou como meio local")
+	}
+	if got := Known([]string{"satelite", P2P, USB}); !slices.Equal(got, []string{P2P, USB}) {
+		t.Fatal(got)
+	}
+}
+
+// Um Bindnet antigo recebe a lista que ja percebia.
+func TestOfferedMediaByPeer(t *testing.T) {
+	services := []string{P2P, Gateway, Network}
+	if got := Offered(services, false); !slices.Equal(got, []string{Gateway, Network}) {
+		t.Fatal("antigo:", got)
+	}
+	if got := Offered(services, true); !slices.Equal(got, services) {
+		t.Fatal("novo:", got)
 	}
 }

@@ -10,13 +10,14 @@ import (
 
 // Meios. O agente e o app usam os mesmos nomes.
 const (
+	P2P       = "p2p"     // internet direta entre os dois nos; o gateway so os apresenta
 	Gateway   = "gateway" // internet, pelo gateway publico
 	Network   = "network" // rede local, com ou sem fio
 	USB       = "usb"
 	Bluetooth = "bluetooth"
 )
 
-var all = []string{Gateway, Network, USB, Bluetooth}
+var all = []string{P2P, Gateway, Network, USB, Bluetooth}
 
 // Rules sao os meios aceites em cada sessao.
 type Rules struct {
@@ -25,10 +26,14 @@ type Rules struct {
 	Display  []string `json:"display"`
 }
 
-// Default: os servicos por todos os meios; o rato, o teclado e o ecra so
-// passam pela internet se o dono o pedir.
+// Default: os servicos por todos os meios; o rato, o teclado e o ecra nao
+// passam pelo gateway se o dono o nao pedir, mas vao pela internet direta.
 func Default() Rules {
-	return Rules{Services: slices.Clone(all), Control: slices.Clone(all[1:]), Display: slices.Clone(all[1:])}
+	return Rules{Services: slices.Clone(all), Control: without(all, Gateway), Display: without(all, Gateway)}
+}
+
+func without(list []string, name string) []string {
+	return slices.DeleteFunc(slices.Clone(list), func(item string) bool { return item == name })
 }
 
 // Clean ordena e confere. Cada sessao precisa de pelo menos um meio: para
@@ -62,6 +67,15 @@ func clean(list []string) ([]string, error) {
 	return cleaned, nil
 }
 
+// Offered e a lista a anunciar a quem usa os servicos: sem a internet direta
+// para quem nao a conhece (um Bindnet antigo deitava a lista inteira fora).
+func Offered(services []string, knowsP2P bool) []string {
+	if knowsP2P {
+		return services
+	}
+	return without(services, P2P)
+}
+
 // parse le uma coluna; vazia (ou estragada) vale o valor por defeito.
 func parse(value string, fallback []string) []string {
 	list, err := clean(strings.FieldsFunc(value, func(r rune) bool { return r == ',' }))
@@ -71,7 +85,14 @@ func parse(value string, fallback []string) []string {
 	return list
 }
 
-// Direct diz se a lista deixa entrar por algum meio sem ser a internet.
+// Direct diz se a lista deixa entrar por algum meio sem ser a internet (nem
+// pelo gateway nem a direta).
 func Direct(list []string) bool {
-	return slices.ContainsFunc(list, func(name string) bool { return name != Gateway })
+	return slices.ContainsFunc(list, func(name string) bool { return name != Gateway && name != P2P })
+}
+
+// Known fica so com os meios que este Bindnet conhece: um no mais novo pode
+// anunciar outros, e isso nao pode apagar a escolha dele.
+func Known(list []string) []string {
+	return slices.DeleteFunc(slices.Clone(list), func(name string) bool { return !slices.Contains(all, name) })
 }

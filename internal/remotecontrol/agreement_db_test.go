@@ -185,7 +185,7 @@ func TestAgentWakes(t *testing.T) {
 		_, _ = a.SetLayout(ctx, pairID, Layout{Enabled: false, Side: "left"})
 	}()
 	start := time.Now()
-	if _, err := a.WaitAgentNodes(ctx, tagOf(nodes, Screens{}, []AgentTunnel{}, sound.Group{Outputs: []string{}, Nodes: []string{}})); err != nil || time.Since(start) > time.Second {
+	if _, err := a.WaitAgentNodes(ctx, tagOf(nodes, Screens{}, []AgentTunnel{}, sound.Group{Outputs: []string{}, Nodes: []string{}}, "stun.cloudflare.com:3478")); err != nil || time.Since(start) > time.Second {
 		t.Fatal(err, time.Since(start))
 	}
 }

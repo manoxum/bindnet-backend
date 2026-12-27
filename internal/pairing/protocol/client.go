@@ -16,6 +16,14 @@ import (
 	"bindnet/backend/internal/pairing/signing"
 )
 
+// HeaderMedia diz que meios novos quem pergunta conhece. Um Bindnet anterior
+// a internet direta deitava fora a lista inteira ao ver um nome novo, por isso
+// so se lhe anuncia o que ele conhece.
+const (
+	HeaderMedia = "X-Bindnet-Media"
+	MediaKnown  = "p2p"
+)
+
 // PeerError e uma resposta HTTP de erro do outro no (o status decide se o
 // emparelhamento acabou do outro lado: 401/403/404/410).
 type PeerError struct {
@@ -66,6 +74,7 @@ func CallChannel(ctx context.Context, channel, panelPort, method, suffix string,
 	}
 	netaddr.ApplyHost(request)
 	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set(HeaderMedia, MediaKnown)
 	if sharedKey != "" {
 		timestamp := time.Now().Unix()
 		request.Header.Set(signing.HeaderPairingID, pairingID)
