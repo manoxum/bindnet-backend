@@ -11,6 +11,7 @@ import (
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -18,7 +19,9 @@ import (
 func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.RequestMessage) (protocol.IdentityMessage, int, error) {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
-	if err := protocol.ValidateRequest(&m); err != nil {
+	if err := protocol.ValidateRequest(&m); errors.Is(err, model.ErrOldPeer) {
+		return protocol.IdentityMessage{}, http.StatusUpgradeRequired, err
+	} else if err != nil {
 		return protocol.IdentityMessage{}, http.StatusBadRequest, err
 	}
 	me, err := s.Identity(ctx)
@@ -30,6 +33,14 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 	}
 	if active, err := s.ActiveWith(ctx, m.Fingerprint); err != nil || active {
 		return protocol.IdentityMessage{}, http.StatusConflict, errors.New("já existe um emparelhamento ativo com este Bindnet; revogue-o antes de pedir outro")
+	}
+	secret := ""
+	if m.InviteProof != "" {
+		// Com o QR nao ha codigo a comparar: a prova confere ou o pedido nao entra.
+		phone, ok := signing.Party{PublicKey: m.PublicKey, Fingerprint: m.Fingerprint, CA: m.CA}, false
+		if secret, ok = s.Invites.Take(m.ID, phone, m.InviteProof, time.Now()); !ok || !m.Mobile {
+			return protocol.IdentityMessage{}, http.StatusForbidden, errors.New("este QR já foi usado ou passou do prazo; mostre um novo no computador")
+		}
 	}
 	if err := store.SupersedeIncoming(ctx, s.DB, m.Fingerprint); err != nil {
 		return protocol.IdentityMessage{}, http.StatusInternalServerError, err
@@ -43,7 +54,8 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 	p := model.Pairing{ID: m.ID, Role: model.RoleReceiver, State: model.StatePendingIn, PeerFingerprint: m.Fingerprint, PeerName: m.NodeName,
 		Channels: []string{}, PeerGateway: m.Gateway, PeerCA: m.CA, PeerPublicKey: m.PublicKey,
 		OfferEnabled: m.Consume, OfferServices: []string{}, PeerOfferEnabled: m.OfferEnabled,
-		PeerOfferServices: m.OfferServices, PeerOfferReshare: m.OfferReshare, PeerExpiresAt: m.ExpiresAt, Mobile: m.Mobile}
+		PeerOfferServices: m.OfferServices, PeerOfferReshare: m.OfferReshare, PeerExpiresAt: m.ExpiresAt, Mobile: m.Mobile,
+		Handshake: model.Handshake{Commitment: m.Commitment, Invite: secret}}
 	// Pelo gateway o IP visto e o do proxy deste no: nao e canal do outro.
 	// Um celular nao recebe ligacoes: o IP dele nunca e canal.
 	if ip := net.ParseIP(remoteIP); ip != nil && !netaddr.IsHostOwn(ip) && !m.Mobile {
@@ -59,5 +71,5 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 		return protocol.IdentityMessage{}, http.StatusInternalServerError, err
 	}
 	s.Emit("🤝 Pedido de emparelhamento", p.PeerName+" quer emparelhar com este Bindnet. Aceite ou recuse em Bindnets.", true)
-	return protocol.IdentityMessage{Fingerprint: me.Fingerprint, NodeName: me.NodeName}, http.StatusOK, nil
+	return protocol.IdentityMessage{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Protocol: signing.ProtocolVersion}, http.StatusOK, nil
 }

@@ -82,8 +82,8 @@ func (r *rig) entrance(name, channel, source string) http.Handler {
 }
 
 func newRig(t *testing.T) *rig {
-	r, ctx := &rig{}, t.Context()
-	authority := sealedtest.New(t)
+	r, ctx, authority := &rig{}, t.Context(), sealedtest.New(t)
+	roles := map[**side]string{&r.a: "issuer", &r.b: "receiver"} // a assinatura de um nao serve ao outro
 	for name, one := range map[string]**side{"BINDNET_TEST_DATABASE_URL_A": &r.a, "BINDNET_TEST_DATABASE_URL_B": &r.b} {
 		if os.Getenv(name) == "" {
 			t.Skip(name + " nao definido")
@@ -94,7 +94,7 @@ func newRig(t *testing.T) *rig {
 		}
 		t.Cleanup(func() { db.Close() })
 		run(t, db, `DELETE FROM mesh_pairings`)
-		run(t, db, `INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name, shared_key, peer_ca) VALUES ($1::uuid, 'issuer', 'active', 'cccccccccccccccc', 'outro', $2, $3)`, pairID, sharedKey, authority.PEM)
+		run(t, db, `INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name, shared_key, peer_ca) VALUES ($1::uuid, $4, 'active', 'cccccccccccccccc', 'outro', $2, $3)`, pairID, sharedKey, authority.PEM, roles[one])
 		s := &side{db: db, pairings: pairing.NewService(db, "", nil)}
 		s.folders = folders.NewService(db, s.pairings)
 		s.direct = meshdirect.New(s.pairings, func() json.RawMessage { return status(r.up.Load()) }, func(context.Context) bool { return true })

@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/signing"
 )
@@ -92,7 +93,7 @@ func (l *Line) RoundTrip(r *http.Request) (*http.Response, error) {
 // Modern diz se o outro no confere os tokens presos a ligacao. A resposta vem por
 // dentro do TLS conferido: ninguem pelo caminho o pode fazer passar por antigo.
 func (l *Line) Modern(ctx context.Context) (bool, error) {
-	if l.all.Known(l.id) {
+	if l.all.Known(model.Pairing{ID: l.id}) {
 		return true, nil
 	}
 	l.mu.Lock()

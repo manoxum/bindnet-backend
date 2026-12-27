@@ -3,57 +3,54 @@ package reconcile
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
 
-// remoteEnd traduz o estado do outro lado num fim local (ou "").
-var remoteEnd = map[string]map[string]string{
-	model.StatePendingOut: {model.StateDeclinedLocal: model.StateDeclinedRemote, model.StateCancelledRemote: model.StateCancelledLocal},
-	model.StatePendingIn:  {model.StateCancelledLocal: model.StateCancelledRemote, model.StateDeclinedRemote: model.StateDeclinedLocal},
-	model.StateActive:     {model.StateRevokedLocal: model.StateRevokedRemote, model.StateRevokedRemote: model.StateRevokedRemote},
-}
-
 func (s *Reconciler) syncPairing(ctx context.Context, p model.Pairing) bool {
 	channels := netaddr.Ordered(p)
-	if strings.HasPrefix(p.LastError, model.NoticePending) {
+	switch {
+	case p.ConfirmExpired(time.Now()):
+		return s.expireConfirm(ctx, p, channels)
+	case len(channels) == 0: // um celular nao se consulta: e ele que pergunta
+		return false
+	case strings.HasPrefix(p.LastError, model.NoticePending):
 		return s.retryNotice(ctx, p, channels)
 	}
-	ends, watched := remoteEnd[p.State]
-	if !watched || len(channels) == 0 {
-		return false
+	switch p.State {
+	case model.StatePendingOut, model.StatePendingIn:
+		return s.syncPending(ctx, p, channels)
+	case model.StateConfirming:
+		return s.syncConfirming(ctx, p, channels)
+	case model.StateActive:
+		return s.syncActive(ctx, p, channels)
 	}
-	key := ""
-	if p.State == model.StateActive {
-		key = p.SharedKey
-	}
+	return false
+}
+
+// syncActive copia o que o outro lado diz de um emparelhamento ativo. Tudo, o fim
+// incluido, so conta com a assinatura dele: uma recusa ou uma resposta sem ela
+// pode ser de quem esta no meio, e apenas deixa o no como «sem resposta».
+func (s *Reconciler) syncActive(ctx context.Context, p model.Pairing, channels []string) bool {
 	var remote protocol.StatusMessage
-	err := protocol.CallPeer(ctx, channels, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p.ID, key, &remote)
-	if protocol.PeerGone(err) && !s.peerIsExpected(ctx, p, channels) {
-		err = errors.New("os canais guardados respondem por outro servidor: o emparelhamento mantém-se até o reencontrar")
-	}
+	err := s.CallPeer(ctx, p, "GET", "/"+p.ID+"/status", nil, &remote)
 	if protocol.PeerGone(err) {
-		next := model.StateRevokedRemote
-		if p.State == model.StatePendingOut {
-			next = model.StateDeclinedRemote
-		} else if p.State == model.StatePendingIn {
-			next = model.StateCancelledRemote
-		}
-		_ = store.SetState(ctx, s.DB, p.ID, next, "o outro Bindnet já não reconhece este emparelhamento")
-		s.Emit("🔌 Emparelhamento terminado", p.PeerName+" já não reconhece este emparelhamento.", true)
-		return true
+		err = fmt.Errorf("quem respondeu não provou ser o outro Bindnet, por isso o emparelhamento mantém-se; se ele já o apagou, revogue-o aqui (%w)", err)
 	}
-	if err == nil && remote.Fingerprint != "" && remote.Fingerprint != p.PeerFingerprint {
+	if err == nil && remote.Fingerprint != p.PeerFingerprint {
 		err = errors.New("o canal respondeu com outro servidor (fingerprint diferente)")
 	}
 	store.TouchContact(ctx, s.DB, p.ID, err)
 	was := s.Reach.Set(p.ID, err != nil)
-	if p.State == model.StateActive && (err != nil) != was {
+	if (err != nil) != was {
 		if err != nil {
 			s.Emit("📡 "+p.PeerName+" sem resposta", "O Bindnet emparelhado deixou de responder; os serviços dele ficam indisponíveis até voltar.", true)
 		} else {
@@ -63,21 +60,23 @@ func (s *Reconciler) syncPairing(ctx context.Context, p model.Pairing) bool {
 	if err != nil {
 		return false
 	}
-	if next, ended := ends[remote.State]; ended {
-		_ = store.SetState(ctx, s.DB, p.ID, next, "")
+	switch remote.State {
+	case model.StateRevokedLocal, model.StateRevokedRemote, model.StateCancelledLocal, model.StateCancelledRemote:
+		_ = store.SetState(ctx, s.DB, p.ID, model.StateRevokedRemote, "")
 		s.Emit("🔌 Emparelhamento terminado", p.PeerName+" terminou o emparelhamento ("+remote.State+").", true)
 		return true
 	}
-	if p.State != model.StateActive || remote.State != model.StateActive {
+	if remote.State != model.StateActive {
 		return false
 	}
-	if remote.Authenticated {
-		if changed, err := media.SavePeerServices(ctx, s.DB, p.ID, remote.OfferMedia); err == nil && changed {
-			s.Changed()
-		}
-		if changed, err := s.Relay.Heard(ctx, p, remote.Relay); err == nil && changed {
-			s.Changed()
-		}
+	if remote.Protocol >= signing.ProtocolVersion && p.SignatureVersion < signing.ProtocolVersion {
+		_ = store.PinSignature(ctx, s.DB, p.ID, signing.ProtocolVersion) // falhar deixa para o proximo ciclo
+	}
+	if changed, err := media.SavePeerServices(ctx, s.DB, p.ID, remote.OfferMedia); err == nil && changed {
+		s.Changed()
+	}
+	if changed, err := s.Relay.Heard(ctx, p, remote.Relay); err == nil && changed {
+		s.Changed()
 	}
 	services, err := model.CleanServices(remote.OfferServices)
 	if err != nil {
@@ -88,16 +87,13 @@ func (s *Reconciler) syncPairing(ctx context.Context, p model.Pairing) bool {
 		return false
 	}
 	gateway := netaddr.NormalizeGateway(remote.Gateway)
-	// Os canais e a CA do outro so entram vindos de uma resposta assinada;
-	// os canais anunciados substituem os guardados (os IPs mudam).
+	// Os canais anunciados substituem os guardados (os IPs mudam).
 	channelsNow, caNow := p.Channels, p.PeerCA
-	if remote.Authenticated {
-		if announced := netaddr.WithoutOwn(netaddr.Clean(remote.Channels)); len(announced) > 0 {
-			channelsNow = announced
-		}
-		if protocol.ValidCA(remote.CA) == nil {
-			caNow = remote.CA
-		}
+	if announced := netaddr.WithoutOwn(netaddr.Clean(remote.Channels)); len(announced) > 0 {
+		channelsNow = announced
+	}
+	if protocol.ValidCA(remote.CA) == nil {
+		caNow = remote.CA
 	}
 	if remote.OfferEnabled == p.PeerOfferEnabled && strings.Join(services, ",") == strings.Join(p.PeerOfferServices, ",") && strings.Join(reshare, ",") == strings.Join(p.PeerOfferReshare, ",") &&
 		sameTime(remote.ExpiresAt, p.PeerExpiresAt) && gateway == p.PeerGateway &&

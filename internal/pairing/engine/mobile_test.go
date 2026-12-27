@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,7 @@ import (
 	"bindnet/backend/internal/pairing/mobile"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
-	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/pairtest"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
@@ -36,10 +35,9 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	mux := http.NewServeMux()
 	s.RegisterPeerRoutes(mux)
 
-	private, public, _ := signing.NewKeyPair()
-	id := model.NewID()
-	request := protocol.RequestMessage{ID: id, Fingerprint: "cccccccccccccccccccccccccccccccc", NodeName: "Pixel", DiscoverPort: "0", PublicKey: public,
-		CA: testCA(t), Consume: true, Mobile: true, OfferEnabled: true, OfferServices: []string{"nao.serve.bnet.com"}, Channels: []string{"10.0.0.9:80"}}
+	phone := pairtest.NewPhone(t, "cccccccccccccccccccccccccccccccc", model.RoleIssuer)
+	id, request := phone.ID, phone.Request("")
+	request.OfferEnabled, request.OfferServices, request.Channels = true, []string{"nao.serve.bnet.com"}, []string{"10.0.0.9:80"}
 	if _, status, err := s.Inbound.Request(ctx, "10.0.0.9", request); err != nil {
 		t.Fatal(status, err)
 	}
@@ -48,21 +46,12 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 		t.Fatalf("pedido do celular = %+v, %v", p, err)
 	}
 
-	call := func(suffix, key string) (*httptest.ResponseRecorder, []byte) {
-		path := "/api/mesh/pairing/" + id + suffix
-		r := httptest.NewRequest("GET", path, nil)
-		if key != "" {
-			now := time.Now().Unix()
-			r.Header.Set(signing.HeaderPairingID, id)
-			r.Header.Set(signing.HeaderTimestamp, strconv.FormatInt(now, 10))
-			r.Header.Set(signing.HeaderSignature, signing.Sign(key, "GET", path, now, nil))
-		}
-		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, r)
+	call := func(suffix string) (*httptest.ResponseRecorder, []byte) {
+		w := phone.Call(mux, "GET", suffix, nil)
 		return w, w.Body.Bytes()
 	}
 	readAccept := func() mobile.AcceptReply {
-		w, body := call("/accept", "")
+		w, body := call("/accept")
 		var reply mobile.AcceptReply
 		if w.Code != http.StatusOK || json.Unmarshal(body, &reply) != nil {
 			t.Fatalf("accept = %d %s", w.Code, body)
@@ -76,23 +65,27 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply := readAccept()
-	if reply.State != model.StateActive || reply.Accept == nil || strings.Join(reply.Accept.OfferServices, ",") != "app.a.bnet.com" {
+	if reply.State != model.StateConfirming || reply.Accept == nil || strings.Join(reply.Accept.OfferServices, ",") != "app.a.bnet.com" {
 		t.Fatalf("depois de aceitar = %+v", reply)
 	}
-	shared, err := signing.DeriveSharedKey(private, reply.Accept.PublicKey)
-	if err != nil {
-		t.Fatal(err)
+	phone.Learn(t, reply.Accept.Fingerprint, reply.Accept.PublicKey, reply.Accept.CA)
+	shared := phone.SharedKey
+	if authorizeAs(s, signing.Token(id, shared), "app.a.bnet.com", "10.0.0.9") {
+		t.Fatal("o celular entrou antes de o codigo ser confirmado")
 	}
-	w, body := call("/status", shared)
-	path := "/api/mesh/pairing/" + id + "/status"
-	if err := signing.Verify(shared, signing.ResponseMethod, path, w.Header().Get(signing.HeaderTimestamp), w.Header().Get(signing.HeaderSignature), body, time.Now()); err != nil {
-		t.Fatalf("status sem assinatura valida: %v (%s)", err, body)
+	confirmPhone(t, s, mux, phone, reply.Accept.Nonce)
+	if w, body := call("/status"); w.Code != http.StatusOK || !strings.Contains(string(body), `"state":"active"`) {
+		t.Fatalf("status = %d %s", w.Code, body)
 	}
-	if !authorizeAs(s, signing.Token(id, shared), "app.a.bnet.com", "10.0.0.9") || authorizeAs(s, signing.Token(id, shared), "outro.a.bnet.com", "10.0.0.9") {
+	bound := boundTo(t, phone.Pairing)
+	if !authorizeWith(s, bound, "app.a.bnet.com", "10.0.0.9") || authorizeWith(s, bound, "outro.a.bnet.com", "10.0.0.9") {
 		t.Fatal("autorizacao do token do celular errada")
 	}
-	checkServicesChannel(t, s, signing.Token(id, shared))
-	checkPhoneCertificate(t, s, mux, id, shared)
+	if authorizeAs(s, signing.Token(id, shared), "app.a.bnet.com", "10.0.0.9") {
+		t.Fatal("um celular novo entrou com o token fixo, que se copia")
+	}
+	checkServicesChannel(t, s, bound)
+	checkPhoneCertificate(t, s, mux, phone)
 	// Um nome local que nao esta exposto na malha tambem pode ser libertado; tudo
 	// inclui o que o computador passar a resolver depois.
 	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"nao.existe.com"}, nil, false, nil); err == nil {
@@ -101,7 +94,7 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"loja.local.com"}, nil, false, nil); err != nil {
 		t.Fatal(err)
 	}
-	if token := signing.Token(id, shared); !authorizeAs(s, token, "loja.local.com", "10.0.0.9") || authorizeAs(s, token, "novo.local.com", "10.0.0.9") {
+	if !authorizeWith(s, bound, "loja.local.com", "10.0.0.9") || authorizeWith(s, bound, "novo.local.com", "10.0.0.9") {
 		t.Fatal("oferta parcial errada")
 	}
 	if p, err := s.Actions.UpdateOffer(ctx, id, nil, nil, true, nil); err != nil || !p.OfferEnabled || !p.OfferAll {
@@ -109,10 +102,10 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	}
 	catalog = append(catalog, model.ResolvedName{Name: "novo.local.com", Kind: model.NameLocal, Subdomains: true})
 	s.Node.Auth.Clear()
-	if token := signing.Token(id, shared); !authorizeAs(s, token, "a.novo.local.com", "10.0.0.9") || authorizeAs(s, token, "x.loja.local.com", "10.0.0.9") {
+	if !authorizeWith(s, bound, "a.novo.local.com", "10.0.0.9") || authorizeWith(s, bound, "x.loja.local.com", "10.0.0.9") {
 		t.Fatal("tudo devia seguir o que o computador resolve")
 	}
-	if _, body := call("/status", shared); !strings.Contains(string(body), `"loja.local.com","novo.local.com"`) {
+	if _, body := call("/status"); !strings.Contains(string(body), `"loja.local.com","novo.local.com"`) {
 		t.Fatalf("status sem os nomes todos: %s", body)
 	}
 	if s.Reconciler.SyncOnce(ctx) {
@@ -127,11 +120,28 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	if p, err := store.Get(ctx, s.Node.DB, id); err != nil || p.OfferEnabled || p.State != model.StateActive || p.Offers("loja.local.com") {
 		t.Fatalf("a oferta devia ter acabado: %+v %v", p, err)
 	}
+	cut := waitForChange(t, mux, phone)
 	ended, err := s.Actions.End(ctx, id)
 	if err != nil || ended.State != model.StateRevokedLocal || ended.LastError != "" {
 		t.Fatalf("revogar = %+v, %v", ended, err)
 	}
-	if _, body := call("/status", shared); !strings.Contains(string(body), model.StateRevokedLocal) {
+	cut()
+	if _, body := call("/status"); !strings.Contains(string(body), model.StateRevokedLocal) {
 		t.Fatalf("o celular devia ver a revogacao: %s", body)
+	}
+}
+
+// checkPhoneCertificate: so se emitem certificados para nomes libertados.
+func checkPhoneCertificate(t *testing.T, s *Engine, mux *http.ServeMux, phone *pairtest.Phone) {
+	s.Phones.SetLeafSigner(func(key []byte, name string) (string, error) { return string(key) + ":" + name, nil })
+	issue := func(name string) (int, string) {
+		w := phone.Call(mux, "POST", "/certificate", map[string]string{"name": name, "publicKey": "Y2hhdmU="})
+		return w.Code, w.Body.String()
+	}
+	if code, body := issue("app.a.bnet.com"); code != http.StatusOK || !strings.Contains(body, "chave:app.a.bnet.com") {
+		t.Fatalf("certificado = %d %s", code, body)
+	}
+	if code, _ := issue("banco.com"); code != http.StatusForbidden {
+		t.Fatalf("emitiu para um nome nao libertado: %d", code)
 	}
 }

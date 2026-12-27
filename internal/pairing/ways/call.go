@@ -4,21 +4,22 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"strings"
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/sealed"
 	"bindnet/backend/internal/pairing/signing"
 )
 
 // Call faz o mesmo que protocol.CallPeer, a qualquer altura do emparelhamento, e
 // vai cifrado sempre que ja se sabe a quem: com a CA do outro no e a chave
 // partilhada, nada segue em HTTP simples nem fica a vista do gateway. Antes disso
-// (pedido, recusa) nao ha com que o cifrar. key vazia nao assina.
-func (w *Ways) Call(ctx context.Context, p model.Pairing, panelPort, method, suffix string, body any, key string, out any) error {
+// (pedido, recusa) nao ha com que o cifrar. Sem
+// chave nao assina.
+func (w *Ways) Call(ctx context.Context, p model.Pairing, panelPort, method, suffix string, body, out any) error {
 	channels := netaddr.Ordered(p)
 	if len(channels) == 0 {
 		return errors.New("nenhum canal conhecido para o outro Bindnet")
@@ -26,7 +27,7 @@ func (w *Ways) Call(ctx context.Context, p model.Pairing, panelPort, method, suf
 	var failures []string
 	var refusal error
 	for _, channel := range channels {
-		err := w.CallAt(ctx, p, channel, panelPort, method, suffix, body, key, out)
+		err := w.CallAt(ctx, p, channel, panelPort, method, suffix, body, out)
 		if err == nil {
 			return nil
 		}
@@ -51,18 +52,17 @@ func (w *Ways) Call(ctx context.Context, p model.Pairing, panelPort, method, suf
 }
 
 // CallAt faz o mesmo por um so canal, que pode ainda nao estar guardado.
-func (w *Ways) CallAt(ctx context.Context, p model.Pairing, channel, panelPort, method, suffix string, body any, key string, out any) error {
+func (w *Ways) CallAt(ctx context.Context, p model.Pairing, channel, panelPort, method, suffix string, body, out any) error {
 	plain := func() error {
 		target := netaddr.Base(channel, panelPort)
 		if target == "" {
 			return fmt.Errorf("canal inválido: %s", channel)
 		}
-		return protocol.CallBase(ctx, bare{p.ID, key}, target, method, suffix, body, p.ID, key, out)
+		return protocol.CallBase(ctx, bare{p.ID, p.SharedKey}, target, method, suffix, body, p, out)
 	}
-	if key == "" || p.PeerCA == "" {
+	if p.SharedKey == "" || p.PeerCA == "" {
 		return plain()
 	}
-	p.SharedKey = key // ao aceitar, ainda nao esta guardada
 	gateway := strings.HasPrefix(channel, "https://")
 	if gateway && p.State == model.StatePendingIn {
 		return plain() // o outro no so conhece a chave depois de ler esta mensagem
@@ -75,14 +75,20 @@ func (w *Ways) CallAt(ctx context.Context, p model.Pairing, channel, panelPort, 
 	if err != nil {
 		return err
 	}
-	err = protocol.CallBase(ctx, line, base, method, suffix, body, p.ID, key, out)
-	if gateway && errors.Is(err, ErrOld) {
+	err = protocol.CallBase(ctx, line, base, method, suffix, body, p, out)
+	if gateway && (errors.Is(err, ErrOld) || ended(err)) {
 		// Os avisos vao assinados e nao levam segredos; sem eles nem uma revogacao
-		// chegava a um no antigo. Quem ja mostrou ser novo nunca chega aqui.
-		log.Printf("[backend] emparelhamento %s: %s e antigo; o aviso segue pelo gateway so com assinatura", p.ID, p.PeerName)
+		// chegava ao outro lado.
 		return plain()
 	}
 	return err
+}
+
+// ended: o outro no provou que nao abre o fio porque o emparelhamento nao esta
+// ativo la. Uma recusa sem prova pode ser do servidor do gateway, e nao conta.
+func ended(err error) bool {
+	var refused *protocol.PeerError
+	return errors.As(err, &refused) && refused.Final && errors.Is(err, sealed.ErrUnopened)
 }
 
 // bare leva um pedido sem o TLS dos dois nos, mas nunca acredita numa recusa

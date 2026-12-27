@@ -25,6 +25,11 @@ func (s *Service) Accept(ctx context.Context, id string, terms Terms) (Pairing, 
 	return s.e.Actions.Accept(ctx, id, terms)
 }
 
+// Confirm diz que o codigo e o mesmo nos dois lados.
+func (s *Service) Confirm(ctx context.Context, id string) (Pairing, error) {
+	return s.e.Actions.Confirm(ctx, id)
+}
+
 // End recusa, cancela ou revoga.
 func (s *Service) End(ctx context.Context, id string) (Pairing, error) {
 	return s.e.Actions.End(ctx, id)

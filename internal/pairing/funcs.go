@@ -33,14 +33,25 @@ func Sign(keyHex, method, path string, timestamp int64, body []byte) string {
 	return signing.Sign(keyHex, method, path, timestamp, body)
 }
 
+// SignRequest assina um pedido de p das duas maneiras (antiga e nova).
+func SignRequest(header http.Header, p Pairing, method, path string, body []byte) {
+	protocol.SignRequest(header, p, method, path, body)
+}
+
+// CheckAnswer confere a resposta ao pedido que levou a prova request
+// (signing.HeaderProof); com um no atualizado so passa a que responde a esse pedido.
+func CheckAnswer(header http.Header, p Pairing, path, request string, body []byte) error {
+	return protocol.CheckAnswer(header, p, path, request, body)
+}
+
 // Verify confere a assinatura e a janela de tempo.
 func Verify(keyHex, method, path, timestampRaw, signature string, body []byte, now time.Time) error {
 	return signing.Verify(keyHex, method, path, timestampRaw, signature, body, now)
 }
 
 // SignedAt confere a assinatura contando a janela a partir do inicio do pedido.
-func SignedAt(p Pairing, method, path, timestamp, signature string, body []byte, started time.Time) error {
-	return protocol.SignedAt(p, method, path, timestamp, signature, body, started)
+func SignedAt(r *http.Request, p Pairing, body []byte, started time.Time) error {
+	return protocol.SignedAt(r, p, body, started)
 }
 
 // Token e o valor do cabecalho X-Bindnet-Pairing que o tunel envia.

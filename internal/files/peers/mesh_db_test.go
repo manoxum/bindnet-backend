@@ -69,7 +69,7 @@ func TestMeshFilesThroughTheComputer(t *testing.T) {
 	}
 	send := func(from, to string) (int, string) {
 		sum := sha256.Sum256([]byte("foto"))
-		query := url.Values{"name": {"a.jpg"}, "size": {"4"}, "to": {to}}
+		query := url.Values{"name": {"a.jpg"}, "size": {"4"}, "to": {to}, "sha256": {hex.EncodeToString(sum[:])}}
 		return call(from, "PUT", "inbox", "?"+query.Encode(), channel.Canonical("a.jpg", 4, hex.EncodeToString(sum[:]), to), "foto")
 	}
 	nodes := func(id string) string {

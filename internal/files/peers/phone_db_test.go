@@ -101,7 +101,7 @@ func TestPhoneFiles(t *testing.T) {
 	}
 
 	sum := sha256.Sum256([]byte("foto"))
-	query := "?" + url.Values{"name": {"férias 1.jpg"}, "size": {"4"}}.Encode()
+	query := "?" + url.Values{"name": {"férias 1.jpg"}, "size": {"4"}, "sha256": {hex.EncodeToString(sum[:])}}.Encode()
 	if code, body := call(phone, "PUT", "inbox", query, channel.Canonical("férias 1.jpg", 4, hex.EncodeToString(sum[:]), ""), "foto"); code != 200 {
 		t.Fatalf("enviar = %d %s", code, body)
 	}

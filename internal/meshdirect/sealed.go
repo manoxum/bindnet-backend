@@ -21,6 +21,7 @@ func (s *Service) registerSealed(mux *http.ServeMux) {
 		p, err := s.pairings.SignedLive(r, r.PathValue("id"), nil)
 		switch {
 		case err != nil:
+			s.pairings.RefuseEnded(w, r, r.PathValue("id"), http.StatusUnauthorized)
 			http.Error(w, "pedido não autorizado", http.StatusUnauthorized)
 			return
 		case !strings.EqualFold(r.Header.Get("Upgrade"), pairing.SealedUpgrade):

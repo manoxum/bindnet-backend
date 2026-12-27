@@ -7,19 +7,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"testing"
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/pairtest"
 	"bindnet/backend/internal/pairing/sealed/sealedtest"
-	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
-
-func testCA(t *testing.T) string { return sealedtest.New(t).PEM }
 
 func testNode(t *testing.T, dsn, fingerprint, exposed string) (*Engine, *httptest.Server) {
 	db, err := sql.Open("pgx", dsn)
@@ -54,9 +51,22 @@ func testNode(t *testing.T, dsn, fingerprint, exposed string) (*Engine, *httptes
 	return s, server
 }
 
-func port(server *httptest.Server) string {
-	_, p, _ := net.SplitHostPort(strings.TrimPrefix(server.URL, "http://"))
-	return p
+func port(server *httptest.Server) string { return pairtest.Port(server) }
+
+// confirmBoth: as duas pessoas veem o mesmo codigo e confirmam.
+func confirmBoth(t *testing.T, a, b *Engine, id string) {
+	t.Helper()
+	ctx := context.Background()
+	pa, _ := store.Get(ctx, a.Node.DB, id)
+	pb, _ := store.Get(ctx, b.Node.DB, id)
+	if pa.State != model.StateConfirming || pb.State != model.StateConfirming || pa.Handshake.Code == "" || pa.Handshake.Code != pb.Handshake.Code {
+		t.Fatalf("antes de confirmar: A=%s B=%s, codigos iguais=%v", pa.State, pb.State, pa.Handshake.Code == pb.Handshake.Code)
+	}
+	for _, one := range []*Engine{a, b} {
+		if _, err := one.Actions.Confirm(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func pairedNodes(t *testing.T) (a, b *Engine, id string, serverB *httptest.Server) {
@@ -79,6 +89,7 @@ func pairedNodes(t *testing.T) (a, b *Engine, id string, serverB *httptest.Serve
 	if _, err := b.Actions.Accept(ctx, issued.ID, model.Terms{OfferEnabled: true, OfferServices: []string{"app.b.bnet.com"}, Consume: true}); err != nil {
 		t.Fatal(err)
 	}
+	confirmBoth(t, a, b, issued.ID)
 	return a, b, issued.ID, serverB
 }
 
@@ -108,25 +119,25 @@ func serveOn(t *testing.T, ip, port string, handler http.Handler) {
 // checkServicesChannel: o que o agente traz dos celulares chega ao nginx com o
 // endereco deste computador. So conta como local o que nao veio pelo canal dos
 // emparelhados; por ele, cada site continua a pedir o token e a oferta.
-func checkServicesChannel(t *testing.T, s *Engine, token string) {
+func checkServicesChannel(t *testing.T, s *Engine, shown http.Header) {
 	t.Helper()
 	netaddr.IsHostOwn = func(net.IP) bool { return true }
 	defer func() { netaddr.IsHostOwn = func(net.IP) bool { return false } }()
-	ask := func(token, host, tlsName string) bool {
+	ask := func(shown http.Header, host, tlsName string) bool {
 		r := httptest.NewRequest("GET", "/api/mesh/pairing/authorize", nil)
-		r.Header.Set(signing.HeaderToken, token)
+		r.Header = shown.Clone()
 		r.Header.Set("X-Original-Host", host)
 		r.Header.Set("X-Original-IP", "10.91.0.1")
 		r.Header.Set("X-Bindnet-TLS-Name", tlsName)
 		return s.Gate.Authorize(context.Background(), r)
 	}
-	if !ask("", "outro.a.bnet.com", "outro.a.bnet.com") || !ask("", "outro.a.bnet.com", "") {
+	if !ask(http.Header{}, "outro.a.bnet.com", "outro.a.bnet.com") || !ask(http.Header{}, "outro.a.bnet.com", "") {
 		t.Fatal("o browser deste computador tem de passar sem token")
 	}
-	if ask("", "outro.a.bnet.com", netaddr.DirectDomain) || ask(token, "outro.a.bnet.com", netaddr.DirectDomain) {
+	if ask(http.Header{}, "outro.a.bnet.com", netaddr.DirectDomain) || ask(shown, "outro.a.bnet.com", netaddr.DirectDomain) {
 		t.Fatal("pelo canal dos emparelhados passou um nome que nao foi oferecido")
 	}
-	if !ask(token, "app.a.bnet.com", netaddr.DirectDomain) {
+	if !ask(shown, "app.a.bnet.com", netaddr.DirectDomain) {
 		t.Fatal("pelo canal dos emparelhados, o nome oferecido tem de passar com o token")
 	}
 }

@@ -39,9 +39,21 @@ func TestOpenTerminalsCloseWithTheRight(t *testing.T) {
 			if c.reason != "" && closed.Reason != c.reason {
 				t.Errorf("motivo %+v, queria %s", closed, c.reason)
 			}
+			if took := time.Since(started); took > limit(c.reason) {
+				t.Errorf("ainda aberto %s depois", took)
+			}
 			t.Logf("%s: fechado em %d ms (%s)", c.name, time.Since(started).Milliseconds(), closed.Reason)
 		})
 	}
+}
+
+// limit: revogar corta em menos de 2 s. O modo da malha, aqui escrito direto na
+// base, fica ate 2 s em memoria antes de se voltar a ler.
+func limit(reason string) time.Duration {
+	if reason == "mode" || reason == "lost" {
+		return 4 * time.Second
+	}
+	return 2 * time.Second
 }
 
 func end(t *testing.T, b *bindnet, id string) {

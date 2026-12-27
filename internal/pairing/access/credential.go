@@ -65,7 +65,7 @@ func (s *Gate) proves(ctx context.Context, p model.Pairing, c credential) bool {
 		s.Ways.Lines.Proved(p.ID)
 		return true
 	}
-	if p.SharedKey == "" || subtle.ConstantTimeCompare([]byte(signing.Token(p.ID, p.SharedKey)), []byte(c.token)) != 1 || s.Ways.Lines.Known(p.ID) {
+	if p.SharedKey == "" || subtle.ConstantTimeCompare([]byte(signing.Token(p.ID, p.SharedKey)), []byte(c.token)) != 1 || s.Ways.Lines.Known(p) {
 		return false
 	}
 	if p.Mobile {

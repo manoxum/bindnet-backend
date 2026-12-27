@@ -34,7 +34,7 @@ func (n *testNode) listen(t *testing.T, api, secure string) {
 	peers := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/api/mesh/pairing" + strings.TrimPrefix(r.URL.Path, "/_bindnet/pairing")
 		if n.old {
-			w = &withoutRelay{ResponseWriter: w, node: n, path: r.URL.Path}
+			w = &withoutRelay{ResponseWriter: w, node: n, request: r}
 		}
 		mux.ServeHTTP(w, r)
 	})

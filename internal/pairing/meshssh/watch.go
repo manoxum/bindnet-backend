@@ -23,16 +23,34 @@ func (s *SSH) cutWhenWithdrawn(ctx context.Context, session io.Closer, granted r
 	}
 }
 
+// cutWhenUnusable fecha a ligacao aberta daqui ao outro no (porta local) assim que
+// o emparelhamento acabe ou este no deixe de receber. O terminal do painel tem a
+// sua propria vigia, com o motivo a mostrar (terminal/upkeep.go).
+func (s *SSH) cutWhenUnusable(ctx context.Context, stream io.Closer, id string) {
+	reason := supervise.Until(ctx, func(ctx context.Context) (string, error) {
+		reason, err := s.ended(ctx, id)
+		if reason == "" && err == nil && !s.MeshMode(ctx).CanReceive() {
+			return "mode", nil
+		}
+		return reason, err
+	})
+	if reason != "" {
+		_ = stream.Close()
+	}
+}
+
+// ended diz se o emparelhamento deixou de valer.
+func (s *SSH) ended(ctx context.Context, id string) (string, error) {
+	p, err := store.Get(ctx, s.DB, id)
+	if errors.Is(err, model.ErrNotFound) || err == nil && !p.Live(time.Now()) {
+		return "pairing", nil
+	}
+	return "", err
+}
+
 func (s *SSH) withdrawn(ctx context.Context, granted records.SSHPeer) (string, error) {
-	p, err := store.Get(ctx, s.DB, granted.PairingID)
-	if errors.Is(err, model.ErrNotFound) {
-		return "pairing", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if !p.Live(time.Now()) {
-		return "pairing", nil
+	if reason, err := s.ended(ctx, granted.PairingID); reason != "" || err != nil {
+		return reason, err
 	}
 	if !s.MeshMode(ctx).CanSend() {
 		return "mode", nil

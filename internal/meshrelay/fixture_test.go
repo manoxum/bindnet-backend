@@ -84,6 +84,11 @@ func pair(t *testing.T, x, y *testNode, xOffers, yOffers []string) string {
 	if _, err := y.Actions.Accept(ctx, issued.ID, model.Terms{OfferEnabled: len(yOffers) > 0, OfferServices: yOffers, Consume: true}); err != nil {
 		t.Fatal(err)
 	}
+	for _, one := range []*testNode{x, y} { // as duas pessoas confirmam o codigo
+		if _, err := one.Actions.Confirm(ctx, issued.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	x.channels(t, issued.ID, y.ip+":443")
 	return issued.ID
 }

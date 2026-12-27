@@ -6,10 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"bindnet/backend/internal/pairing"
 )
@@ -88,10 +86,7 @@ func (p *Channel) attempt(ctx context.Context, pr pairing.Pairing, path pairing.
 		req.Body, req.ContentLength = io.NopCloser(sending), sending.size
 		req.Header.Set("Content-Type", "application/octet-stream")
 	}
-	ts := time.Now().Unix()
-	req.Header.Set(pairing.HeaderPairingID, pr.ID)
-	req.Header.Set(pairing.HeaderTimestamp, strconv.FormatInt(ts, 10))
-	req.Header.Set(pairing.HeaderSignature, pairing.Sign(pr.SharedKey, method, "/api/mesh/pairing"+suffix, ts, sigBody))
+	pairing.SignRequest(req.Header, pr, method, "/api/mesh/pairing"+suffix, sigBody)
 	return path.Over.RoundTrip(req)
 }
 

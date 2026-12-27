@@ -11,14 +11,11 @@ import (
 
 // retryNotice repete o aviso de fim que nao chegou ao outro lado.
 func (s *Reconciler) retryNotice(ctx context.Context, p model.Pairing, channels []string) bool {
-	suffix, key := map[string]string{model.StateDeclinedLocal: "/decline", model.StateCancelledLocal: "/cancel", model.StateRevokedLocal: "/revoke"}[p.State], ""
+	suffix := map[string]string{model.StateDeclinedLocal: "/decline", model.StateCancelledLocal: "/cancel", model.StateRevokedLocal: "/revoke"}[p.State]
 	if suffix == "" {
 		return false
 	}
-	if p.State == model.StateRevokedLocal {
-		key = p.SharedKey
-	}
-	err := protocol.CallPeer(ctx, channels, s.PanelPort, "POST", "/"+p.ID+suffix, nil, p.ID, key, nil)
+	err := s.CallPeer(ctx, p, "POST", "/"+p.ID+suffix, nil, nil)
 	if err != nil && !protocol.PeerGone(err) {
 		_ = store.SetState(ctx, s.DB, p.ID, p.State, model.NoticePending+err.Error())
 		return false

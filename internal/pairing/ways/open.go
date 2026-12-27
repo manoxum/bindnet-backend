@@ -48,10 +48,11 @@ func (w *Ways) address(channel string) string {
 
 func (w *Ways) gateway(p model.Pairing, channel string) (*sealed.Line, error) {
 	return w.Lines.To(p, channel, func(ctx context.Context) (net.Conn, error) {
-		// A ligacao serve a outros pedidos: nao acaba com o que a abriu.
-		stream, err := protocol.UpgradeAt(context.WithoutCancel(ctx), netaddr.Base(channel, ""), p, sealed.Suffix, sealed.Upgrade, openWait)
+		// A ligacao serve a outros pedidos: nao acaba com o que a abriu, nem conta
+		// como ligacao dele (protocol.Sent): por aqui ainda nada dele saiu.
+		stream, err := protocol.UpgradeAt(context.Background(), netaddr.Base(channel, ""), p, sealed.Suffix, sealed.Upgrade, openWait)
 		switch {
-		case protocol.PeerStatus(err) == http.StatusNotFound && !w.Lines.Known(p.ID):
+		case protocol.PeerStatus(err) == http.StatusNotFound && !w.Lines.Known(p):
 			return nil, ErrOld
 		case err != nil:
 			return nil, err

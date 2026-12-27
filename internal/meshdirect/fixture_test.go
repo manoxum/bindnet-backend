@@ -51,6 +51,7 @@ func (k *known) SignedLive(r *http.Request, id string, _ []byte) (pairing.Pairin
 	}
 	return k.LiveByID(r.Context(), id)
 }
+func (k *known) RefuseEnded(http.ResponseWriter, *http.Request, string, int) {}
 func (k *known) DirectServices(context.Context) (map[string]bool, error) {
 	return map[string]bool{k.pair.ID: k.accepted.Load()}, nil
 }

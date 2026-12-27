@@ -4,21 +4,10 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"regexp"
 	"time"
 
 	"bindnet/backend/internal/pairing"
 )
-
-var grantPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
-
-// refusal e uma recusa ao outro no, com o estado HTTP.
-type refusal struct {
-	status int
-	reason string
-}
-
-func (r refusal) Error() string { return r.reason }
 
 // receive trata uma mensagem ja autenticada do outro no.
 func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (accepted, error) {
@@ -29,6 +18,9 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 	terms := s.kind.adjust(m.Terms.reversed())
 	if m.Action != "end" && terms.validate() != nil {
 		return given, refusal{http.StatusBadRequest, "termos do controle inválidos"}
+	}
+	if m.Action == "request" && m.OldProof != "" && m.Proof == "" {
+		return given, refusal{http.StatusUpgradeRequired, "atualize este Bindnet (ou app) para entrar com a senha, ou peça sem senha"}
 	}
 	unlocked := m.Action == "request" && m.Proof != "" && s.kind == Control
 	if unlocked {

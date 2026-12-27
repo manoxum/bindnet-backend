@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -72,11 +71,8 @@ func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suf
 	netaddr.ApplyHost(request)
 	request.Header.Set("Connection", "Upgrade")
 	request.Header.Set("Upgrade", name)
-	timestamp := time.Now().Unix()
-	request.Header.Set(signing.HeaderPairingID, p.ID)
+	SignRequest(request.Header, p, http.MethodGet, signedPrefix+"/"+p.ID+suffix, nil)
 	request.Header.Set(signing.HeaderChallenge, signing.NewChallenge())
-	request.Header.Set(signing.HeaderTimestamp, strconv.FormatInt(timestamp, 10))
-	request.Header.Set(signing.HeaderSignature, signing.Sign(p.SharedKey, http.MethodGet, "/api/mesh/pairing/"+p.ID+suffix, timestamp, nil))
 	client := &http.Client{
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		Transport: &http.Transport{

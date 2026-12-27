@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"net/http"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -221,12 +222,20 @@ func TestPasswordGivesControlWithoutAsking(t *testing.T) {
 	}
 
 	// Um pedido com senha ja usado nao reabre o que foi encerrado.
-	used := message{Action: "request", GrantID: theirs.Grant.ID, Terms: terms,
-		Proof: proofOf(accessKey("senha-certa-1", pairID), theirs.Grant.ID)}
+	shared := strings.Repeat("ab", 32)
+	proof, err := proofOf(accessKey("senha-certa-1", pairID), shared, theirs.Grant.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	used := message{Action: "request", GrantID: theirs.Grant.ID, Terms: terms, Proof: proof}
 	if _, err := b.End(ctx, pairID); err != nil {
 		t.Fatal(err)
 	}
-	p := pairing.Pairing{ID: pairID, State: pairing.StateActive, PeerName: "outro"}
+	p := pairing.Pairing{ID: pairID, State: pairing.StateActive, PeerName: "outro", SharedKey: shared}
+	// Um no antigo, com a prova que se podia adivinhar, nao entra nem conta como erro.
+	if _, err := b.receive(ctx, p, message{Action: "request", GrantID: newGrantID(), Terms: terms, OldProof: proof}); err == nil || err.(refusal).status != http.StatusUpgradeRequired {
+		t.Fatalf("prova antiga: %v", err)
+	}
 	if _, err := b.receive(ctx, p, used); err == nil || node(t, b).State == StateActive {
 		t.Fatal("o pedido repetido reabriu o controle")
 	}

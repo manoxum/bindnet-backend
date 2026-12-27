@@ -51,6 +51,9 @@ type Lines struct {
 // To devolve o caminho way ate p, refeito quando a chave ou a CA mudam.
 func (l *Lines) To(p model.Pairing, way string, open Opener) (*Line, error) {
 	key, source := lineKey{p.ID, way}, p.SharedKey+p.PeerCA
+	if knows(p) {
+		l.Proved(p.ID)
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	old := l.open[key]
@@ -86,12 +89,15 @@ func (l *Lines) Proved(id string) {
 	l.modern[id] = true
 }
 
-// Known diz se o no ja o mostrou.
-func (l *Lines) Known(id string) bool {
+// Known diz se o no ja o mostrou. A versao da assinatura fica guardada na base, e
+// quem conhece a segunda conhece este modo: reiniciar nao abre a porta ao antigo.
+func (l *Lines) Known(p model.Pairing) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.modern[id]
+	return knows(p) || l.modern[p.ID]
 }
+
+func knows(p model.Pairing) bool { return p.SignatureVersion >= signing.ProtocolVersion }
 
 // Rest fecha as ligacoes paradas (emparelhamentos ou redes que mudaram).
 func (l *Lines) Rest() {

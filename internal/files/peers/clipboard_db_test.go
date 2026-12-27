@@ -59,7 +59,7 @@ func TestClipboardSharing(t *testing.T) {
 		if proof == "" {
 			proof = channel.ClipProof(pairing.Pairing{ID: meshPhone, SharedKey: key}, signed)
 		}
-		query := url.Values{"name": {name}, "size": {strconv.Itoa(len(body))}, channel.ClipQuery: {proof}}
+		query := url.Values{"name": {name}, "size": {strconv.Itoa(len(body))}, channel.ClipQuery: {proof}, channel.DigestParam: {hex.EncodeToString(sum[:])}}
 		if to != "" {
 			query.Set("to", to)
 		}

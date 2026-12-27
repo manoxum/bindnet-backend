@@ -62,6 +62,8 @@ func TestWhatACredentialIsWorth(t *testing.T) {
 	p := model.Pairing{ID: "11111111-2222-4333-8444-555555555555", SharedKey: strings.Repeat("ab", 32), PeerCA: authority.PEM, Channels: []string{"192.0.2.7:8531"}}
 	phone := p
 	phone.Mobile = true
+	updated := phone
+	updated.SignatureVersion = signing.ProtocolVersion // guardado na base: vale depois de reiniciar
 	bound := func(shown []byte, headers ...string) http.Header {
 		header := http.Header{}
 		sealedtest.Show(header, p.ID, p.SharedKey, mine)
@@ -100,6 +102,8 @@ func TestWhatACredentialIsWorth(t *testing.T) {
 		{"fixo, de um no antigo", fixed(), p, true, false, true},
 		{"fixo, de um no antigo pelo gateway", fixed(headerEntrance, "gateway", headerViaGateway, "1"), p, true, false, false},
 		{"fixo, de um celular por atualizar", fixed(headerEntrance, "gateway", headerViaGateway, "1"), phone, true, true, true},
+		{"fixo, de um celular atualizado", fixed(), updated, true, true, false},
+		{"fixo, de um celular atualizado pelo gateway", fixed(headerEntrance, "gateway", headerViaGateway, "1"), updated, true, true, false},
 	} {
 		server := authority.Edge(t, c.old, http.NotFoundHandler())
 		before := reach.Dial

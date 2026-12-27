@@ -79,6 +79,11 @@ func (s *SSH) serveSSH(w http.ResponseWriter, r *http.Request, id string) {
 		if !s.awaitApproval(w, r, p, cfg, requestID, decision) {
 			return
 		}
+		if reason, err := s.withdrawn(ctx, cfg); reason != "" || err != nil { // acabou enquanto se esperava pelo dono
+			records.SetRequest(ctx, s.DB, requestID, "failed", "")
+			http.Error(w, "o acesso acabou entretanto", http.StatusForbidden)
+			return
+		}
 	}
 	records.SetRequest(ctx, s.DB, requestID, "approved", by)
 

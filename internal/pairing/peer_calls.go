@@ -76,7 +76,7 @@ func (s *Service) CallPeer(ctx context.Context, p Pairing, method, suffix string
 	again = again || method == http.MethodGet
 	for path := range s.PeerPaths(ctx, p) {
 		var sent Sent
-		err := protocol.CallBase(sent.Watch(ctx), path.Over, path.Base, method, suffix, body, p.ID, p.SharedKey, out)
+		err := protocol.CallBase(sent.Watch(ctx), path.Over, path.Base, method, suffix, body, p, out)
 		if err == nil {
 			return nil
 		}

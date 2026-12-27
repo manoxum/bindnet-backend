@@ -40,8 +40,8 @@ func (s *Node) Carry(p model.Pairing, host string, r *http.Request) (*http.Respo
 
 // CallPeer faz um pedido a API do outro no, cifrado sempre que ja se sabe quem ele
 // e (ver ways.Call).
-func (s *Node) CallPeer(ctx context.Context, p model.Pairing, method, suffix string, body any, key string, out any) error {
-	return s.Ways.Call(ctx, p, s.PanelPort, method, suffix, body, key, out)
+func (s *Node) CallPeer(ctx context.Context, p model.Pairing, method, suffix string, body, out any) error {
+	return s.Ways.Call(ctx, p, s.PanelPort, method, suffix, body, out)
 }
 
 // Direct devolve a internet direta; por ligar, nunca ha.

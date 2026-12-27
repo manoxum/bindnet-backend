@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"io"
 	"net/http"
 
 	"bindnet/backend/internal/auth"
@@ -38,5 +39,16 @@ func RegisterPeerRoutes(mux *http.ServeMux, s *Phones) {
 			return
 		}
 		respond.JSON(w, http.StatusOK, reply)
+	})
+	// Assinado com a chave do emparelhamento (ver Watch).
+	mux.HandleFunc("POST /api/mesh/pairing/{id}/watch", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4<<10))
+		if err != nil {
+			http.Error(w, "corpo inválido", http.StatusBadRequest)
+			return
+		}
+		if status, err := s.Watch(w, r, r.PathValue("id"), body); err != nil {
+			http.Error(w, err.Error(), status)
+		}
 	})
 }

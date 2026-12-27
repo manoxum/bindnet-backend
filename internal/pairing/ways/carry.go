@@ -99,7 +99,7 @@ func (path Path) serve(ctx context.Context, sent *protocol.Sent, host string, r 
 
 // Modern diz se p confere os tokens presos a ligacao; so vale sem erro.
 func (w *Ways) Modern(ctx context.Context, p model.Pairing) (bool, error) {
-	if w.Lines.Known(p.ID) {
+	if w.Lines.Known(p) {
 		return true, nil
 	}
 	last := ErrUnreachable

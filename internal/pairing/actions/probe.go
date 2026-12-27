@@ -49,7 +49,7 @@ func (s *Actions) ProbeChannels(ctx context.Context, id string) ([]ChannelStatus
 			probe, cancel := context.WithTimeout(ctx, probeTimeout)
 			defer cancel()
 			var remote protocol.StatusMessage
-			err := s.Ways.CallAt(probe, p, channel, s.PanelPort, "GET", "/"+p.ID+"/status", nil, p.SharedKey, &remote)
+			err := s.Ways.CallAt(probe, p, channel, s.PanelPort, "GET", "/"+p.ID+"/status", nil, &remote)
 			switch {
 			case err != nil:
 				result[i].Error = err.Error()
