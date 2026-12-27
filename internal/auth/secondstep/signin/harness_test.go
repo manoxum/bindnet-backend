@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -107,10 +108,13 @@ func with(extra body) body {
 func (p *panel) enter(extra body) *http.Cookie {
 	p.Helper()
 	answer := p.login(extra)
-	if answer.Code != http.StatusNoContent || len(answer.Result().Cookies()) != 1 {
-		p.Fatalf("nao entrou: %d %s", answer.Code, answer.Body)
+	for _, cookie := range answer.Result().Cookies() {
+		if answer.Code == http.StatusNoContent && strings.HasSuffix(cookie.Name, "bindnet_session") {
+			return cookie
+		}
 	}
-	return answer.Result().Cookies()[0]
+	p.Fatalf("nao entrou: %d %s", answer.Code, answer.Body)
+	return nil
 }
 
 func (p *panel) refuses(what string, answer *httptest.ResponseRecorder, status int) {
