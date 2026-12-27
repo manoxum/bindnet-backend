@@ -62,6 +62,7 @@ var tables = []table{
 	{name: "mesh_access_password"}, // antes de mesh_remote_password, que a refere
 	{name: "mesh_remote_password"},
 	{name: "mesh_external_display"},
+	{name: "mesh_folders"},
 	{name: "phone_mesh_visibility"},
 	{name: "app_integrations"},
 	{name: "vpn_settings"},

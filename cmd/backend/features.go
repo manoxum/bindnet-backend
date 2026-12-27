@@ -15,6 +15,7 @@ import (
 	"bindnet/backend/internal/dnsfilter"
 	"bindnet/backend/internal/dnslog"
 	"bindnet/backend/internal/files"
+	"bindnet/backend/internal/folders"
 	"bindnet/backend/internal/hotspot"
 	"bindnet/backend/internal/httplog"
 	"bindnet/backend/internal/integrationsites"
@@ -65,6 +66,9 @@ func registerFeatures(deps featureDeps) {
 	go control.RunLoop(ctx, 5*time.Second)
 	go control.RunGateway(ctx, deps.pairings, 5*time.Second)
 	go control.Displays().RunLoop(ctx, 5*time.Second)
+	sharedFolders := folders.NewService(deps.db, deps.pairings)
+	folders.RegisterRoutes(deps.mux, deps.admin, sharedFolders, deps.pairings, deps.audit)
+	go sharedFolders.RunLoop(ctx, 5*time.Second)
 	mobileapp.RegisterRoutes(deps.mux, deps.admin, deps.pairings, "/usr/local/share/bindnet/mobileapp")
 	mobileportal.RegisterRoutes(deps.mux, deps.pairings, hotspot.NewPortal(deps.db, deps.worker, deps.audit))
 	notify.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)

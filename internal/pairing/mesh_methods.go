@@ -4,9 +4,11 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 )
 
@@ -101,4 +103,32 @@ func (s *Service) StartSSH(ctx context.Context) {
 // DecideSSH aprova ou nega um pedido pendente.
 func (s *Service) DecideSSH(id int64, approve bool) error {
 	return s.e.SSH.DecideSSH(id, approve)
+}
+
+// DialAny abre uma ligacao de bytes ao outro no pelo primeiro canal que servir:
+// os diretos primeiro, o gateway no fim.
+func (s *Service) DialAny(ctx context.Context, p Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
+	err := error(ErrNotLive)
+	for _, channel := range netaddr.Ordered(p) {
+		var stream io.ReadWriteCloser
+		if stream, err = protocol.Upgrade(ctx, channel, s.e.Node.PanelPort, p, suffix, name, patience); err == nil {
+			return stream, nil
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return nil, err
+}
+
+// AcceptsMedium diz se o dono deixa usar os servicos deste no por este meio.
+func (s *Service) AcceptsMedium(ctx context.Context, id, medium string) bool {
+	rules, err := media.Get(ctx, s.e.Node.DB, id)
+	return err == nil && slices.Contains(rules.Services, medium)
+}
+
+// Directions diz se a malha esta a enviar e a receber servicos.
+func (s *Service) Directions(ctx context.Context) (send, receive bool) {
+	mode := s.e.Node.MeshMode(ctx)
+	return mode.CanSend(), mode.CanReceive()
 }
