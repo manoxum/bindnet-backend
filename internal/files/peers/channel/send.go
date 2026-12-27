@@ -18,8 +18,8 @@ const peerTransferTimeout = 30 * time.Minute
 
 // SendToComputer passa duas vezes pelo ficheiro: a primeira calcula o SHA-256
 // que a assinatura cobre, a segunda envia-o. phone e um celular desse
-// computador; vazio para a caixa dele.
-func (p *Channel) SendToComputer(ctx context.Context, pr pairing.Pairing, phone string, f storage.File) error {
+// computador; vazio para a caixa dele. clipboard pede que se copie la.
+func (p *Channel) SendToComputer(ctx context.Context, pr pairing.Pairing, phone string, f storage.File, clipboard bool) error {
 	src, err := p.Store.Blobs.Open(storage.Bucket, f.ObjectKey)
 	if err != nil {
 		return err
@@ -41,7 +41,11 @@ func (p *Channel) SendToComputer(ctx context.Context, pr pairing.Pairing, phone 
 	if phone != "" {
 		query.Set("to", phone)
 	}
-	resp, err := p.PeerRequest(ctx, pr, http.MethodPut, "/"+pr.ID+"/files/inbox", query, Canonical(f.Name, f.SizeBytes, digest, phone), open)
+	signed := Canonical(f.Name, f.SizeBytes, digest, phone)
+	if clipboard {
+		query.Set(ClipQuery, ClipProof(pr, signed))
+	}
+	resp, err := p.PeerRequest(ctx, pr, http.MethodPut, "/"+pr.ID+"/files/inbox", query, signed, open)
 	if err != nil {
 		return err
 	}

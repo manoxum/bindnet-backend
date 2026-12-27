@@ -37,7 +37,9 @@ func ScanFile(row interface{ Scan(...any) error }) (File, error) {
 }
 
 func ListFiles(ctx context.Context, db *sql.DB, boxID string, onlyBox bool) ([]File, error) {
-	query := `SELECT ` + FileColumns + ` FROM shared_files ORDER BY created_at DESC`
+	// O que vai para a area de transferencia de um celular nao e um ficheiro da lista.
+	query := `SELECT ` + FileColumns + ` FROM shared_files WHERE NOT EXISTS (
+		SELECT 1 FROM phone_files_out o WHERE o.file_id = shared_files.id AND o.clipboard) ORDER BY created_at DESC`
 	args := []any{}
 	if onlyBox {
 		query = `SELECT ` + FileColumns + ` FROM shared_files WHERE box_id = $1 ORDER BY created_at DESC`

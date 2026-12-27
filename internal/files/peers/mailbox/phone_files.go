@@ -18,6 +18,8 @@ type PhoneFile struct {
 	Fetched bool `json:"fetched"`
 	// From: no da malha que o enviou; vazio quando foi o dono, no painel.
 	From string `json:"from,omitempty"`
+	// Clipboard: e para copiar; apaga-se daqui quando o celular o confirma.
+	Clipboard bool `json:"clipboard,omitempty"`
 }
 
 // scanMore junta destinos aos de ScanFile, para as colunas a seguir a FileColumns.
@@ -30,7 +32,7 @@ func (s scanMore) Scan(dest ...any) error { return s.rows.Scan(append(dest, s.ex
 
 func ListForPhone(ctx context.Context, db *sql.DB, pairingID string) ([]PhoneFile, error) {
 	rows, err := db.QueryContext(ctx, `
-		SELECT `+storage.FileColumns+`, o.file_id IS NOT NULL, o.fetched_at IS NOT NULL, coalesce(o.from_name, '')
+		SELECT `+storage.FileColumns+`, o.file_id IS NOT NULL, o.fetched_at IS NOT NULL, coalesce(o.from_name, ''), coalesce(o.clipboard, FALSE)
 		FROM shared_files LEFT JOIN phone_files_out o ON o.file_id = shared_files.id AND o.pairing_id = $1
 		WHERE peer_visible OR o.file_id IS NOT NULL
 		ORDER BY coalesce(o.sent_at, created_at) DESC LIMIT 200`, pairingID)
@@ -41,7 +43,7 @@ func ListForPhone(ctx context.Context, db *sql.DB, pairingID string) ([]PhoneFil
 	list := []PhoneFile{}
 	for rows.Next() {
 		var f PhoneFile
-		if f.File, err = storage.ScanFile(scanMore{rows, []any{&f.Sent, &f.Fetched, &f.From}}); err != nil {
+		if f.File, err = storage.ScanFile(scanMore{rows, []any{&f.Sent, &f.Fetched, &f.From, &f.Clipboard}}); err != nil {
 			return nil, err
 		}
 		f.ShareToken, f.BoxID = "", "" // o link e as caixas sao do painel
@@ -51,10 +53,10 @@ func ListForPhone(ctx context.Context, db *sql.DB, pairingID string) ([]PhoneFil
 }
 
 // QueueForPhone deixa o ficheiro a espera do celular; repetir volta a marca-lo como novo.
-func QueueForPhone(ctx context.Context, db *sql.DB, pairingID, fileID string, from Sender) error {
+func QueueForPhone(ctx context.Context, db *sql.DB, pairingID, fileID string, from Sender, clipboard bool) error {
 	_, err := db.ExecContext(ctx, `
-		INSERT INTO phone_files_out (pairing_id, file_id, from_pairing, from_name) VALUES ($1, $2::uuid, $3, $4)
-		ON CONFLICT (pairing_id, file_id) DO UPDATE SET sent_at = CURRENT_TIMESTAMP, fetched_at = NULL`, pairingID, fileID, from.PairingID, from.Name)
+		INSERT INTO phone_files_out (pairing_id, file_id, from_pairing, from_name, clipboard) VALUES ($1, $2::uuid, $3, $4, $5)
+		ON CONFLICT (pairing_id, file_id) DO UPDATE SET sent_at = CURRENT_TIMESTAMP, fetched_at = NULL, clipboard = EXCLUDED.clipboard`, pairingID, fileID, from.PairingID, from.Name, clipboard)
 	return err
 }
 

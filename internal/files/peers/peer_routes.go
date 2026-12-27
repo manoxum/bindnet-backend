@@ -27,6 +27,7 @@ func (p *Peers) RegisterPeerRoutes(mux *http.ServeMux) {
 		list, err := storage.ListPeerVisible(r.Context(), p.Store.DB)
 		reply.JSON(w, map[string]any{"files": list}, err)
 	})
+	mux.HandleFunc("DELETE "+base+"shared/{fileId}", p.clipTaken)
 	mux.HandleFunc("GET "+base+"shared/{fileId}", func(w http.ResponseWriter, r *http.Request) {
 		pr, ok := p.PeerAuth(w, r)
 		if !ok || !p.VerifyEmpty(w, r, pr) {

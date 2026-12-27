@@ -23,14 +23,14 @@ var (
 // deliver encaminha um ficheiro ja guardado (em objectKey) para um destino de
 // nodes(). Devolve o id do ficheiro quando o conteudo fica neste computador, a
 // espera de um celular o vir buscar; vazio quando ja nao e preciso.
-func (p *Peers) deliver(ctx context.Context, to string, f storage.File, from mailbox.Sender) (keptID string, err error) {
+func (p *Peers) deliver(ctx context.Context, to string, f storage.File, from mailbox.Sender, clipboard bool) (keptID string, err error) {
 	id, phone, _ := strings.Cut(to, ":")
 	pr, err := p.Pairing.LiveByID(ctx, id)
 	if err != nil {
 		return "", err
 	}
 	if !pr.Mobile {
-		return "", p.SendToComputer(ctx, pr, phone, f)
+		return "", p.SendToComputer(ctx, pr, phone, f, clipboard)
 	}
 	if from.PairingID != "" { // vem da malha e nao do painel
 		if !p.Reachable(ctx, pr) {
@@ -44,16 +44,16 @@ func (p *Peers) deliver(ctx context.Context, to string, f storage.File, from mai
 	if err != nil {
 		return "", err
 	}
-	return stored.ID, mailbox.QueueForPhone(ctx, p.Store.DB, pr.ID, stored.ID, from)
+	return stored.ID, mailbox.QueueForPhone(ctx, p.Store.DB, pr.ID, stored.ID, from, clipboard)
 }
 
 // relay entrega o que um celular deste computador, ou outro no, enviou com
 // destino. A recusa vai como 4xx: e a resposta final, nao se tenta outro canal.
-func (p *Peers) relay(w http.ResponseWriter, r *http.Request, pr pairing.Pairing, to string, f storage.File) {
+func (p *Peers) relay(w http.ResponseWriter, r *http.Request, pr pairing.Pairing, to string, f storage.File, clipboard bool) {
 	kept, err := "", errMeshNotAllowed
 	// Um celular chega a toda a malha; outro computador, so aos celulares daqui.
 	if mesh.UsesMesh(pr) || (!pr.Mobile && p.isPhone(r.Context(), to)) {
-		kept, err = p.deliver(r.Context(), to, f, mailbox.Sender{PairingID: pr.ID, Name: pr.PeerName})
+		kept, err = p.deliver(r.Context(), to, f, mailbox.Sender{PairingID: pr.ID, Name: pr.PeerName}, clipboard)
 	} else if !pr.Mobile {
 		err = errPhoneHidden
 	}
@@ -81,9 +81,10 @@ func (p *Peers) upload(r *http.Request) (storage.File, error) {
 		return storage.File{}, errors.New("ficheiro inválido (nome, tamanho conhecido e até 128 MB)")
 	}
 	f := storage.File{Name: name, SizeBytes: r.ContentLength, ContentType: naming.ContentTypeOf(name), ObjectKey: "peers/" + naming.NewToken()}
+	clipboard := r.URL.Query().Get("clipboard") == "1"
 	err := p.Store.Blobs.Put(storage.Bucket, f.ObjectKey, r.Body)
 	if err == nil {
-		f.ID, err = p.deliver(r.Context(), r.PathValue("pid"), f, mailbox.Sender{})
+		f.ID, err = p.deliver(r.Context(), r.PathValue("pid"), f, mailbox.Sender{}, clipboard)
 	}
 	if f.ID == "" {
 		_ = p.Store.Blobs.Delete(storage.Bucket, f.ObjectKey)
@@ -100,7 +101,7 @@ func (p *Peers) Send(ctx context.Context, to string, f storage.File) error {
 		return err
 	}
 	if pr.Mobile {
-		return mailbox.QueueForPhone(ctx, p.Store.DB, pr.ID, f.ID, mailbox.Sender{})
+		return mailbox.QueueForPhone(ctx, p.Store.DB, pr.ID, f.ID, mailbox.Sender{}, false)
 	}
-	return p.SendToComputer(ctx, pr, phone, f)
+	return p.SendToComputer(ctx, pr, phone, f, false)
 }

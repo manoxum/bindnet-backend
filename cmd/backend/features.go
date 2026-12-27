@@ -81,6 +81,7 @@ func registerFeatures(deps featureDeps) {
 	files.RegisterRoutes(deps.mux, deps.admin, fileService, deps.audit)
 	peerFiles := files.NewPeers(fileService, deps.pairings)
 	peerFiles.RegisterPeerRoutes(deps.mux)
+	go peerFiles.RunClipCleanup(ctx, time.Hour)
 	peerFiles.RegisterPanelRoutes(deps.mux, deps.admin, deps.audit)
 
 	backups := backup.NewService(deps.db, blobs)

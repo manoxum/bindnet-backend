@@ -21,23 +21,25 @@ const (
 // Received e um ficheiro que um par enviou e que espera a aceitacao (ou ja
 // foi aceite e passou para a lista de ficheiros).
 type Received struct {
-	ID          string    `json:"id"`
-	PairingID   string    `json:"pairingId"`
-	PeerName    string    `json:"peerName"`
-	Name        string    `json:"name"`
-	SizeBytes   int64     `json:"sizeBytes"`
-	ContentType string    `json:"contentType"`
-	State       string    `json:"state"`
-	CreatedAt   time.Time `json:"createdAt"`
+	ID          string `json:"id"`
+	PairingID   string `json:"pairingId"`
+	PeerName    string `json:"peerName"`
+	Name        string `json:"name"`
+	SizeBytes   int64  `json:"sizeBytes"`
+	ContentType string `json:"contentType"`
+	State       string `json:"state"`
+	// Clipboard: e para copiar, nao para guardar.
+	Clipboard bool      `json:"clipboard,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 	// objectKey: chave no disco, nunca sai em JSON.
 	ObjectKey string `json:"-"`
 }
 
-const receivedColumns = `id::text, pairing_id, peer_name, name, size_bytes, content_type, state, created_at, object_key`
+const receivedColumns = `id::text, pairing_id, peer_name, name, size_bytes, content_type, state, clipboard, created_at, object_key`
 
 func scanReceived(row interface{ Scan(...any) error }) (Received, error) {
 	var r Received
-	err := row.Scan(&r.ID, &r.PairingID, &r.PeerName, &r.Name, &r.SizeBytes, &r.ContentType, &r.State, &r.CreatedAt, &r.ObjectKey)
+	err := row.Scan(&r.ID, &r.PairingID, &r.PeerName, &r.Name, &r.SizeBytes, &r.ContentType, &r.State, &r.Clipboard, &r.CreatedAt, &r.ObjectKey)
 	return r, err
 }
 
@@ -70,7 +72,7 @@ func PendingUsage(ctx context.Context, db *sql.DB, pairingID string) (count int,
 
 func InsertReceived(ctx context.Context, db *sql.DB, r Received) (Received, error) {
 	return scanReceived(db.QueryRowContext(ctx, `
-		INSERT INTO peer_files_in (pairing_id, peer_name, name, size_bytes, content_type, object_key, state)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING `+receivedColumns,
-		r.PairingID, r.PeerName, r.Name, r.SizeBytes, r.ContentType, r.ObjectKey, InboxPending))
+		INSERT INTO peer_files_in (pairing_id, peer_name, name, size_bytes, content_type, object_key, state, clipboard)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING `+receivedColumns,
+		r.PairingID, r.PeerName, r.Name, r.SizeBytes, r.ContentType, r.ObjectKey, InboxPending, r.Clipboard))
 }

@@ -73,6 +73,7 @@ func (p *Peers) RegisterPanelRoutes(mux *http.ServeMux, admin *auth.Administrato
 		}
 		reply.JSONStatus(w, file, err, http.StatusBadRequest)
 	}))
+	mux.HandleFunc("GET /api/files/inbox/{id}/content", session(p.clipContent))
 	mux.HandleFunc("DELETE /api/files/inbox/{id}", session(func(w http.ResponseWriter, r *http.Request) {
 		rec, err := mailbox.ReceivedByID(r.Context(), p.Store.DB, r.PathValue("id"))
 		if errors.Is(err, sql.ErrNoRows) {

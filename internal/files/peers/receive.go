@@ -42,6 +42,7 @@ func (p *Peers) receive(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ficheiro inválido (nome, tamanho conhecido e até 128 MB)", http.StatusBadRequest)
 		return
 	}
+	proof := r.URL.Query().Get(channel.ClipQuery)
 	if _, loaded := p.busy.LoadOrStore(pr.ID, true); loaded {
 		http.Error(w, "já há um envio seu em curso", http.StatusTooManyRequests)
 		return
@@ -65,24 +66,29 @@ func (p *Peers) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	digest := hex.EncodeToString(hasher.Sum(nil))
-	sigErr := pairing.SignedAt(pr, r.Method, r.URL.Path, r.Header.Get(pairing.HeaderTimestamp), r.Header.Get(pairing.HeaderSignature), channel.Canonical(name, size, digest, to), started)
-	if counted.n != size || sigErr != nil {
+	signed := channel.Canonical(name, size, digest, to)
+	sigErr := pairing.SignedAt(pr, r.Method, r.URL.Path, r.Header.Get(pairing.HeaderTimestamp), r.Header.Get(pairing.HeaderSignature), signed, started)
+	if counted.n != size || sigErr != nil || (proof != "" && !channel.ClipProven(pr, signed, proof)) {
 		_ = p.Store.Blobs.Delete(storage.Bucket, key)
 		http.Error(w, "assinatura ou tamanho inválidos", http.StatusUnauthorized)
 		return
 	}
 	contentType := naming.ContentTypeOf(name)
 	if to != "" {
-		p.relay(w, r, pr, to, storage.File{Name: name, SizeBytes: size, ContentType: contentType, ObjectKey: key})
+		p.relay(w, r, pr, to, storage.File{Name: name, SizeBytes: size, ContentType: contentType, ObjectKey: key}, proof != "")
 		return
 	}
-	rec, err := mailbox.InsertReceived(r.Context(), p.Store.DB, mailbox.Received{PairingID: pr.ID, PeerName: pr.PeerName, Name: name, SizeBytes: size, ContentType: contentType, ObjectKey: key})
+	rec, err := mailbox.InsertReceived(r.Context(), p.Store.DB, mailbox.Received{PairingID: pr.ID, PeerName: pr.PeerName, Name: name, SizeBytes: size, ContentType: contentType, ObjectKey: key, Clipboard: proof != ""})
 	if err != nil {
 		_ = p.Store.Blobs.Delete(storage.Bucket, key)
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	log.Printf("[backend] ficheiros: %q (%d bytes) recebido de %q, a aguardar aceitação", name, size, pr.PeerName)
-	p.Store.Emit("📨 Ficheiro de "+pr.PeerName, name+" ("+naming.HumanSize(size)+") aguarda a sua aceitação.", "/files#receive")
+	if rec.Clipboard {
+		p.Store.Emit("📋 "+pr.PeerName, "Enviou algo para a sua área de transferência. Copie-o em Receber.", "/files#receive")
+	} else {
+		p.Store.Emit("📨 Ficheiro de "+pr.PeerName, name+" ("+naming.HumanSize(size)+") aguarda a sua aceitação.", "/files#receive")
+	}
 	reply.JSONStatus(w, map[string]string{"id": rec.ID}, nil, http.StatusInternalServerError)
 }
