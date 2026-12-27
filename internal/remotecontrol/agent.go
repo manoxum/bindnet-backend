@@ -5,9 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/remotecontrol/crowd"
 	"bindnet/backend/internal/remotecontrol/sound"
 	"bindnet/backend/internal/remotecontrol/stun"
 )
@@ -111,6 +113,10 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
+		most, err := crowd.Limit(ctx, s.db)
+		if err != nil {
+			return nil, err
+		}
 		entries, err := s.load(ctx)
 		if err != nil {
 			return nil, err
@@ -127,8 +133,8 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		if current := tagOf(nodes, screens, tunnels, group, server); current != tag || !time.Now().Before(deadline) {
-			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server})
+		if current := tagOf(nodes, screens, tunnels, group, server, most); current != tag || !time.Now().Before(deadline) {
+			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server, "maxGuests": most})
 		}
 		select {
 		case <-ctx.Done():
@@ -137,4 +143,13 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		case <-time.After(agentRecheck):
 		}
 	}
+}
+
+// overview junta tudo o que o painel mostra sobre o controle remoto.
+func (s *Service) overview(ctx context.Context) (map[string]any, error) {
+	nodes, err := s.Nodes(ctx)
+	screens, screensErr := s.HomeScreens(ctx)
+	group, soundErr := sound.Load(ctx, s.db)
+	most, limitErr := crowd.Limit(ctx, s.db)
+	return map[string]any{"nodes": nodes, "agent": s.Status(), "screens": screens, "sound": group, "maxGuests": most}, errors.Join(err, screensErr, soundErr, limitErr)
 }

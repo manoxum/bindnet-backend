@@ -89,6 +89,8 @@ type Grant struct {
 	Notice    bool       `json:"-"`
 	// StartedAt: quando comecou a sessao que gasta um acordo de uma so sessao.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// ViewOnly: o outro ve este computador mas nao mexe nele (quem o cumpre e o agente daqui).
+	ViewOnly bool `json:"viewOnly"`
 	// Media: por que meios este no aceita cada sessao (pairing/media).
 	Media media.Rules `json:"media"`
 	Layout

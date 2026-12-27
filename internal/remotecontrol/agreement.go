@@ -145,6 +145,7 @@ func (s *Service) Accept(ctx context.Context, id string, terms Terms) (Node, err
 			return errChanged
 		}
 		g.activate(terms, "left", time.Now())
+		g.ViewOnly = false
 		return nil
 	})
 }
