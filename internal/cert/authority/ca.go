@@ -1,7 +1,7 @@
 // ca.go gerencia a autoridade certificadora local usada por
 // issuance/issue.go para assinar certificados sob demanda (nunca
 // automaticamente por SNI, ao contrario do antigo
-// services/worker/cert-proxy). Os parametros criptograficos e a
+// services/bindnet-worker/cert-proxy). Os parametros criptograficos e a
 // importacao da CA legada seguem o mesmo comportamento do cert-proxy
 // original - so o armazenamento (Postgres em vez de arquivo) mudou.
 package authority

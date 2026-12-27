@@ -78,7 +78,7 @@ func portalMeResponse(ctx context.Context, db *sql.DB, worker *workerapi.Client,
 // IP de origem - nunca aceita um MAC vindo do cliente. Le o IP de
 // X-Forwarded-For (o proprio nginx do frontend, primeiro salto entre o
 // dispositivo e o backend, ja envia esse cabecalho - ver
-// services/frontend/nginx.conf) e cai para RemoteAddr se ausente
+// services/bindnet-frontend/nginx.conf) e cai para RemoteAddr se ausente
 // (acesso direto ao backend). Cruza contra a lista de clientes ao vivo
 // do worker (connected.List, ja usada por todo o resto do
 // hotspot) - tenta algumas vezes com um pequeno intervalo (mesmo padrao

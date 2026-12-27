@@ -32,7 +32,7 @@ func NormalizeDeviceLimitUnits(limits Limits) Limits {
 // (Kb/Mb/Gb na UI, "kbit"/"mbit"/"gbit" no valor - mesmo sufixo que tc
 // usa) ou bytes/s (KB/MB/GB na UI, "kbyte"/"mbyte"/"gbyte" no valor -
 // o worker traduz para os sufixos tc kbps/mbps/gbps). Ver rate() em
-// services/worker/controller/shaping_tc.go. Compartilhado entre limite
+// services/bindnet-worker/controller/shaping_tc.go. Compartilhado entre limite
 // de dispositivo (profiles/device_limit_routes.go) e perfil (profiles/routes.go).
 type RateUnit = string
 

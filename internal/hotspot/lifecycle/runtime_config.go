@@ -17,7 +17,7 @@ import (
 // usuario acabou de desligar no sistema faria o interruptor de Wi-Fi
 // dele parar de funcionar enquanto o hotspot estivesse ligado. Ver
 // ensure_wifi_radio_unblocked em
-// services/worker/hotspot/regulatory.sh.
+// services/bindnet-worker/hotspot/regulatory.sh.
 const (
 	StartReasonManual = "manual"
 	StartReasonAuto   = "auto"

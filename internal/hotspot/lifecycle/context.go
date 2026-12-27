@@ -15,7 +15,7 @@ import (
 // placa ao NetworkManager, desmontar chains) falhava com "context
 // canceled" - deixando estado pela metade justamente no caminho em que
 // ninguem esta olhando. O prazo generoso cobre o pior caso de
-// stop_service em services/worker/hotspot/entrypoint.sh (30s de espera
+// stop_service em services/bindnet-worker/hotspot/entrypoint.sh (30s de espera
 // pelo SIGTERM + force_stop_create_ap) com folga, ver slowTimeout em
 // internal/workerapi/client.go.
 func detachedHotspotContext() (context.Context, context.CancelFunc) {

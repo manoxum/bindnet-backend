@@ -28,7 +28,7 @@ import (
 // tem e nao deve ganhar esse acesso, ver CLAUDE.md) - "limpar" aqui
 // significa lembrar o corte de tempo e sempre pedir os logs ao worker
 // com "--since" esse timestamp, tanto no GET abaixo quanto em
-// handleContainerLogs (services/worker/controller/containers.go).
+// handleContainerLogs (services/bindnet-worker/controller/containers.go).
 const hotspotLogsClearedAtKey = "_LOGS_CLEARED_AT"
 
 func registerLogsRoutes(mux *http.ServeMux, worker *workerapi.Client, admin *auth.Administrator, audit *audit.Client, db *sql.DB) {

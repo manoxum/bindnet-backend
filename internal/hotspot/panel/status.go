@@ -5,7 +5,7 @@ import (
 )
 
 // bandRegex/channelRegex casam com a linha que try_create_ap
-// (services/worker/hotspot/entrypoint.sh) sempre loga antes de tentar
+// (services/bindnet-worker/hotspot/entrypoint.sh) sempre loga antes de tentar
 // subir o AP - "Regiao Wi-Fi: ST; banda: 5GHz; canal: 44." (ou
 // "banda: auto (5GHz); canal: auto (44)." quando WIFI_FREQ_BAND/
 // WIFI_CHANNEL estao como "auto" - o "auto (" opcional so anota a
@@ -19,7 +19,7 @@ import (
 // do script, deixando canal/banda sempre "?" no cabecalho do painel.
 //
 // internetInterfaceRegex casa com a linha que apply_bindnet_uplink_rules
-// (services/worker/hotspot/interfaces.sh) sempre loga ao aplicar
+// (services/bindnet-worker/hotspot/interfaces.sh) sempre loga ao aplicar
 // NAT/forward - "Fonte real de internet do hotspot: eth0; ..." (ou
 // "... auto (eth0); ..." quando INTERNET_INTERFACE=auto).
 var (

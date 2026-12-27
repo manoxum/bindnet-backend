@@ -52,7 +52,7 @@ func GetOrCreateDeviceFwmark(db *sql.DB, mac string) (int, error) {
 // reconcileDeviceUsage) e a cada 15s no loop de reconciliacao, entao
 // o desperdicio inflava o fwmark rapido o bastante pra estourar os 16
 // bits que o classid HTB do tc aceita (ver deviceClassID em
-// services/worker/controller/shaping_tc.go), quebrando a classe HTB
+// services/bindnet-worker/controller/shaping_tc.go), quebrando a classe HTB
 // dedicada (e o limite de banda) de qualquer dispositivo visto depois
 // disso. Fazendo o SELECT primeiro, o INSERT (que ainda tem o
 // ON CONFLICT DO UPDATE como rede de seguranca pra corrida entre

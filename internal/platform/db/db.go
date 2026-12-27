@@ -10,7 +10,7 @@ import (
 )
 
 // Open conecta no banco principal do stack. O schema e criado
-// pelo services/migration (prisma migrate deploy) antes do backend subir
+// pelo services/bindnet-migration (prisma migrate deploy) antes do backend subir
 // (ver docker-compose.yml: backend depende de migration com condition
 // service_completed_successfully) - o backend nunca cria/altera tabelas
 // sozinho, so le e escreve linhas.

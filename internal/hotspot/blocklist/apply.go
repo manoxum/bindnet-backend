@@ -45,7 +45,7 @@ func Reapply(ctx context.Context, db *sql.DB, worker *workerapi.Client, iface st
 
 // applyLiveBlockForMode escolhe o mecanismo certo conforme o modo:
 // "deauth" usa hostapd (deny_acl+deauth, derruba do Wi-Fi); "traffic"
-// usa DROP via iptables (ver services/worker/controller/traffic_block.go),
+// usa DROP via iptables (ver services/bindnet-worker/controller/traffic_block.go),
 // dispositivo continua associado. So loga em caso de falha - a
 // blocklist ja foi persistida no Postgres de qualquer forma.
 func applyLiveBlockForMode(ctx context.Context, db *sql.DB, worker *workerapi.Client, mac, mode string, block bool) {

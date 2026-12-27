@@ -15,7 +15,7 @@ import (
 // diferente do modo "deauth" (hostapd deny_acl+deauth, ver
 // applyLiveBlockRequest), aqui o dispositivo continua associado ao
 // Wi-Fi, so o trafego para de passar (DROP via iptables no worker, ver
-// services/worker/controller/traffic_block.go). Usado tanto pelo
+// services/bindnet-worker/controller/traffic_block.go). Usado tanto pelo
 // bloqueio manual em modo "traffic" quanto pelo bloqueio automatico
 // por falta de credito (reconcile/loop.go/credit/recharge.go).
 // ip so e necessario para block=true (a regra de download precisa do

@@ -65,7 +65,7 @@ func stopHotspotAndTeardown(ctx context.Context, worker *workerapi.Client, iface
 	// wifi-manage e idempotente (ver handleWifiManage no worker) mesmo
 	// quando o /start anterior nao chegou a desgerenciar a placa
 	// (cenario AP+STA, ver unmanageWifiInterfaceIfIdle em
-	// services/worker/controller/internal/hotspot/service.go) - chamar
+	// services/bindnet-worker/controller/internal/hotspot/service.go) - chamar
 	// sempre garante que a placa nunca fica presa "unmanaged".
 	record("devolver "+iface+" ao NetworkManager",
 		slow.Call(ctx, http.MethodPost, "/network/wifi-manage", map[string]string{"interface": iface}, nil))
@@ -83,7 +83,7 @@ func stopHotspotAndTeardown(ctx context.Context, worker *workerapi.Client, iface
 // Desgerenciar a placa antes do hotspot subir (quando ela nao esta
 // associada como cliente) e feito pelo proprio worker, bem em cima do
 // "docker exec ... start" - ver unmanageWifiInterfaceIfIdle em
-// services/worker/controller/internal/hotspot/service.go.
+// services/bindnet-worker/controller/internal/hotspot/service.go.
 func recoverWifiAdapter(ctx context.Context, worker *workerapi.Client, iface string) []string {
 	return stopHotspotAndTeardown(ctx, worker, iface)
 }

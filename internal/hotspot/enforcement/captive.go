@@ -13,7 +13,7 @@ import (
 // ApplyCaptiveRedirect liga/desliga o redirecionamento
 // automatico do portal cativo para um MAC bloqueado por falta de
 // credito (nunca para o bloqueio manual do admin, ver
-// services/worker/controller/captive_portal.go) - best-effort, so
+// services/bindnet-worker/controller/captive_portal.go) - best-effort, so
 // loga em falha, ja que o bloqueio de trafego em si (ApplyTrafficBlock)
 // e a garantia principal e ja foi aplicado separadamente.
 func ApplyCaptiveRedirect(ctx context.Context, db *sql.DB, worker *workerapi.Client, mac string, enable bool) {

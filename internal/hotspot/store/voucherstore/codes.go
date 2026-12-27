@@ -1,7 +1,7 @@
 // Package voucherstore gera os codigos dos vouchers e grava-os.
 //
 // store/voucherstore/codes.go gera os identificadores aleatorios usados
-// por vouchers e lotes (services/backend/internal/hotspot/vouchers/routes.go e
+// por vouchers e lotes (services/bindnet-backend/internal/hotspot/vouchers/routes.go e
 // vouchers/batches.go).
 package voucherstore
 

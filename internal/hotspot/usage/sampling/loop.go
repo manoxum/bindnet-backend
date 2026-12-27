@@ -17,7 +17,7 @@ import (
 
 // StartLoop mede o trafego de cada dispositivo
 // conectado numa cadencia bem mais curta que reconcile.StartLoop
-// (services/backend/internal/hotspot/reconcile/loop.go, 15s - la o custo e reaplicar
+// (services/bindnet-backend/internal/hotspot/reconcile/loop.go, 15s - la o custo e reaplicar
 // shaping/blocklist, que nao precisa de mais que isso). O grafico de
 // velocidade do dispositivo (DeviceSpeedChart.tsx) so mostra uma
 // tendencia real se cada ponto vier de uma amostra curta - com uma

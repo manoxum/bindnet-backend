@@ -1,6 +1,6 @@
 // certificates.go emite/lista/revoga certificados assinados pela CA
 // local (authority/ca.go), sob demanda via API (nunca automaticamente por SNI, ao
-// contrario do antigo services/worker/cert-proxy). Os parametros
+// contrario do antigo services/bindnet-worker/cert-proxy). Os parametros
 // criptograficos e a validacao de dominio sao os mesmos do cert-proxy
 // original - so o gatilho (request HTTP explicito em vez de handshake
 // TLS) e o armazenamento (Postgres em vez de arquivo) mudaram.

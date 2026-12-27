@@ -4,7 +4,7 @@ import (
 	"testing"
 )
 
-// Vetores partilhados com o app Android (services/android/core,
+// Vetores partilhados com o app Android (services/bindnet-android/core,
 // PairingCryptoTest): se mudarem aqui, o celular deixa de se entender com este
 // Bindnet e a mudanca tem de ser avaliada como quebra de compatibilidade.
 func TestMobileCryptoVectors(t *testing.T) {

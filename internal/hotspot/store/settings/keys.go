@@ -39,7 +39,7 @@ var hotspotConfigDefaults = map[string]string{
 	// associacao Wi-Fi cliente a preservar. "virtual" forca a ap0
 	// sempre, deixando a placa fisica gerenciada pelo NetworkManager e
 	// visivel no menu de rede do sistema - ver try_create_ap em
-	// services/worker/hotspot/entrypoint.sh e RULE.md.
+	// services/bindnet-worker/hotspot/entrypoint.sh e RULE.md.
 	"WIFI_AP_MODE": "auto",
 	// WIFI_ANCHOR_SSID: rede Wi-Fi em cujo canal o AP deve subir. Vazio
 	// (padrao) mantem a escolha por menor interferencia. Num radio unico
@@ -72,7 +72,7 @@ var hotspotConfigDefaults = map[string]string{
 // requiredHotspotRuntimeKeys nao inclui WIFI_PASSWORD: quando
 // WIFI_OPEN=true (hotspot livre, sem autenticacao) o create_ap sobe sem
 // passphrase de proposito (ver try_create_ap em
-// services/worker/hotspot/entrypoint.sh) - a senha so e obrigatoria no
+// services/bindnet-worker/hotspot/entrypoint.sh) - a senha so e obrigatoria no
 // caso contrario, checado a parte por MissingRuntimeKey.
 var requiredHotspotRuntimeKeys = []string{
 	"WIFI_INTERFACE",
@@ -84,7 +84,7 @@ var requiredHotspotRuntimeKeys = []string{
 // ausente num config ja resolvido (com defaults aplicados, ver
 // Get), ou "" se completo. Compartilhada por
 // Runtime (usada antes de start/apply) e hotspotConfigPresent
-// (services/backend/setup.go, tela de configuracao inicial) para as duas
+// (services/bindnet-backend/setup.go, tela de configuracao inicial) para as duas
 // nunca divergirem sobre o que conta como "hotspot configurado".
 func MissingRuntimeKey(config map[string]string) string {
 	for _, key := range requiredHotspotRuntimeKeys {

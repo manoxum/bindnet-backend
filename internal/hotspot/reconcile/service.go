@@ -26,7 +26,7 @@ import (
 //
 // Esse estado e legitimo por alguns segundos em todo start normal, e e
 // por isso que o worker o reporta separado de "running"/"stopped" (ver
-// status_service em services/worker/hotspot/entrypoint.sh). O problema
+// status_service em services/bindnet-worker/hotspot/entrypoint.sh). O problema
 // e ficar PRESO nele: quando o AP cai por uma causa que o retry local
 // nao resolve, o runner continua vivo tentando, o worker continua
 // dizendo running=true, e a auto-recuperacao daqui - que so age com
@@ -92,7 +92,7 @@ func forceRestartIfStuckStarting(ctx context.Context, db *sql.DB, worker *worker
 
 // recoverHotspotIfDesired religa o hotspot sozinho quando ele cai sem
 // que o admin tenha pedido (ex.: watchdog de falha de beacon em
-// services/worker/hotspot/watchdog.sh derrubando o create_ap travado)
+// services/bindnet-worker/hotspot/watchdog.sh derrubando o create_ap travado)
 // - so age se a ultima intencao registrada foi ligar
 // (settings.DesiredStateRunning, a mesma usada por
 // lifecycle.AutoStartOnBoot), senao um "parar" deliberado pelo painel

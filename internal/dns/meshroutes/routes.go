@@ -2,7 +2,7 @@
 // salto) que o dns-provider mantem na tabela discover_routes -
 // leitura e remocao manual de rotas paradas, nunca criacao/edicao
 // manual (a tabela e recalculada a cada ciclo de troca com os peers,
-// ver services/worker/dns/discover_peer.go).
+// ver services/bindnet-worker/dns/discover_peer.go).
 package meshroutes
 
 import (

@@ -44,7 +44,7 @@ func insertCA(db *sql.DB, cert *x509.Certificate, certificatePEM, privateKeyPEM,
 }
 
 // parseCAPEM segue a mesma decodificacao PEM/PKCS1 usada no antigo
-// services/worker/cert-proxy/main.go:parseCA.
+// services/bindnet-worker/cert-proxy/main.go:parseCA.
 func parseCAPEM(certPEM, keyPEM []byte) (*x509.Certificate, *rsa.PrivateKey, error) {
 	certBlock, _ := pem.Decode(certPEM)
 	if certBlock == nil {

@@ -11,7 +11,7 @@ import (
 // Um peer direto e host:porta (canal na rede) ou a URL do gateway Pangolin
 // do outro Bindnet (https://bindnet.exemplo.com), por onde o dns-provider
 // consulta a descoberta e o tunel local chega aos servicos quando o no esta
-// longe. Ver services/backend/internal/meshtunnel/gateway_site.go.
+// longe. Ver services/bindnet-backend/internal/meshtunnel/gateway_site.go.
 
 var gatewayHostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$`)
 

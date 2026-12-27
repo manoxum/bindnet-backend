@@ -4,7 +4,7 @@
 // sessao autenticada - a pagina de autoatendimento que um dispositivo
 // conectado ao Wi-Fi acessa sozinho (sem login) para ver seu
 // saldo/cota e resgatar um voucher. Mesmo precedente de
-// GET /api/mesh/ca (services/backend/certificates.go): uma excecao
+// GET /api/mesh/ca (services/bindnet-backend/certificates.go): uma excecao
 // deliberada e restrita, nunca uma rota generica sem protecao. O MAC
 // do chamador nunca vem do corpo/query - e sempre resolvido no
 // servidor a partir do IP de origem, cruzado com a lista de clientes

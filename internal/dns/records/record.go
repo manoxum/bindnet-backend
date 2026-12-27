@@ -14,7 +14,7 @@ type record struct {
 	CreatedAt         string  `json:"createdAt"`
 }
 
-// offsetToLoopback replica services/worker/dns/zones.go:offsetToLoopback -
+// offsetToLoopback replica services/bindnet-worker/dns/zones.go:offsetToLoopback -
 // os 24 bits menos significativos do offset viram os tres ultimos
 // octetos de um IP 127.0.0.0/8.
 func offsetToLoopback(offset int64) string {

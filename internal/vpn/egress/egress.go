@@ -67,7 +67,7 @@ func (e *Client) Call(ctx context.Context, method, path string, in, out any) err
 }
 
 // DialMobile abre no vpn-egress o canal de pacotes de um celular, preso a uma
-// politica (ver services/vpn-egress/internal/mobile).
+// politica (ver services/bindnet-vpn-egress/internal/mobile).
 func (e *Client) DialMobile(ctx context.Context, policy policies.Policy) (io.ReadWriteCloser, error) {
 	raw, err := json.Marshal(policy)
 	if err != nil {

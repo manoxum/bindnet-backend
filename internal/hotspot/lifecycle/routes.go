@@ -52,7 +52,7 @@ func RegisterRoutes(mux *http.ServeMux, worker *workerapi.Client, admin *auth.Ad
 		// O worker desgerencia a placa fisica no NetworkManager (quando
 		// nao ha STA associada) internamente, bem em cima do "docker exec
 		// ... start" - ver unmanageWifiInterfaceIfIdle em
-		// services/worker/controller/internal/hotspot/service.go. Fazer
+		// services/bindnet-worker/controller/internal/hotspot/service.go. Fazer
 		// essa checagem aqui tambem, bem mais cedo, so alargava a janela
 		// entre a checagem e a tentativa real do create_ap (o hotspot
 		// ainda leva alguns segundos pra rodar de fato:

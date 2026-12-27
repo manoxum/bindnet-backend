@@ -1,7 +1,7 @@
-// Comando backend e a API publica consumida pelo services/frontend.
+// Comando backend e a API publica consumida pelo services/bindnet-frontend.
 // Guarda autenticacao e regras de negocio, mas nunca toca o host ou o
 // Docker diretamente - qualquer operacao privilegiada e delegada ao
-// services/worker via socket Unix (ver internal/workerapi). A logica fica
+// services/bindnet-worker via socket Unix (ver internal/workerapi). A logica fica
 // nos pacotes internal/{auth,audit,workerapi,setup,dns,cert,hotspot} e
 // internal/platform/{config,db}; este main so faz o wiring.
 package main

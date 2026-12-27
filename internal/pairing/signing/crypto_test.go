@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// O mesmo vetor esta em services/worker/dns/internal/core/pairing_test.go.
+// O mesmo vetor esta em services/bindnet-worker/dns/internal/core/pairing_test.go.
 func TestSignKnownVector(t *testing.T) {
 	got := Sign("00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff", "GET", "/discover/routes", 1700000000, nil)
 	if got != "996b156d9617b248172fc0c4a69c5f05886bc2d1d1c4e2736da44c7156a24d51" {

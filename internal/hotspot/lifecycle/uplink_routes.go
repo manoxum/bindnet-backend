@@ -14,7 +14,7 @@ import (
 // RegisterUplinkRoute troca SO a fonte de internet
 // (INTERNET_INTERFACE) sem reiniciar o hotspot: grava a chave no banco
 // e deixa o monitor de uplink do runner
-// (services/worker/hotspot/uplink.sh) detectar a mudanca e alternar o
+// (services/bindnet-worker/hotspot/uplink.sh) detectar a mudanca e alternar o
 // NAT ao vivo em ate UPLINK_MONITOR_INTERVAL segundos - clientes
 // conectados nao caem. Com o hotspot parado, o valor simplesmente vale
 // no proximo start. Usada pelo quick-switch do card de resumo do

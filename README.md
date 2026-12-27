@@ -1,0 +1,89 @@
+# bindnet-backend
+
+API do painel do [Bindnet](https://github.com/manoxum/bindnet): autenticação, regras de negócio e dados. É um
+programa Go com um único binário. Nunca toca no host nem no Docker: tudo o que é
+privilegiado é pedido ao `worker` por um socket Unix.
+
+## O que faz
+
+- **Painel**: login de um administrador, configuração, trilha de auditoria, avisos.
+- **Hotspot**: dispositivos, perfis, créditos, vouchers, cotas, filtros, isolamento e portal cativo.
+- **DNS**: configuração, registos locais, vizinhos, filtro global e registo de consultas.
+- **Certificados**: CA local, emissão e revogação, e a API de integração para outras aplicações.
+- **Borda**: sites do nginx, aplicações integradas, inspetor de pedidos.
+- **Malha**: emparelhamento entre Bindnets e com celulares, túneis, exposição de serviços,
+  ficheiros, SSH, controle remoto e ecrã externo (só os acordos; quem captura é o agente).
+- **Outros**: VPN, túneis Pangolin, monitor, cópias de segurança e entrega do app Android.
+
+## Estrutura
+
+```
+cmd/backend/      arranque e ligação das partes; sem regras de negócio
+internal/         um pacote por domínio, com subdomínios
+  platform/       configuração do ambiente, ligação ao PostgreSQL, IP do pedido
+  workerapi/      cliente do socket do worker
+  auth/ audit/    sessão do administrador e trilha de auditoria
+  hotspot/ dns/ dnsfilter/ dnslog/ cert/ nginxsites/ httplog/ ...
+  pairing/ meshtunnel/ meshmode/ exposure/ remotecontrol/ files/ ...
+  vpn/ snx/ pangolin/ apps/ integrationsites/ monitor/ notify/ backup/ ...
+mobileapp/        APK do app Android e a sua versão, incluídos na imagem
+```
+
+Muitos domínios têm uma fachada na pasta de cima (rotas e ligação) e a implementação nos
+subpacotes. A descrição de cada um está no comentário `// Package ...`.
+
+## Compilar e validar
+
+Go 1.25 ou posterior.
+
+```sh
+go mod download
+go build ./... && go vet ./...
+go test ./...
+docker build -t bindnet-backend .     # imagem; descarrega a lista OUI do IEEE
+```
+
+Os testes que precisam de PostgreSQL são saltados sem estas variáveis, que têm de apontar
+para **bases descartáveis** com as migrações aplicadas: `BINDNET_TEST_DATABASE_URL`,
+`BINDNET_TEST_DATABASE_URL_A` e `_B`, `BINDNET_SITES_TEST_DATABASE_URL` e
+`BINDNET_BACKUP_TEST_DATABASE_URL`. Esta última faz `TRUNCATE` de dezenas de tabelas:
+nunca a aponte para uma base com dados.
+
+Não corra o binário só para experimentar: com um `worker` ao alcance, ele arranca os
+ciclos de fundo e pode ligar o hotspot de uma máquina real.
+
+## Configuração
+
+O que o operador ajusta vive no PostgreSQL e edita-se no painel. O ambiente leva só
+infraestrutura e segredos de arranque:
+
+| Variáveis | Para quê |
+| --- | --- |
+| `BACKEND_PORT` | porta da API (8090) |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | administrador inicial |
+| `POSTGRES_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_DB` | base de dados |
+| `WORKER_SOCKET` | socket do `worker` |
+| `NGINX_CONFIG_PATH`, `BLOB_DIR`, `CLOVER_DIR`, `HOST_FILES_DIR` | pastas montadas |
+| `BINDNET_HOST_FILES_DIR` | nome dessa pasta no host, só para mostrar |
+| `BINDNET_VERSION`, `BINDNET_MIN_COMPATIBLE`, `DISCOVER_PORT` | identidade na malha |
+| `VPN_EGRESS_IP`, `_ORIGIN`, `_TOKEN`, `VPN_SNX_IP`, `_ORIGIN` | serviços de VPN |
+| `PORTAL_HOST_REDIRECT_ENABLED`, `HOTSPOT_CREDIT_TRACE_RETENTION_DAYS`, `BINDNET_OUI_DB_PATH`, `JANTIT_ACCOUNT_DAYS` | opções |
+
+## Relação com os outros serviços
+
+- **[frontend](https://github.com/manoxum/bindnet-frontend)** e o programa **[desktop](https://github.com/manoxum/bindnet-desktop)** usam esta API.
+- **[android](https://github.com/manoxum/bindnet-android)** fala com as rotas assinadas do emparelhamento.
+- **[migration](https://github.com/manoxum/bindnet-migration)** cria e altera as tabelas; o backend só arranca depois dela.
+- **worker** faz o que exige privilégios; **dns-provider** lê a mesma base de dados.
+- **nginx** serve os sites que o backend escreve no volume de configuração.
+- **vpn-egress** e **vpn-snx** são chamados por HTTP com um token.
+
+A CloverDB (auditoria e detalhe do consumo) é embutida: não há outro servidor.
+
+## Documentação
+
+[Painel](https://github.com/manoxum/bindnet/blob/main/docs/SoT/admin-panel.md) · [Dados](https://github.com/manoxum/bindnet/blob/main/docs/SoT/data.md) · [Segurança](https://github.com/manoxum/bindnet/blob/main/docs/SoT/security.md) ·
+[Certificados](https://github.com/manoxum/bindnet/blob/main/docs/SoT/certificates.md) · [Emparelhamento](https://github.com/manoxum/bindnet/blob/main/docs/SoT/pairing.md) ·
+[Compatibilidade](https://github.com/manoxum/bindnet/blob/main/docs/SoT/compatibility.md) · [índice completo](https://github.com/manoxum/bindnet/blob/main/docs/SoT/README.md)
+
+Para contribuir, leia [AGENTS.md](AGENTS.md).

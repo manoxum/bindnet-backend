@@ -12,7 +12,7 @@ import (
 )
 
 // MeshGateway e o lado da malha que o recurso escolhido passa a servir (ver
-// services/backend/internal/meshtunnel/gateway_service.go).
+// services/bindnet-backend/internal/meshtunnel/gateway_service.go).
 type MeshGateway interface {
 	GatewayDomain() string
 	SetGateway(ctx context.Context, accountID string, resourceID int, publicURL string) error

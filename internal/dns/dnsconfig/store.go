@@ -1,7 +1,7 @@
 // store.go guarda a configuracao do dns-provider na tabela
 // dns_config do Postgres. Esses valores saiam de .env.main: o painel edita
 // aqui e o dns-provider le a mesma tabela quando inicia (ver
-// services/worker/dns), sem ninguem reescrever arquivo de ambiente.
+// services/bindnet-worker/dns), sem ninguem reescrever arquivo de ambiente.
 // DISCOVER_PORT continua vindo do ambiente - e porta de infraestrutura
 // definida no compose, nao configuracao de negocio.
 package dnsconfig

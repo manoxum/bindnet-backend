@@ -1,5 +1,5 @@
 // Package mobileapp entrega o APK do Bindnet que vem na imagem do backend
-// (services/backend/mobileapp, gerado por services/android/release.sh) e diz
+// (services/bindnet-backend/mobileapp, gerado por services/bindnet-android/release.sh) e diz
 // ao painel por que enderecos um celular o pode descarregar.
 package mobileapp
 

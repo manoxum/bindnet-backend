@@ -8,7 +8,7 @@ import (
 )
 
 // Validacao de DNS_LOCAL_TLDS e DOMAINS com as mesmas regras que o
-// dns-provider aplica no boot (services/worker/dns/config.go). Sem esta
+// dns-provider aplica no boot (services/bindnet-worker/dns/config.go). Sem esta
 // checagem, o painel gravava no .env um valor que o dns-provider rejeita
 // como erro fatal, deixando o container em loop de restart e derrubando
 // toda a resolucao local.

@@ -88,7 +88,7 @@ func AutoStartOnBoot(db *sql.DB, worker *workerapi.Client, audit *audit.Client) 
 // (boot do backend) quanto pela recuperacao automatica em
 // reconcileHotspotOnce (reconcile/loop.go) quando o hotspot cai
 // sozinho (ex.: watchdog de falha de beacon em
-// services/worker/hotspot/watchdog.sh) com o admin ainda querendo ele
+// services/bindnet-worker/hotspot/watchdog.sh) com o admin ainda querendo ele
 // ligado.
 func StartAndReapply(ctx context.Context, db *sql.DB, worker *workerapi.Client, audit *audit.Client, iface, username string) error {
 	// Cliente lento: subir o AP passa pelo mesmo caminho demorado do

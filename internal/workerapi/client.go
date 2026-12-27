@@ -18,7 +18,7 @@ const defaultTimeout = 15 * time.Second
 
 // slowTimeout e pras rotas de ciclo de vida do hotspot
 // (/hotspot/start, /hotspot/stop, /hotspot/apply), que passam por
-// stop_service em services/worker/hotspot/entrypoint.sh: ele espera ate
+// stop_service em services/bindnet-worker/hotspot/entrypoint.sh: ele espera ate
 // 30s pelo SIGTERM do runner e depois gasta ate mais 15s em
 // force_stop_create_ap, ou seja, estoura defaultTimeout por desenho.
 // Com os 15s valia o erro real observado no painel:
@@ -30,7 +30,7 @@ const defaultTimeout = 15 * time.Second
 // tinha parado - ver POST /api/hotspot/stop em hotspot.go.
 const slowTimeout = 90 * time.Second
 
-// Client fala com o services/worker atraves do socket Unix
+// Client fala com o services/bindnet-worker atraves do socket Unix
 // compartilhado (worker_ipc) - o backend nunca acessa docker.sock,
 // NetworkManager ou network_mode: host diretamente.
 type Client struct {
