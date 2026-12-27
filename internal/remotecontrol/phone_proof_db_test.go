@@ -53,7 +53,7 @@ func TestAPhoneGetsTheProofAndNeverThePassword(t *testing.T) {
 		}
 		asked := node(t, s)
 		want, _ := proof.Of(proof.Key("senha-certa-1", pairID), strings.Repeat("ab", 32), asked.Grant.ID)
-		if asked.State != StatePendingOut || s.offered(pairID, asked.Grant.ID) != want || s.offered(pairID, "outro") != "" {
+		if asked.State != StatePendingOut || s.offered(pairID, asked.Grant.ID).proof != want || s.offered(pairID, "outro").proof != "" {
 			t.Fatalf("%s: %+v", s.kind.label, asked)
 		}
 		if _, err := s.receive(ctx, pairing.Pairing{ID: pairID}, message{Action: "accept", GrantID: asked.Grant.ID, Terms: asked.Terms.reversed()}); err != nil || node(t, s).State != StateActive {
@@ -61,7 +61,7 @@ func TestAPhoneGetsTheProofAndNeverThePassword(t *testing.T) {
 		}
 		// O pedido seguinte, sem senha, nao leva a prova do anterior.
 		_, _ = s.End(ctx, pairID)
-		if _, err := s.Request(ctx, pairID, Terms{Mode: ModeSend, Minutes: 60}); err != nil || s.offered(pairID, node(t, s).Grant.ID) != "" {
+		if _, err := s.Request(ctx, pairID, Terms{Mode: ModeSend, Minutes: 60}); err != nil || s.offered(pairID, node(t, s).Grant.ID).proof != "" {
 			t.Fatal("prova a mais", err)
 		}
 	}

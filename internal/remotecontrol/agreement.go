@@ -28,7 +28,9 @@ type message struct {
 	Paired bool `json:"paired,omitempty"`
 	// Near: ao aceitar, o celular diz que entrou por PIN.
 	Near bool `json:"near,omitempty"`
-	near bool // veio de perto: um PIN serve
+	// Reason: ao acabar, porque e que o PIN ou a senha nao abriram (ver refusals).
+	Reason string `json:"reason,omitempty"`
+	near   bool   // veio de perto: um PIN serve
 }
 
 // accepted e a resposta a um pedido com a senha certa.
@@ -110,7 +112,11 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 	case !e.pairing.Live(now):
 		return Node{}, pairing.ErrNotLive
 	case e.pairing.Mobile:
-		s.offer(id, grantID, proved)
+		o := offered{grant: grantID, proof: proved}
+		if replace {
+			o.before = &e.grant
+		}
+		s.offer(id, o)
 	default:
 		m, answer := message{Action: "request", GrantID: grantID, Terms: terms, Proof: proved}, &accepted{}
 		if err := s.send(ctx, e.pairing, m, answer); err != nil {

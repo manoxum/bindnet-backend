@@ -39,7 +39,7 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 		terms.Screen = s.kind == Display || terms.Screen && screen
 	}
 	stale := refusal{http.StatusConflict, "este pedido de controle já não vale"}
-	title, text := "", ""
+	title, text, before := "", "", s.offered(p.ID, m.GrantID)
 	_, err := s.update(ctx, p.ID, func(_ pairing.Pairing, g *Grant) error {
 		// A senha pode ter sido retirada (ou tudo encerrado) depois de conferida:
 		// aqui ja se esta sob o mesmo trinco de quem a apaga.
@@ -70,7 +70,9 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				}
 			}
 			// Os dois quiseram o mesmo: esta de acordo, nao se volta a perguntar.
-			if common, agreed := g.meet(terms); agreed && !unlocked {
+			// Ao emparelhar pelo celular ja se viu tudo o que ele dava; aqui, pedir mais do que isto pergunta-se.
+			more := p.Mobile && !m.Paired && terms.Mode == ModeBoth && g.Mode != ModeBoth
+			if common, agreed := g.meet(terms); agreed && !unlocked && !more {
 				g.ID = m.GrantID
 				g.activate(common, "right", time.Now())
 				given = accepted{true, g.Near, g.Terms}
@@ -86,7 +88,7 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				return nil // nao foi aceite ao emparelhar: so um pedido feito de proposito se mostra
 			}
 			// Quem pede de novo ja nao tem o acordo anterior: substitui-o. A senha entra sempre.
-			if !unlocked && g.State == StatePendingOut && g.ID != m.GrantID {
+			if !unlocked && !more && g.State == StatePendingOut && g.ID != m.GrantID {
 				return refusal{http.StatusConflict, "há um pedido de controle no sentido contrário por responder"}
 			}
 			g.ID, g.State, g.Terms, g.ExpiresAt, g.Notice, g.Enabled, g.Near = m.GrantID, StatePendingIn, terms, nil, false, false, false
@@ -119,6 +121,11 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 		case "end":
 			if g.ID != m.GrantID {
 				return stale
+			}
+			if why, turned := refusals[m.Reason]; turned && g.State == StatePendingOut {
+				title, text = s.kind.title("Não entrou: "), p.PeerName+why
+				g.turnedAway(before, time.Now())
+				return nil
 			}
 			if g.State == StatePendingOut {
 				title, text = s.kind.title("Recusado: "), p.PeerName+" recusou o pedido."

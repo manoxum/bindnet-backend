@@ -95,6 +95,73 @@ func TestThePhoneConfirmsTheRest(t *testing.T) {
 	}
 }
 
+// O celular deixou, ao emparelhar, que os dois se controlem: nao se volta a perguntar nada.
+func TestThePhoneAllowedBothWaysWhilePairing(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		here, phone, want string
+		paired            bool
+		state             string
+	}{
+		{ModeBoth, ModeBoth, ModeBoth, true, StateActive},
+		{ModeSend, ModeReceive, ModeSend, true, StateActive},
+		{ModeReceive, ModeBoth, ModeReceive, true, StateActive}, // aqui so se quis um sentido
+		{ModeSend, ModeBoth, ModeBoth, false, StatePendingIn},   // pede mais do que se ofereceu
+	} {
+		a, _, pa, _ := pair(t)
+		pa.mobile = true
+		if _, err := a.Request(ctx, pairID, Terms{Mode: c.here, Screen: true}); err != nil {
+			t.Fatal(err)
+		}
+		e, _ := a.find(ctx, pairID)
+		given, err := a.receive(ctx, e.pairing, message{Action: "request", GrantID: newGrantID(), Paired: c.paired, Terms: Terms{Mode: c.phone, Screen: true}})
+		if got := node(t, a); err != nil || got.State != c.state || got.Mode != c.want || given.Accepted != (c.state == StateActive) {
+			t.Fatalf("%+v: %+v %+v %v", c, given, got, err)
+		}
+	}
+}
+
+// Um PIN errado nao incomoda ninguem no celular nem deita fora o acordo que havia.
+func TestAWrongSecretKeepsTheOldAgreement(t *testing.T) {
+	ctx := context.Background()
+	a, _, pa, _ := pair(t)
+	pa.mobile = true
+	open := func(password string) entry {
+		t.Helper()
+		if _, err := a.Adjust(ctx, pairID, Terms{Mode: ModeBoth, Screen: true}, password); err != nil {
+			t.Fatal(err)
+		}
+		e, _ := a.find(ctx, pairID)
+		if (a.offered(pairID, e.grant.ID).proof != "") != (password != "") {
+			t.Fatal("a prova tinha de seguir com o pedido")
+		}
+		return e
+	}
+	if _, err := a.Request(ctx, pairID, Terms{Mode: ModeSend}); err != nil {
+		t.Fatal(err)
+	}
+	e, _ := a.find(ctx, pairID)
+	if _, err := a.receive(ctx, e.pairing, message{Action: "accept", GrantID: e.grant.ID, Terms: Terms{Mode: ModeReceive}}); err != nil {
+		t.Fatal(err)
+	}
+	old := node(t, a).Grant.ID
+	e = open("1234")
+	if _, err := a.receive(ctx, e.pairing, message{Action: "end", GrantID: e.grant.ID, Reason: "wrong"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := node(t, a); got.State != StateActive || got.Grant.ID != old || got.Mode != ModeSend {
+		t.Fatalf("o acordo anterior tinha de voltar: %+v", got)
+	}
+	// Recusado por uma pessoa, acaba.
+	e = open("")
+	if _, err := a.receive(ctx, e.pairing, message{Action: "end", GrantID: e.grant.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := node(t, a); got.State != StateDeclined {
+		t.Fatalf("%+v", got)
+	}
+}
+
 func crossed(t *testing.T) (*Service, pairing.Pairing) {
 	t.Helper()
 	ctx := context.Background()

@@ -73,7 +73,7 @@ func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
 			return
 		}
 		if view.State == StatePendingIn {
-			view.Proof = s.offered(p.ID, view.GrantID)
+			view.Proof = s.offered(p.ID, view.GrantID).proof
 		}
 		pairing.WriteSigned(w, r, p, view)
 	})
