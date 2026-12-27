@@ -22,6 +22,9 @@ type Message struct {
 var errTooOld = errors.New("o outro Bindnet ainda não tem pastas partilhadas; atualize-o")
 
 func (s *Service) send(ctx context.Context, p pairing.Pairing, m Message) error {
+	if p.Mobile { // o celular nao recebe ligacoes: le o que ha quando quer (ForPhone)
+		return nil
+	}
 	err := s.peers.CallPeer(ctx, p, http.MethodPost, "/"+p.ID+"/folders", m, nil)
 	// Um Bindnet antigo nao tem a rota; um novo que ja nao conhece a partilha
 	// responde 410.
@@ -41,9 +44,6 @@ func (s *Service) Offer(ctx context.Context, f Folder) (Folder, error) {
 	p, err := s.peers.LiveByID(ctx, f.PairingID)
 	if err != nil {
 		return f, err
-	}
-	if p.Mobile {
-		return f, errors.New("ainda não se podem partilhar pastas com um celular")
 	}
 	if send, _ := s.peers.Directions(ctx); !send {
 		return f, errors.New("este Bindnet não está a enviar serviços (modo da malha)")

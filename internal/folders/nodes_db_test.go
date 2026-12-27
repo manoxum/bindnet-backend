@@ -34,11 +34,12 @@ type node struct {
 	web     *httptest.Server
 	offline bool
 	blocked bool // o dono deixou de aceitar este meio
+	mobile  bool // o outro lado e um celular
 	medium  string
 }
 
 func (n *node) pairing() pairing.Pairing {
-	return pairing.Pairing{ID: pairID, State: pairing.StateActive, PeerName: "outro", SharedKey: strings.Repeat("ab", 32), Role: pairing.RoleIssuer}
+	return pairing.Pairing{ID: pairID, State: pairing.StateActive, PeerName: "outro", SharedKey: strings.Repeat("ab", 32), Role: pairing.RoleIssuer, Mobile: n.mobile}
 }
 func (n *node) LiveByID(_ context.Context, id string) (pairing.Pairing, error) {
 	return n.pairing(), nil

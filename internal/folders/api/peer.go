@@ -34,6 +34,24 @@ func registerPeer(mux *http.ServeMux, s *folders.Service, pairings *pairing.Serv
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// O celular nao recebe os avisos: pergunta. A resposta vai assinada.
+	mux.HandleFunc("GET /api/mesh/pairing/{id}/folders", func(w http.ResponseWriter, r *http.Request) {
+		p, err := pairings.SignedLive(r, r.PathValue("id"), nil)
+		if err != nil {
+			http.Error(w, "pedido não autorizado", http.StatusUnauthorized)
+			return
+		}
+		if !p.Mobile {
+			http.NotFound(w, r)
+			return
+		}
+		list, err := s.ForPhone(r.Context(), p)
+		if err != nil {
+			http.Error(w, "erro interno", http.StatusInternalServerError)
+			return
+		}
+		pairing.WriteSigned(w, r, p, map[string]any{"folders": list})
+	})
 	mux.HandleFunc("GET /api/mesh/pairing/{id}/folder/{share}", func(w http.ResponseWriter, r *http.Request) {
 		p, err := pairings.SignedLive(r, r.PathValue("id"), nil)
 		if err != nil {
