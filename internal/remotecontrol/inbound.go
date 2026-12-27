@@ -44,6 +44,11 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 	stale := refusal{http.StatusConflict, "este pedido de controle já não vale"}
 	title, text := "", ""
 	_, err := s.update(ctx, p.ID, func(_ pairing.Pairing, g *Grant) error {
+		// A senha pode ter sido retirada (ou tudo encerrado) depois de conferida:
+		// aqui ja se esta sob o mesmo trinco de quem a apaga.
+		if unlocked && !s.holdsPassword(ctx, p.ID) {
+			return stale
+		}
 		switch m.Action {
 		case "request":
 			// Um pedido com senha repetido (ou reenviado por outro) nao reabre o que acabou.
@@ -108,6 +113,12 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 		s.peers.Notify(title, text, m.Action == "request")
 	}
 	return given, err
+}
+
+func (s *Service) holdsPassword(ctx context.Context, id string) bool {
+	var held bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mesh_remote_password WHERE pairing_id = $1::uuid)`, id).Scan(&held)
+	return err == nil && held
 }
 
 // meet junta dois pedidos cruzados no mesmo sentido: fica o mais estreito de

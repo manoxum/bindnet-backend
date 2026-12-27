@@ -79,12 +79,22 @@ func sign(payloadB64 string, secret []byte) string {
 func current(r *http.Request, admin *Administrator) (session, bool) {
 	for _, name := range []string{secureCookieName, sessionCookieName} {
 		if cookie, err := r.Cookie(name); err == nil {
-			if s, ok := validateToken(cookie.Value, admin.secret(), time.Now()); ok && !admin.ended(s.ID) {
+			if s, ok := validateToken(cookie.Value, admin.secret(), time.Now()); ok && !admin.ended(s.ID) && !admin.legacyClosed(r, s) {
 				return s, true
 			}
 		}
 	}
 	return session{}, false
+}
+
+// legacyClosed: com o segundo passo ligado, um token antigo (sem identificador,
+// igual em todas as sessoes) deixa de servir; quem o tem volta a entrar.
+func (a *Administrator) legacyClosed(r *http.Request, s session) bool {
+	if s.ID != "" || a.step == nil {
+		return false
+	}
+	state, err := a.step.State(r.Context())
+	return err != nil || state.Enabled()
 }
 
 func SessionUser(r *http.Request, admin *Administrator) (string, bool) {

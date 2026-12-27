@@ -19,6 +19,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"bindnet/backend/internal/audit"
@@ -104,7 +105,13 @@ func RegisterRoutes(mux *http.ServeMux, db *sql.DB, worker *workerapi.Client, au
 // voucherGuesses: o codigo tem 48 bits e o portal nao pede sessao.
 var voucherGuesses = &vouchers.Guesses{}
 
+// redeeming: um resgate de cada vez. Sem isto, pedidos simultaneos passavam todos
+// por Blocked antes de o primeiro erro contar, e o limite nao travava ninguem.
+var redeeming sync.Mutex
+
 func redeemPortalVoucher(ctx context.Context, db *sql.DB, worker *workerapi.Client, audit *audit.Client, code, mac string, confirmSwitch bool) (redemption.Result, error) {
+	redeeming.Lock()
+	defer redeeming.Unlock()
 	now := time.Now()
 	if voucherGuesses.Blocked(mac, now) {
 		return redemption.Result{}, vouchers.ErrTooManyGuesses
