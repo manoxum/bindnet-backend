@@ -98,7 +98,7 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 		}
 	}
 	switch {
-	case e.pairing.State == pairing.StatePendingOut:
+	case waits(e.pairing):
 		next = StatePlanned
 	case !e.pairing.Live(now):
 		return Node{}, pairing.ErrNotLive
@@ -117,6 +117,10 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 		}
 	}
 	return s.update(ctx, id, func(_ pairing.Pairing, g *Grant) error {
+		// Entretanto o outro lado pode ter pedido tambem.
+		if e.grant.State == StatePlanned && g.State != StatePlanned {
+			return errChanged
+		}
 		g.ID = grantID
 		if next == StateActive {
 			g.activate(terms, "right", time.Now())
@@ -137,7 +141,7 @@ func (s *Service) Accept(ctx context.Context, id string, terms Terms) (Node, err
 	switch {
 	case terms.validate() != nil:
 		return Node{}, terms.validate()
-	case e.grant.State != StatePendingIn || !e.pairing.Live(time.Now()):
+	case (e.grant.State != StatePendingIn && e.grant.State != StateCrossed) || !e.pairing.Live(time.Now()):
 		return Node{}, errors.New("já não há pedido de controle deste nó")
 	case !terms.within(e.grant.Terms):
 		return Node{}, errors.New("só pode aceitar o que foi pedido, ou menos")
@@ -149,8 +153,12 @@ func (s *Service) Accept(ctx context.Context, id string, terms Terms) (Node, err
 		}
 	}
 	return s.update(ctx, id, func(_ pairing.Pairing, g *Grant) error {
-		if g.ID != e.grant.ID || g.State != StatePendingIn {
+		if g.ID != e.grant.ID || g.State != e.grant.State {
 			return errChanged
+		}
+		if g.State == StateCrossed {
+			g.acceptCrossed(s.kind, terms, time.Now())
+			return nil
 		}
 		g.activate(terms, "left", time.Now())
 		g.ViewOnly = false
@@ -165,6 +173,10 @@ func (s *Service) End(ctx context.Context, id string) (Node, error) {
 	var p pairing.Pairing
 	node, err := s.update(ctx, id, func(current pairing.Pairing, g *Grant) error {
 		p, ended = current, message{Action: "end", GrantID: g.ID}
+		if g.State == StateCrossed {
+			g.refuseCrossed(s.kind)
+			return nil
+		}
 		g.Notice = !p.Mobile && (g.State == StatePendingIn || g.State == StatePendingOut || g.State == StateActive)
 		g.State, g.Enabled = endedState(g.State), false
 		return nil

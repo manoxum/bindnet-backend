@@ -17,6 +17,11 @@ func registerPairingRoutes(mux *http.ServeMux, admin *auth.Administrator, e *eng
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		for i := range views {
+			if views[i].State == model.StatePendingIn {
+				views[i].PeerWish = e.Node.Wishes.Of(views[i].ID)
+			}
+		}
 		respond.JSON(w, http.StatusOK, views)
 	}))
 	mux.HandleFunc("POST /api/mesh/pairings", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {

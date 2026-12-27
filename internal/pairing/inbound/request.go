@@ -70,6 +70,9 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 	if err := store.Save(ctx, s.DB, p); err != nil {
 		return protocol.IdentityMessage{}, http.StatusInternalServerError, err
 	}
+	if m.Mobile && m.Wish.Valid() {
+		s.Wishes.Keep(p.ID, *m.Wish)
+	}
 	s.Emit("🤝 Pedido de emparelhamento", p.PeerName+" quer emparelhar com este Bindnet. Aceite ou recuse em Bindnets.", true)
 	return protocol.IdentityMessage{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Protocol: signing.ProtocolVersion}, http.StatusOK, nil
 }

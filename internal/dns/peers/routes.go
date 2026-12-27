@@ -33,7 +33,10 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, w
 	mux.HandleFunc("GET /api/dns/peers", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		rows, err := db.QueryContext(r.Context(), `
 			SELECT address, node_name, COALESCE(fingerprint, ''), COALESCE(array_to_string(domains, ','), ''), gateway, version, min_compatible, source, last_seen_at
-			FROM discover_peers ORDER BY node_name, address
+			FROM discover_peers
+			-- uma busca antiga pode ser de outra rede: so vale a que se acabou de fazer
+			WHERE last_seen_at > now() - interval '2 minutes'
+			ORDER BY node_name, address
 		`)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)

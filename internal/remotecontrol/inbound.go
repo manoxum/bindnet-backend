@@ -55,6 +55,14 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				given = accepted{true, g.Terms}
 				return nil
 			}
+			if p.Mobile && !unlocked {
+				if handled, changed := g.cross(m.GrantID, terms); handled {
+					if changed {
+						title, text = s.kind.title("Pedido de "), p.PeerName+" também "+s.kind.wish(terms.Mode)+"."
+					}
+					return nil
+				}
+			}
 			// Os dois quiseram o mesmo: esta de acordo, nao se volta a perguntar.
 			if common, agreed := g.meet(terms); agreed && !unlocked {
 				g.ID = m.GrantID
@@ -104,7 +112,7 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			if g.State == StatePendingOut {
 				title, text = s.kind.title("Recusado: "), p.PeerName+" recusou o pedido."
 				g.State = StateDeclined
-			} else if g.State == StatePendingIn || g.State == StateActive {
+			} else if g.State == StatePendingIn || g.State == StateCrossed || g.State == StateActive {
 				title, text = s.kind.title("Encerrado: "), p.PeerName+" encerrou a sessão."
 				g.State = StateEnded
 			}

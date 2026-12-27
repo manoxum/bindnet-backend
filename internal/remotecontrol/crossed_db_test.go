@@ -54,19 +54,91 @@ func TestPlannedMeetsTheOtherRequest(t *testing.T) {
 	}
 }
 
-// Em sentidos contrarios ninguem aceitou ainda ser controlado.
-func TestOppositeRequestsStillAsk(t *testing.T) {
+// Aceite o emparelhamento, ainda se compara o codigo: o pedido espera, nao se perde.
+func TestARequestWaitsForTheCode(t *testing.T) {
+	ctx := context.Background()
+	a, _, pa, _ := pair(t)
+	pa.mobile, pa.state = true, pairing.StateConfirming
+	for _, s := range []*Service{a, a.Displays()} {
+		if got, err := s.Request(ctx, pairID, Terms{Mode: ModeSend}); err != nil || got.State != StatePlanned {
+			t.Fatalf("%+v %v", got, err)
+		}
+	}
+	pa.state = pairing.StateActive
+	for _, s := range []*Service{a, a.Displays()} {
+		s.settle(ctx)
+		e, _ := s.find(ctx, pairID)
+		if view := phoneViewOf(e); view.State != StatePendingIn || view.Mode != ModeReceive {
+			t.Fatalf("o celular tinha de ver o pedido: %+v", view)
+		}
+	}
+}
+
+// O dono ja aceitou, ao emparelhar, o que o celular pedia: so falta o celular.
+func TestThePhoneConfirmsTheRest(t *testing.T) {
 	ctx := context.Background()
 	a, _, pa, _ := pair(t)
 	pa.mobile = true
-	if _, err := a.Request(ctx, pairID, Terms{Mode: ModeSend, Minutes: 60}); err != nil {
+	if _, err := a.Request(ctx, pairID, Terms{Mode: ModeBoth, Screen: true}); err != nil {
 		t.Fatal(err)
 	}
 	e, _ := a.find(ctx, pairID)
-	if _, err := a.receive(ctx, e.pairing, message{Action: "request", GrantID: newGrantID(), Terms: Terms{Mode: ModeSend, Minutes: 60}}); err == nil {
-		t.Fatal("ficou ativo sem ninguém confirmar")
+	given, err := a.receive(ctx, e.pairing, message{Action: "request", GrantID: newGrantID(), Terms: Terms{Mode: ModeSend, Minutes: 60, Screen: true}})
+	if got := node(t, a); err != nil || given.Accepted || got.State != StatePendingOut || got.Mode != ModeBoth {
+		t.Fatalf("%+v %+v %v", given, got, err)
 	}
-	if got := node(t, a); got.State != StatePendingOut {
+	if _, err := a.receive(ctx, e.pairing, message{Action: "accept", GrantID: e.grant.ID, Terms: Terms{Mode: ModeBoth, Screen: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := node(t, a); got.State != StateActive || got.Mode != ModeBoth {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func crossed(t *testing.T) (*Service, pairing.Pairing) {
+	t.Helper()
+	ctx := context.Background()
+	a, _, pa, _ := pair(t)
+	pa.mobile = true
+	if _, err := a.Request(ctx, pairID, Terms{Mode: ModeSend}); err != nil {
+		t.Fatal(err)
+	}
+	e, _ := a.find(ctx, pairID)
+	if _, err := a.receive(ctx, e.pairing, message{Action: "request", GrantID: newGrantID(), Terms: Terms{Mode: ModeSend, Minutes: 60, Screen: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := node(t, a); got.State != StatePendingIn || got.Mode != ModeBoth || got.Minutes != 0 {
+		t.Fatalf("%+v", got)
+	}
+	return a, e.pairing
+}
+
+func TestOppositeRequestsNeedBothPeople(t *testing.T) {
+	ctx := context.Background()
+	a, p := crossed(t)
+	if got, err := a.Accept(ctx, pairID, Terms{Mode: ModeBoth, Screen: true}); err != nil || got.State != StatePendingOut {
+		t.Fatalf("o celular ainda não aceitou ser controlado: %+v %v", got, err)
+	}
+	if _, err := a.receive(ctx, p, message{Action: "accept", GrantID: node(t, a).Grant.ID, Terms: Terms{Mode: ModeBoth, Screen: true}}); err != nil || node(t, a).State != StateActive {
+		t.Fatal(err)
+	}
+}
+
+func TestAnsweringOnlyThePhonesPart(t *testing.T) {
+	ctx := context.Background()
+	a, _ := crossed(t)
+	if got, err := a.Accept(ctx, pairID, Terms{Mode: ModeReceive, Minutes: 60}); err != nil || got.State != StateActive || got.Mode != ModeReceive {
+		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestRefusingThePhoneKeepsMyRequest(t *testing.T) {
+	ctx := context.Background()
+	a, p := crossed(t)
+	if got, err := a.End(ctx, pairID); err != nil || got.State != StatePendingOut || got.Mode != ModeSend {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if _, err := a.receive(ctx, p, message{Action: "end", GrantID: node(t, a).Grant.ID}); err != nil || node(t, a).State != StateDeclined {
+		t.Fatal(err)
 	}
 }

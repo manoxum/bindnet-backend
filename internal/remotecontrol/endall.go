@@ -62,7 +62,7 @@ func (s *Service) endOpen(ctx context.Context, out *EndedAll) (int, error) {
 			continue
 		}
 		for _, e := range entries {
-			if !slices.Contains([]string{StatePlanned, StatePendingOut, StatePendingIn, StateActive}, e.grant.State) {
+			if !slices.Contains([]string{StatePlanned, StatePendingOut, StatePendingIn, StateCrossed, StateActive}, e.grant.State) {
 				continue
 			}
 			if _, err := kind.End(ctx, e.pairing.ID); err != nil {

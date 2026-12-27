@@ -9,7 +9,9 @@ import (
 // Public e a vista mostrada no painel (estado real, prazo efetivo, codigo).
 type Public struct {
 	Pairing
-	Status           string     `json:"status"`
+	Status string `json:"status"`
+	// PeerWish: o que o celular quer, num pedido por decidir.
+	PeerWish         *Wish      `json:"peerWish,omitempty"`
 	EffectiveExpires *time.Time `json:"effectiveExpiresAt,omitempty"`
 	// VerificationCode compara-se nos dois lados; em "confirming" sem codigo,
 	// falta o celular mostrar o numero dele.

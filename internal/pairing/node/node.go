@@ -26,6 +26,7 @@ type Node struct {
 	Modes    ModeCache
 	Reach    Reach
 	Invites  invites.Invites
+	Wishes   Wishes
 	notifier Notifier
 	catalog  model.Catalog
 	after    []func()

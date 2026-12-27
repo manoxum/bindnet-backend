@@ -130,5 +130,8 @@ func newNode(p pairing.Pairing, g Grant, now time.Time) Node {
 	if g.State == StateActive && (!p.Live(now) || (g.ExpiresAt != nil && !now.Before(*g.ExpiresAt))) {
 		g.State = StateEnded
 	}
+	if g.State == StateCrossed {
+		g.State = StatePendingIn
+	}
 	return Node{ID: p.ID, Name: p.PeerName, Mobile: p.Mobile, Grant: g}
 }

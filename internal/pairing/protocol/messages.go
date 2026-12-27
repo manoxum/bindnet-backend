@@ -2,6 +2,8 @@ package protocol
 
 import (
 	"time"
+
+	"bindnet/backend/internal/pairing/model"
 )
 
 // requestMessage e o pedido de emparelhamento (emissor -> recetor).
@@ -28,6 +30,8 @@ type RequestMessage struct {
 	// manda nenhum, e o pedido dele nao se aceita.
 	Commitment  string `json:"commitment,omitempty"`
 	InviteProof string `json:"inviteProof,omitempty"`
+	// Wish: o que um celular quer logo a seguir, para quem aceita decidir tudo junto.
+	Wish *model.Wish `json:"wish,omitempty"`
 }
 
 // acceptMessage e a resposta do recetor que aceitou. Vem assinada com a chave
