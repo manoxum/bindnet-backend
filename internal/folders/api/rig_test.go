@@ -76,7 +76,11 @@ func (r *rig) entrance(name, channel, source string) http.Handler {
 		r.last.Store(name)
 		q.URL.Path = strings.Replace(q.URL.Path, "/_bindnet/pairing/", "/api/mesh/pairing/", 1)
 		q.Header.Set("X-Bindnet-Channel", channel)
-		q.Header.Set("X-Forwarded-For", source)
+		from := source
+		if from == "" { // o nginx ve o fio chegar do endereco e da porta deste backend
+			from, _, _ = net.SplitHostPort(q.RemoteAddr)
+		}
+		q.Header.Set("X-Forwarded-For", from)
 		r.a.web.Config.Handler.ServeHTTP(w, q)
 	})
 }
@@ -112,7 +116,7 @@ func newRig(t *testing.T) *rig {
 	lan := authority.Edge(t, false, r.entrance("direct", "direct", "192.0.2.9"))
 	front := authority.Edge(t, false, r.entrance("p2p", "direct", "10.91.0.1"))
 	// O gateway abre um fio de bytes, e por dentro dele chega-se ao canal direto.
-	inner := authority.Edge(t, false, r.entrance("gateway", "direct", "10.91.0.1"))
+	inner := authority.Edge(t, false, r.entrance("gateway", "direct", ""))
 	r.plain = httptest.NewServer(r.entrance("agente", "direct", "10.91.0.1"))
 	gateway := httptest.NewTLSServer(r.entrance("servidor do gateway", "gateway", "10.91.0.1"))
 	// O gateway confere-se pelas autoridades do sistema: aqui, a do servidor de teste.

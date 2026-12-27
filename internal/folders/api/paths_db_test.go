@@ -49,7 +49,7 @@ func (r *rig) refused(t *testing.T, why string, statuses ...int) {
 	conn, err := r.connect(t)
 	if err == nil {
 		conn.Close()
-		t.Fatalf("%s: a pasta abriu", why)
+		t.Fatalf("%s: a pasta abriu (por %v)", why, r.last.Load())
 	}
 	for _, status := range statuses {
 		if folders.StatusOf(err) == status || pairing.PeerStatus(err) == status {
