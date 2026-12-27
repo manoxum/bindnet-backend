@@ -23,6 +23,9 @@ type message struct {
 	// nunca se envia nem se aceita.
 	Proof    string `json:"passwordProof,omitempty"`
 	OldProof string `json:"proof,omitempty"`
+	// Paired: o celular repete o que a pessoa escolheu ao emparelhar. Quem aceitou aqui
+	// ja o viu e decidiu, por isso nunca se volta a perguntar.
+	Paired bool `json:"paired,omitempty"`
 }
 
 // accepted e a resposta a um pedido com a senha certa.
@@ -76,7 +79,7 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 	switch state := newNode(e.pairing, e.grant, now).State; {
 	case state == StateActive && !replace:
 		return Node{}, errors.New("já há uma sessão ativa de " + s.kind.label + "; encerre-a primeiro")
-	case state == StatePendingIn:
+	case state == StatePendingIn && (len(password) == 0 || password[0] == ""):
 		return Node{}, errors.New("este nó já pediu esta sessão: responda a esse pedido")
 	}
 	grantID, next := newGrantID(), StatePendingOut

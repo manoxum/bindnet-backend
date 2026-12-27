@@ -56,7 +56,12 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				return nil
 			}
 			if p.Mobile && !unlocked {
+				before := *g
 				if handled, changed := g.cross(m.GrantID, terms); handled {
+					if changed && m.Paired {
+						*g = before // aqui so se quis o outro sentido: e isso que fica pedido
+						return nil
+					}
 					if changed {
 						title, text = s.kind.title("Pedido de "), p.PeerName+" também "+s.kind.wish(terms.Mode)+"."
 					}
@@ -76,8 +81,11 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				given = accepted{true, g.Terms}
 				return nil
 			}
-			// Quem pede de novo ja nao tem o acordo anterior: substitui-o.
-			if g.State == StatePendingOut && g.ID != m.GrantID {
+			if m.Paired && !unlocked {
+				return nil // nao foi aceite ao emparelhar: so um pedido feito de proposito se mostra
+			}
+			// Quem pede de novo ja nao tem o acordo anterior: substitui-o. A senha entra sempre.
+			if !unlocked && g.State == StatePendingOut && g.ID != m.GrantID {
 				return refusal{http.StatusConflict, "há um pedido de controle no sentido contrário por responder"}
 			}
 			g.ID, g.State, g.Terms, g.ExpiresAt, g.Notice, g.Enabled = m.GrantID, StatePendingIn, terms, nil, false, false

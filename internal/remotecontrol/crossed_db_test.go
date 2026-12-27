@@ -142,3 +142,61 @@ func TestRefusingThePhoneKeepsMyRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// O que o celular escolheu ao emparelhar ja foi decidido aqui: nunca volta como pedido.
+func TestPairingChoicesNeverComeBackAsARequest(t *testing.T) {
+	ctx := context.Background()
+	for asked, want := range map[string][2]string{
+		"":          {StateNone, ""},
+		ModeSend:    {StatePendingOut, ModeSend},
+		ModeBoth:    {StatePendingOut, ModeBoth},
+		ModeReceive: {StateActive, ModeReceive},
+	} {
+		a, _, pa, _ := pair(t)
+		pa.mobile = true
+		if asked != "" {
+			if _, err := a.Request(ctx, pairID, Terms{Mode: asked, Screen: true}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e, _ := a.find(ctx, pairID)
+		again := message{Action: "request", GrantID: newGrantID(), Paired: true, Terms: Terms{Mode: ModeSend, Screen: true}}
+		if _, err := a.receive(ctx, e.pairing, again); err != nil {
+			t.Fatal(err)
+		}
+		if got := node(t, a); got.State != want[0] || got.Mode != want[1] {
+			t.Fatalf("aqui quis-se %q: %+v", asked, got)
+		}
+		again.Paired, again.GrantID = false, newGrantID()
+		if _, err := a.receive(ctx, e.pairing, again); err != nil {
+			t.Fatal(err)
+		}
+		if got := node(t, a); asked == "" && got.State != StatePendingIn {
+			t.Fatalf("pedido de proposito tem de aparecer: %+v", got)
+		}
+	}
+}
+
+// A senha certa entra mesmo com um pedido por responder, venha ele de que lado vier.
+func TestThePasswordEntersWithARequestWaiting(t *testing.T) {
+	ctx := context.Background()
+	for _, theirs := range []bool{true, false} {
+		a, b, _, _ := pair(t)
+		if _, err := b.SetPassword(ctx, pairID, "senha-certa-1", true); err != nil {
+			t.Fatal(err)
+		}
+		asker := a
+		if theirs {
+			asker = b
+		}
+		if _, err := asker.Request(ctx, pairID, Terms{Mode: ModeSend}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := a.Request(ctx, pairID, Terms{Mode: ModeSend, Screen: true}, "senha-certa-1"); err != nil || got.State != StateActive {
+			t.Fatalf("pedido do dono=%v: %+v %v", theirs, got, err)
+		}
+		if got := node(t, b); got.State != StateActive || got.Mode != ModeReceive {
+			t.Fatalf("%+v", got)
+		}
+	}
+}
