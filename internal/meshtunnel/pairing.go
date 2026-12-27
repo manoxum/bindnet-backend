@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"bindnet/backend/internal/meshtunnel/tunnels"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/media"
 )
 
 // SetPairings liga os emparelhamentos: so ganham tunel os nomes que um
@@ -38,6 +40,10 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 			byFingerprint[p.PeerFingerprint] = p
 		}
 	}
+	accepted, err := s.pairings.PeerServiceMedia(ctx)
+	if err != nil {
+		return nil, err
+	}
 	owners := map[string]string{}
 	for _, route := range routes {
 		owners[route.Domain] = route.OwnerFP
@@ -57,6 +63,9 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 		if len(names) == 0 {
 			continue
 		}
+		if tunnel = reachable(tunnel, accepted[p.ID]); len(tunnel.Hops) == 0 && tunnel.Gateway == "" {
+			continue
+		}
 		tunnel.Names, tunnel.Pairing, tunnel.Token = names, p.ID, pairing.Token(p.ID, p.SharedKey)
 		if p.PeerCA != "" {
 			if err := s.writePeerCA(p.ID, p.PeerCA); err != nil {
@@ -67,6 +76,20 @@ func (s *Service) withPairings(ctx context.Context, candidates []tunnels.Tunnel,
 		result = append(result, tunnel)
 	}
 	return result, nil
+}
+
+// reachable tira do tunel as entradas que o dono nao aceita; nil = todas.
+func reachable(tunnel tunnels.Tunnel, accepted []string) tunnels.Tunnel {
+	if accepted == nil {
+		return tunnel
+	}
+	if !slices.Contains(accepted, media.Gateway) {
+		tunnel.Gateway = ""
+	}
+	if !media.Direct(accepted) {
+		tunnel.Hops = nil
+	}
+	return tunnel
 }
 
 // writePeerCA grava a CA do outro no no volume do nginx (so se mudou).

@@ -82,7 +82,7 @@ func Render(fqdn, service string, originTLS, wildcard bool) string {
 		body.WriteString(hostLine)
 		body.WriteString(rewriteHeaders)
 		body.WriteString("    set $exposure_connection close;\n    if ($http_upgrade != \"\") { set $exposure_connection upgrade; }\n")
-		body.WriteString(AuthorizeLocation("$host", false))
+		body.WriteString(AuthorizeLocation("$host", ""))
 		body.WriteString("    location / {\n" + authorizeDirectives + location + "    }\n}\n")
 	}
 	return body.String()

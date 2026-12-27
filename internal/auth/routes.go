@@ -3,10 +3,13 @@ package auth
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
 )
+
+const maxLoginBody = 4 << 10
 
 type credentials struct {
 	Username string `json:"username"`
@@ -21,7 +24,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder)
 	limiter := &loginLimiter{}
 	mux.HandleFunc("POST /api/auth/login", func(w http.ResponseWriter, r *http.Request) {
 		var c credentials
-		if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxLoginBody)).Decode(&c); err != nil {
 			http.Error(w, "corpo invalido", http.StatusBadRequest)
 			return
 		}
@@ -35,38 +38,57 @@ func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder)
 			return
 		}
 		limiter.reset()
-		token, err := issueToken(admin.Username, admin.secret())
+		opened, err := newSession(admin.Username)
+		if err == nil {
+			err = renew(w, r, admin, opened)
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		setSessionCookie(w, token)
 		aud.Record(r.Context(), "login", admin.Username, nil)
 		w.WriteHeader(http.StatusNoContent)
 	})
 
 	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
-		username, _ := SessionUser(r, admin)
-		http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1})
-		aud.Record(r.Context(), "logout", username, nil)
+		leaving, _ := current(r, admin)
+		dropSessionCookies(w, r)
+		if err := admin.end(leaving); err != nil {
+			log.Printf("[backend] a sessao terminada nao ficou guardada: %v", err)
+		}
+		aud.Record(r.Context(), "logout", leaving.Username, nil)
 		w.WriteHeader(http.StatusNoContent)
 	})
 
 	mux.HandleFunc("GET /api/auth/me", func(w http.ResponseWriter, r *http.Request) {
-		username, ok := SessionUser(r, admin)
+		visiting, ok := current(r, admin)
 		if !ok {
 			http.Error(w, "nao autenticado", http.StatusUnauthorized)
 			return
 		}
-		// Renova o armazenamento no navegador e migra sessoes legadas ainda validas.
-		token, err := issueToken(username, admin.secret())
+		// Renova o prazo e da identificador as sessoes antigas ainda validas.
+		var err error
+		if visiting.ID == "" {
+			visiting, err = newSession(visiting.Username)
+		}
+		if err == nil {
+			err = renew(w, r, admin, visiting)
+		}
 		if err != nil {
 			http.Error(w, "falha ao renovar sessao", http.StatusInternalServerError)
 			return
 		}
-		setSessionCookie(w, token)
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
-		_ = json.NewEncoder(w).Encode(map[string]string{"username": username})
+		_ = json.NewEncoder(w).Encode(map[string]string{"username": visiting.Username})
 	})
+}
+
+// renew volta a dar a sessao ao browser, com o prazo a contar de agora.
+func renew(w http.ResponseWriter, r *http.Request, admin *Administrator, s session) error {
+	token, err := issueToken(s, admin.secret())
+	if err == nil {
+		setSessionCookie(w, r, token)
+	}
+	return err
 }

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/media"
 )
 
 // phoneView e o acordo visto pelo celular, que nao recebe ligacoes: pergunta.
@@ -14,6 +15,8 @@ type phoneView struct {
 	GrantID string `json:"grantId"`
 	Terms
 	ExpiresAt int64 `json:"expiresAt"` // segundos; 0 = sem prazo
+	// Media: por que meios este computador aceita cada sessao.
+	Media media.Rules `json:"media"`
 }
 
 func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {

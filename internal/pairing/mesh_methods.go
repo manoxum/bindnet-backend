@@ -2,8 +2,12 @@ package pairing
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"time"
+
+	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/protocol"
 )
 
 // LiveByID devolve o emparelhamento se estiver vivo.
@@ -34,6 +38,24 @@ func (s *Service) MobileLive(ctx context.Context, id string) (Pairing, bool) {
 // CallPeer faz um pedido JSON assinado ao outro no.
 func (s *Service) CallPeer(ctx context.Context, p Pairing, method, suffix string, body, out any) error {
 	return s.e.Node.CallPeer(ctx, p, method, suffix, body, out)
+}
+
+// PeerServiceMedia sao os meios que cada outro no aceita para os servicos dele.
+func (s *Service) PeerServiceMedia(ctx context.Context) (map[string][]string, error) {
+	return media.PeerServices(ctx, s.e.Node.DB)
+}
+
+// MediaChanged faz valer ja uma mudanca nos meios aceites e avisa o outro no.
+func (s *Service) MediaChanged(p Pairing) {
+	s.e.Node.Changed()
+	if p.State == StateActive && !p.Mobile {
+		s.e.Node.PushChanged(p)
+	}
+}
+
+// DialPeer abre uma ligacao de bytes ao outro no pelo gateway dele.
+func (s *Service) DialPeer(ctx context.Context, p Pairing, suffix, name string) (io.ReadWriteCloser, error) {
+	return protocol.Upgrade(ctx, p.PeerGateway, s.e.Node.PanelPort, p, suffix, name, 15*time.Second)
 }
 
 // Notify avisa o dono no centro de notificacoes.

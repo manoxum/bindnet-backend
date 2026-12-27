@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/media"
 )
 
 // Peers e o que se usa dos emparelhamentos.
@@ -38,10 +39,11 @@ type Service struct {
 	uses    map[string]use // so para os acordos de uma sessao
 	status  json.RawMessage
 	seenAt  time.Time
+	bridges map[string]*bridge // ligacoes pelo gateway abertas agora
 }
 
 func newKind(kind Kind, db *sql.DB, peers Peers) *Service {
-	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, uses: map[string]use{}}
+	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, uses: map[string]use{}, bridges: map[string]*bridge{}}
 }
 
 // NewService monta o controle remoto, com o ecra externo por dentro.
@@ -60,6 +62,14 @@ type entry struct {
 	grant   Grant
 }
 
+// accepted sao os meios desta sessao.
+func (s *Service) accepted(rules media.Rules) []string {
+	if s.kind == Display {
+		return rules.Display
+	}
+	return rules.Control
+}
+
 func (s *Service) load(ctx context.Context) ([]entry, error) {
 	pairings, err := s.peers.List(ctx)
 	if err != nil {
@@ -69,12 +79,21 @@ func (s *Service) load(ctx context.Context) ([]entry, error) {
 	if err != nil {
 		return nil, err
 	}
+	chosen, err := media.All(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
 	entries := make([]entry, 0, len(pairings))
 	for _, view := range pairings {
 		grant, found := grants[view.ID]
 		if !found {
 			grant = newGrant()
 		}
+		rules, found := chosen[view.ID]
+		if !found {
+			rules = media.Default()
+		}
+		grant.Media = rules
 		entries = append(entries, entry{view.Pairing, grant})
 	}
 	return entries, nil

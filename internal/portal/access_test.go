@@ -38,8 +38,8 @@ func TestPortalAccess(t *testing.T) {
 		code      int
 		path      string
 	}{
-		{"host via proxies", true, "10.91.0.1, 10.91.0.5", "10.91.0.6:8080", true, nil, 403, "/network/local-client?ip=10.91.0.1"},
-		{"hotspot via proxies", true, "192.168.12.20, 10.91.0.5", "10.91.0.6:8080", false, nil, 204, "/network/local-client?ip=192.168.12.20"},
+		{"host via proxies", true, "192.168.12.20, 10.91.0.1", "10.91.0.6:8080", true, nil, 403, "/network/local-client?ip=10.91.0.1"},
+		{"hotspot via proxies", true, "10.91.0.1, 192.168.12.20", "10.91.0.6:8080", false, nil, 204, "/network/local-client?ip=192.168.12.20"},
 		{"loopback direto", true, "", "127.0.0.1:8080", true, nil, 403, "/network/local-client?ip=127.0.0.1"},
 		{"IPv6 direto", true, "", "[::1]:8080", true, nil, 403, "/network/local-client?ip=%3A%3A1"},
 		{"desligado", false, "127.0.0.1", "", true, nil, 204, ""},

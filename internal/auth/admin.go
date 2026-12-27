@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 const adminPath = "/data/admin.json"
@@ -18,15 +19,28 @@ type Administrator struct {
 	SaltHex   string `json:"saltHex"`
 	HashHex   string `json:"hashHex"`
 	SecretHex string `json:"secretHex"`
+	// Ended: sessoes de que a pessoa saiu e ate quando o token valeria.
+	Ended map[string]int64 `json:"ended,omitempty"`
+
+	mu   sync.Mutex
+	path string
 }
 
 func LoadOrCreate() (*Administrator, error) {
 	return loadOrCreateAdminAt(adminPath)
 }
 
-// loadOrCreateAdminAt cria o administrador inicial ou atualiza o hash
-// persistido quando ADMIN_USERNAME/ADMIN_PASSWORD mudam no .env.
 func loadOrCreateAdminAt(path string) (*Administrator, error) {
+	admin, err := loadOrCreate(path)
+	if admin != nil {
+		admin.path = path
+	}
+	return admin, err
+}
+
+// loadOrCreate cria o administrador inicial ou atualiza o hash
+// persistido quando ADMIN_USERNAME/ADMIN_PASSWORD mudam no .env.
+func loadOrCreate(path string) (*Administrator, error) {
 	admin, exists, err := loadAdmin(path)
 	if err != nil {
 		return nil, err
@@ -113,5 +127,9 @@ func saveAdmin(path string, admin *Administrator) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0600)
+	// Troca de uma vez: um corte a meio nao pode deixar o painel sem dono.
+	if err := os.WriteFile(path+".new", data, 0600); err != nil {
+		return err
+	}
+	return os.Rename(path+".new", path)
 }

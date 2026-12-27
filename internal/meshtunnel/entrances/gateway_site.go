@@ -68,7 +68,7 @@ func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendP
         proxy_pass http://%s:%s;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
-    location ~ ^/_bindnet/pairing/[0-9a-f-]+/(ssh|vpn)$ {
+    location ~ ^/_bindnet/pairing/[0-9a-f-]+/(ssh|vpn|agent)$ {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
@@ -101,6 +101,6 @@ func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendP
 %s%s}
 `, certificate, key, regexp.QuoteMeta(GatewayDomain), hostFromNginx, discoverPort, hostFromNginx, discoverPort, hostFromNginx, backendPort,
 		hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort, hostFromNginx, backendPort,
-		appLocation(backendPort), exposure.AuthorizeLocation("$http_x_bindnet_host", true), serviceLocation(names, plain))
+		appLocation(backendPort), exposure.AuthorizeLocation("$http_x_bindnet_host", "gateway"), serviceLocation(names, plain))
 	return body.String()
 }

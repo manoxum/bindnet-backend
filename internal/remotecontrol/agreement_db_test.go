@@ -23,12 +23,13 @@ type fakePeers struct {
 	db      *sql.DB
 	state   string
 	mobile  bool
+	gateway string
 	other   *Service
 	offline atomic.Bool
 }
 
 func (f *fakePeers) pairing() pairing.Pairing {
-	return pairing.Pairing{ID: pairID, State: f.state, Mobile: f.mobile, PeerName: "outro", SharedKey: strings.Repeat("ab", 32), Role: pairing.RoleIssuer}
+	return pairing.Pairing{ID: pairID, State: f.state, Mobile: f.mobile, PeerGateway: f.gateway, PeerName: "outro", SharedKey: strings.Repeat("ab", 32), Role: pairing.RoleIssuer}
 }
 
 func (f *fakePeers) List(context.Context) ([]pairing.Public, error) {
@@ -83,6 +84,11 @@ func pair(t *testing.T) (a, b *Service, pa, pb *fakePeers) {
 	}
 	if _, err := pb.db.Exec(`DELETE FROM mesh_access_password`); err != nil {
 		t.Fatal(err)
+	}
+	for _, f := range []*fakePeers{pa, pb} {
+		if _, err := f.db.Exec(`DELETE FROM mesh_session_media`); err != nil {
+			t.Fatal(err)
+		}
 	}
 	pa.other, pb.other = b, a
 	return a, b, pa, pb

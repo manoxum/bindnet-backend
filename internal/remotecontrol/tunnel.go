@@ -19,6 +19,8 @@ type AgentTunnel struct {
 	Name   string `json:"name"`
 	// Node e o emparelhamento: o controle do mesmo no tem prioridade.
 	Node string `json:"node"`
+	// Media: por que meios se aceita quem usa os servicos.
+	Media []string `json:"media"`
 }
 
 // tunnelKeys deriva o identificador e a chave dos canais. Sao proprios: a
@@ -41,7 +43,7 @@ func agentTunnels(entries []entry, now time.Time) []AgentTunnel {
 			continue
 		}
 		id, key := tunnelKeys(p.SharedKey)
-		tunnels = append(tunnels, AgentTunnel{ID: id, Key: key, Issuer: p.Role == pairing.RoleIssuer, Name: p.PeerName, Node: p.ID})
+		tunnels = append(tunnels, AgentTunnel{ID: id, Key: key, Issuer: p.Role == pairing.RoleIssuer, Name: p.PeerName, Node: p.ID, Media: e.grant.Media.Services})
 	}
 	return tunnels
 }

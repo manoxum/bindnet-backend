@@ -47,3 +47,11 @@ func TouchContact(ctx context.Context, db *sql.DB, id string, contactErr error) 
 	}
 	_, _ = db.ExecContext(ctx, `UPDATE mesh_pairings SET last_error = '', last_contact_at = $2 WHERE id = $1::uuid`, id, time.Now())
 }
+
+// SupersedeIncoming faz o mesmo para um pedido recebido, que ainda nao prova
+// quem o enviou: o fingerprint vem no proprio pedido, por isso nunca apaga o
+// pedido que este no enviou e ainda espera resposta.
+func SupersedeIncoming(ctx context.Context, db *sql.DB, fingerprint string) error {
+	_, err := db.ExecContext(ctx, `DELETE FROM mesh_pairings WHERE peer_fingerprint = $1 AND state NOT IN ($2, $3)`, fingerprint, model.StateActive, model.StatePendingOut)
+	return err
+}

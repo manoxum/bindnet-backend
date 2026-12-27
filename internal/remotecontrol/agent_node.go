@@ -31,6 +31,9 @@ type AgentNode struct {
 	// MonitorW e o numero de celulas que ocupa em largura e em altura.
 	MonitorW int `json:"monitorW"`
 	MonitorH int `json:"monitorH"`
+	// ControlMedia e DisplayMedia: por que meios cada sessao e aceite aqui.
+	ControlMedia []string `json:"controlMedia"`
+	DisplayMedia []string `json:"displayMedia"`
 }
 
 func newAgentNode(p pairing.Pairing, n Node, view int) AgentNode {

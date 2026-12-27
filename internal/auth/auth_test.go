@@ -11,33 +11,46 @@ import (
 	"time"
 )
 
-func TestPersistentTokenAndSignature(t *testing.T) {
-	secret := []byte("segredo-de-teste")
-	token, err := issueToken("admin", secret)
+func testToken(t *testing.T, admin *Administrator) string {
+	t.Helper()
+	opened, err := newSession(admin.Username)
 	if err != nil {
 		t.Fatal(err)
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(strings.SplitN(token, ".", 2)[0])
+	token, err := issueToken(opened, admin.secret())
 	if err != nil {
 		t.Fatal(err)
 	}
-	var fields map[string]any
-	if err := json.Unmarshal(payload, &fields); err != nil {
-		t.Fatal(err)
+	return token
+}
+
+func TestTokenSignatureAndLifetime(t *testing.T) {
+	admin := &Administrator{Username: "admin", SecretHex: "abcdef"}
+	token, now := testToken(t, admin), time.Now()
+	if s, ok := validateToken(token, admin.secret(), now); !ok || s.Username != "admin" || s.ID == "" {
+		t.Fatal("o token deveria autenticar o administrador")
 	}
-	if _, exists := fields["exp"]; exists {
-		t.Fatal("token persistente nao deve ter prazo de expiracao")
+	if token == testToken(t, admin) {
+		t.Fatal("cada sessao tem o seu token")
 	}
-	if username, ok := validateToken(token, secret); !ok || username != "admin" {
-		t.Fatal("token persistente deveria autenticar o administrador")
+	if _, ok := validateToken(token, admin.secret(), now.Add(sessionLifetime+time.Hour)); ok {
+		t.Fatal("o token acaba com o prazo da sessao")
 	}
-	for _, invalid := range []string{"invalido", token + "x"} {
-		if _, ok := validateToken(invalid, secret); ok {
+	for _, invalid := range []string{"", ".", "invalido", token + "x"} {
+		if _, ok := validateToken(invalid, admin.secret(), now); ok {
 			t.Fatal("token adulterado nao pode autenticar")
 		}
 	}
-	if _, ok := validateToken(token, []byte("segredo-novo")); ok {
-		t.Fatal("trocar o segredo deve invalidar sessoes persistentes")
+	if _, ok := validateToken(token, []byte("segredo-novo"), now); ok {
+		t.Fatal("trocar o segredo deve invalidar as sessoes")
+	}
+	payload := base64.RawURLEncoding.EncodeToString([]byte(`{"username":"admin"}`))
+	legacy := payload + "." + sign(payload, admin.secret())
+	if _, ok := validateToken(legacy, admin.secret(), legacyUntil.Add(-time.Hour)); !ok {
+		t.Fatal("um token antigo vale ate a data limite")
+	}
+	if _, ok := validateToken(legacy, admin.secret(), legacyUntil.Add(time.Hour)); ok {
+		t.Fatal("um token antigo nao vale para sempre")
 	}
 }
 
@@ -80,8 +93,8 @@ func TestLegacySessionRenewal(t *testing.T) {
 		}
 		payload, _ = base64.RawURLEncoding.DecodeString(strings.SplitN(cookie.Value, ".", 2)[0])
 		var renewed session
-		if err := json.Unmarshal(payload, &renewed); err != nil || renewed.Exp != 0 {
-			t.Fatal("renovacao deve migrar token legado para sessao sem expiracao")
+		if err := json.Unmarshal(payload, &renewed); err != nil || renewed.ID == "" {
+			t.Fatal("renovacao deve dar identificador a uma sessao antiga")
 		}
 		if recorder.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal("resposta da sessao nao deve ser cacheada")
@@ -97,10 +110,7 @@ func TestPersistentSessionSurvivesBackendReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := issueToken(created.Username, created.secret())
-	if err != nil {
-		t.Fatal(err)
-	}
+	token := testToken(t, created)
 	loaded, err := loadOrCreateAdminAt(path)
 	if err != nil {
 		t.Fatal(err)

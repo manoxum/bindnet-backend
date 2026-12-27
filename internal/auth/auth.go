@@ -5,30 +5,43 @@ package auth
 
 import (
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
 )
 
-const (
-	sessionCookieName = "bindnet_session"
-	// Prazo compativel com o limite de 400 dias do Chrome; cada visita renova o prazo.
-	sessionCookieLifetime = 400 * 24 * time.Hour
-)
+// sessionLifetime: prazo compativel com o limite de 400 dias do Chrome; cada
+// visita renova-o.
+const sessionLifetime = 400 * 24 * time.Hour
+
+// legacyUntil: ate quando valem os tokens antigos, sem identificador (iguais em
+// todas as sessoes e impossiveis de terminar). Cada visita ao painel troca-os.
+var legacyUntil = time.Date(2027, time.March, 31, 0, 0, 0, 0, time.UTC)
 
 type session struct {
 	Username string `json:"username"`
-	Exp      int64  `json:"exp,omitempty"` // somente tokens legados tem expiracao
+	ID       string `json:"id,omitempty"`
+	Exp      int64  `json:"exp,omitempty"`
+}
+
+func newSession(username string) (session, error) {
+	id := make([]byte, 16)
+	if _, err := rand.Read(id); err != nil {
+		return session{}, err
+	}
+	return session{Username: username, ID: hex.EncodeToString(id)}, nil
 }
 
 // issueToken cria um token assinado (payload base64url + assinatura
 // HMAC-SHA256) - um substituto minimalista de JWT sem depender de
 // bibliotecas externas, guardado num cookie httpOnly.
-func issueToken(username string, secret []byte) (string, error) {
-	s := session{Username: username}
+func issueToken(s session, secret []byte) (string, error) {
+	s.Exp = time.Now().Add(sessionLifetime).Unix()
 	payload, err := json.Marshal(s)
 	if err != nil {
 		return "", err
@@ -37,26 +50,23 @@ func issueToken(username string, secret []byte) (string, error) {
 	return payloadB64 + "." + sign(payloadB64, secret), nil
 }
 
-func validateToken(token string, secret []byte) (string, bool) {
-	parts := strings.SplitN(token, ".", 2)
-	if len(parts) != 2 {
-		return "", false
+func validateToken(token string, secret []byte, now time.Time) (session, bool) {
+	payloadB64, signature, ok := strings.Cut(token, ".")
+	if !ok || !hmac.Equal([]byte(sign(payloadB64, secret)), []byte(signature)) {
+		return session{}, false
 	}
-	if !hmac.Equal([]byte(sign(parts[0], secret)), []byte(parts[1])) {
-		return "", false
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[0])
+	payload, err := base64.RawURLEncoding.DecodeString(payloadB64)
 	if err != nil {
-		return "", false
+		return session{}, false
 	}
 	var s session
-	if err := json.Unmarshal(payload, &s); err != nil {
-		return "", false
+	if err := json.Unmarshal(payload, &s); err != nil || s.Username == "" {
+		return session{}, false
 	}
-	if s.Username == "" || (s.Exp != 0 && time.Now().Unix() >= s.Exp) {
-		return "", false
+	if s.ID == "" && now.After(legacyUntil) || s.Exp != 0 && now.Unix() >= s.Exp {
+		return session{}, false
 	}
-	return s.Username, true
+	return s, true
 }
 
 func sign(payloadB64 string, secret []byte) string {
@@ -65,24 +75,21 @@ func sign(payloadB64 string, secret []byte) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-func setSessionCookie(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookieName,
-		Value:    token,
-		Path:     "/",
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
-		MaxAge:   int(sessionCookieLifetime.Seconds()),
-		Expires:  time.Now().Add(sessionCookieLifetime),
-	})
+// current e a sessao do pedido, se ainda valer.
+func current(r *http.Request, admin *Administrator) (session, bool) {
+	for _, name := range []string{secureCookieName, sessionCookieName} {
+		if cookie, err := r.Cookie(name); err == nil {
+			if s, ok := validateToken(cookie.Value, admin.secret(), time.Now()); ok && !admin.ended(s.ID) {
+				return s, true
+			}
+		}
+	}
+	return session{}, false
 }
 
 func SessionUser(r *http.Request, admin *Administrator) (string, bool) {
-	cookie, err := r.Cookie(sessionCookieName)
-	if err != nil {
-		return "", false
-	}
-	return validateToken(cookie.Value, admin.secret())
+	s, ok := current(r, admin)
+	return s.Username, ok
 }
 
 // RequireSession protege as rotas de negocio - so libera a requisicao se o

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/media"
 )
 
 // Sentidos, vistos deste no.
@@ -88,6 +89,8 @@ type Grant struct {
 	Notice    bool       `json:"-"`
 	// StartedAt: quando comecou a sessao que gasta um acordo de uma so sessao.
 	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// Media: por que meios este no aceita cada sessao (pairing/media).
+	Media media.Rules `json:"media"`
 	Layout
 }
 

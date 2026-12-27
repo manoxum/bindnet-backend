@@ -10,12 +10,12 @@ import (
 // ver internal/pairing/authorize.go) se o pedido pode passar: os nomes
 // expostos na malha so atendem este computador e Bindnets emparelhados a
 // quem o nome foi oferecido. hostVar e a variavel com o nome pedido;
-// viaGateway marca pedidos que entraram pelo gateway Pangolin (nunca
-// contam como locais).
-func AuthorizeLocation(hostVar string, viaGateway bool) string {
+// entrance diz por que entrada do emparelhamento veio o pedido: "gateway"
+// (internet) ou "direct" (nunca contam como locais); "" num site comum.
+func AuthorizeLocation(hostVar, entrance string) string {
 	via := ""
-	if viaGateway {
-		via = "        proxy_set_header X-Bindnet-Via-Gateway 1;\n"
+	if entrance != "" {
+		via = "        proxy_set_header X-Bindnet-Via-Gateway 1;\n        proxy_set_header X-Bindnet-Entrance " + entrance + ";\n"
 	}
 	return fmt.Sprintf(`    location = /_bindnet_authz {
         internal;

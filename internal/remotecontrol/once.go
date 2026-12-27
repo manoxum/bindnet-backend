@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/pairing/media"
 )
 
 // onceMinutes e o Minutes de um acordo para uma so sessao.
@@ -34,11 +35,13 @@ type agentNodeStatus struct {
 // watchUse guarda o que o estado do agente diz de cada no, para as duas sessoes.
 func (s *Service) watchUse(status json.RawMessage, now time.Time) {
 	var seen struct {
-		Nodes map[string]agentNodeStatus `json:"nodes"`
+		Nodes  map[string]agentNodeStatus `json:"nodes"`
+		Cables []media.Cable              `json:"cables"`
 	}
 	if json.Unmarshal(status, &seen) != nil {
 		return
 	}
+	media.Learn(seen.Cables)
 	for id, node := range seen.Nodes {
 		s.noteUse(id, node.Controlling || node.Controlled, node.Connected, now)
 		s.display.noteUse(id, node.Projecting, node.Projecting, now)

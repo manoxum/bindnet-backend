@@ -56,6 +56,8 @@ type StatusMessage struct {
 	OfferReshare  []string   `json:"offerReshare,omitempty"`
 	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
 	Gateway       string     `json:"gateway,omitempty"`
+	// OfferMedia: por que meios este no aceita quem usa os seus servicos.
+	OfferMedia []string `json:"offerMedia,omitempty"`
 	// Channels e CA so seguem em respostas assinadas (pedido verificado):
 	// depois de aceite, e a forma de os dois lados atualizarem os canais.
 	Channels []string `json:"channels,omitempty"`

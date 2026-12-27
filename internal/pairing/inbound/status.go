@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/respond"
@@ -32,6 +33,9 @@ func (s *Inbound) Status(ctx context.Context, r *http.Request, id string) (proto
 			// A malha deste no nao envia: o outro ve que nada e oferecido
 			// (os termos guardados ficam, voltam quando o envio religar).
 			message.OfferEnabled, message.OfferServices, message.OfferReshare = false, []string{}, []string{}
+		}
+		if rules, err := media.Get(ctx, s.DB, p.ID); err == nil {
+			message.OfferMedia = rules.Services
 		}
 		message.Channels, message.CA = protocol.AnnouncedChannels(ctx, me), me.CA
 	}

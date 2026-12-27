@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 
+	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
@@ -69,6 +70,11 @@ func (s *Reconciler) syncPairing(ctx context.Context, p model.Pairing) bool {
 	}
 	if p.State != model.StateActive || remote.State != model.StateActive {
 		return false
+	}
+	if remote.Authenticated {
+		if changed, err := media.SavePeerServices(ctx, s.DB, p.ID, remote.OfferMedia); err == nil && changed {
+			s.Changed()
+		}
 	}
 	services, err := model.CleanServices(remote.OfferServices)
 	if err != nil {

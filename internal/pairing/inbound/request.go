@@ -31,7 +31,7 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 	if active, err := s.ActiveWith(ctx, m.Fingerprint); err != nil || active {
 		return protocol.IdentityMessage{}, http.StatusConflict, errors.New("já existe um emparelhamento ativo com este Bindnet; revogue-o antes de pedir outro")
 	}
-	if err := store.SupersedePending(ctx, s.DB, m.Fingerprint); err != nil {
+	if err := store.SupersedeIncoming(ctx, s.DB, m.Fingerprint); err != nil {
 		return protocol.IdentityMessage{}, http.StatusInternalServerError, err
 	}
 	if count, err := store.CountPendingIn(ctx, s.DB); err != nil || count >= maxPendingIn {
