@@ -20,6 +20,7 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/reach"
 )
 
 // localCA devolve uma CA (PEM) e um certificado dela para name.
@@ -69,8 +70,12 @@ func newNode(t testing.TB, name string) *node {
 	HTTPClient = &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, n.plain.Listener.Addr().String())
 	}}}
+	probe := reach.Dial
+	reach.Dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, n.plain.Listener.Addr().String())
+	}
 	_, TLSPort, _ = net.SplitHostPort(n.sealed.Listener.Addr().String())
-	t.Cleanup(func() { TLSPort, HTTPClient, netaddr.IsHostOwn = "443", real, netaddr.HostOwnIP })
+	t.Cleanup(func() { TLSPort, HTTPClient, netaddr.IsHostOwn, reach.Dial = "443", real, netaddr.HostOwnIP, probe })
 	n.channel = New(nil, pairing.NewService(nil, "", nil))
 	n.pairing = pairing.Pairing{ID: "11111111-2222-4333-8444-555555555555", SharedKey: strings.Repeat("ab", 32), Channels: []string{"127.0.0.1:8531"}, PeerCA: n.ca}
 	return n

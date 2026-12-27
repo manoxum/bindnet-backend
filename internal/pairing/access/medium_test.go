@@ -54,9 +54,11 @@ func TestOnlyTheAgentVouchesForDirectInternet(t *testing.T) {
 		{"endereco publico", "203.0.113.9", nil, true, media.Network},
 		{"gateway", "10.91.0.1", []string{headerEntrance, media.Gateway}, true, media.Gateway},
 		{"gateway, site antigo", "10.91.0.1", []string{headerViaGateway, "1"}, true, media.Gateway},
-		{"endereco local sem o agente o confirmar", "10.91.0.1", []string{headerEntrance, "direct"}, false, media.Network},
-		{"o mesmo, com cabecalhos inventados", "10.91.0.1", append([]string{headerEntrance, media.P2P}, forged...), false, media.Network},
+		{"endereco local sem o agente o confirmar", "10.91.0.1", []string{headerEntrance, "direct"}, false, media.Gateway},
+		{"o mesmo, com cabecalhos inventados", "10.91.0.1", append([]string{headerEntrance, media.P2P}, forged...), false, media.Gateway},
 		{"internet direta", "10.91.0.1", []string{headerEntrance, "direct"}, true, media.P2P},
+		{"sem endereco", "", nil, true, media.Gateway},
+		{"endereco estragado", "192.0.2", nil, true, media.Gateway},
 	} {
 		gate := &Gate{Node: &node.Node{}}
 		gate.SetDirect(&arrived{yes: c.using})
@@ -75,7 +77,7 @@ func TestOnlyTheAgentVouchesForDirectInternet(t *testing.T) {
 func TestWithoutAnAgentNothingIsDirect(t *testing.T) {
 	ownAddress(t)
 	gate, r := &Gate{Node: &node.Node{}}, asking("10.91.0.1", headerEntrance, "direct")
-	if got := gate.Medium(context.Background(), r, model.Pairing{ID: "computador"}); got != media.Network {
+	if got := gate.Medium(context.Background(), r, model.Pairing{ID: "computador"}); got != media.Gateway {
 		t.Fatal(got)
 	}
 	if got := gate.Medium(context.Background(), r, model.Pairing{ID: "celular", Mobile: true}); got != "" || !allows([]string{media.USB}, got) {
@@ -91,14 +93,14 @@ func TestTheAgentIsAskedOncePerInstant(t *testing.T) {
 	ask := func(id string) string {
 		return gate.Medium(context.Background(), asking("10.91.0.1"), model.Pairing{ID: id})
 	}
-	if ask("a") != media.Network || ask("a") != media.Network || agent.asked != 2 {
+	if ask("a") != media.Gateway || ask("a") != media.Gateway || agent.asked != 2 {
 		t.Fatal("guardou um nao", agent.asked)
 	}
 	agent.yes = true
 	if ask("a") != media.P2P || ask("a") != media.P2P || agent.asked != 3 {
 		t.Fatal("perguntou de mais", agent.asked)
 	}
-	if agent.yes = false; ask("b") != media.Network {
+	if agent.yes = false; ask("b") != media.Gateway {
 		t.Fatal("o sim de um no serviu a outro")
 	}
 }
@@ -113,6 +115,8 @@ func TestPeerMedium(t *testing.T) {
 		{"direct", "10.91.0.1, 192.0.2.7", media.Network},
 		{"direct", "192.0.2.7, 10.91.0.1", media.P2P},
 		{"gateway", "10.91.0.1", media.Gateway},
+		{"", "192.0.2.7", media.Gateway},
+		{"p2p", "10.91.0.1", media.Gateway},
 	} {
 		if got := gate.PeerMedium(context.Background(), asking("", "X-Bindnet-Channel", c[0], "X-Forwarded-For", c[1]), p); got != c[2] {
 			t.Errorf("%v: %q", c, got)

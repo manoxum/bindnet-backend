@@ -102,8 +102,7 @@ func directProxy(id string, tunnel Tunnel) string {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $tunnel_connection;
-        proxy_connect_timeout 3s;
-        proxy_next_upstream ` + retry + `;
+` + openWithin(tunnel) + `        proxy_next_upstream ` + retry + `;
         proxy_next_upstream_tries 0;
         proxy_read_timeout 300s;
         proxy_buffering off;

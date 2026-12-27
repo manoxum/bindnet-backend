@@ -33,6 +33,16 @@ const (
 // A memoria partilhada poupa a mesma espera a cada processo do nginx.
 const noHop = "    server 127.0.0.1:9 backup;\n    zone bindnet_tunnel_%s 64k;\n"
 
+// openWithin e quanto a rede local tem para abrir a ligacao. Com outro caminho a
+// seguir e pouco, e no total dos enderecos do no: fora de casa e isto que o
+// primeiro pedido espera. Passa de 1 s para sobreviver a perda do primeiro pacote.
+func openWithin(tunnel Tunnel) string {
+	if tunnel.Direct || tunnel.Gateway != "" {
+		return "        proxy_connect_timeout 1300ms;\n        proxy_next_upstream_timeout 1300ms;\n"
+	}
+	return "        proxy_connect_timeout 3s;\n"
+}
+
 // backendFromNginx e o backend visto do contentor do nginx.
 const backendFromNginx = "10.91.0.1"
 

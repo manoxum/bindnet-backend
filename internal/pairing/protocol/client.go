@@ -29,6 +29,8 @@ const (
 type PeerError struct {
 	Status  int
 	Message string
+	// Final: a recusa e mesmo do outro no e vale por qualquer caminho.
+	Final bool
 }
 
 func (e *PeerError) Error() string {
@@ -61,6 +63,14 @@ func CallChannel(ctx context.Context, channel, panelPort, method, suffix string,
 	if base == "" {
 		return fmt.Errorf("canal inválido: %s", channel)
 	}
+	return CallBase(ctx, nil, base, method, suffix, body, pairingID, sharedKey, out)
+}
+
+// CallBase faz o mesmo com o endereco da API ja escolhido; over, quando existe,
+// e quem leva o pedido.
+func CallBase(ctx context.Context, over http.RoundTripper, base, method, suffix string, body any, pairingID, sharedKey string, out any) error {
+	client := *httpClient
+	client.Transport = over
 	var payload []byte
 	if body != nil {
 		var err error
@@ -81,7 +91,7 @@ func CallChannel(ctx context.Context, channel, panelPort, method, suffix string,
 		request.Header.Set(signing.HeaderTimestamp, strconv.FormatInt(timestamp, 10))
 		request.Header.Set(signing.HeaderSignature, signing.Sign(sharedKey, method, "/api/mesh/pairing"+suffix, timestamp, payload))
 	}
-	response, err := httpClient.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return err
 	}
@@ -91,7 +101,7 @@ func CallChannel(ctx context.Context, channel, panelPort, method, suffix string,
 		return err
 	}
 	if response.StatusCode >= 300 {
-		return &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data))}
+		return &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data)), Final: Final(response, pairingID)}
 	}
 	if out != nil && len(data) > 0 {
 		if err := json.Unmarshal(data, out); err != nil {

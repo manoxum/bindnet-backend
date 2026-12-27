@@ -48,11 +48,10 @@ func relayProxy(id string, tunnel Tunnel) string {
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection $tunnel_connection;
-        proxy_connect_timeout 3s;
-        proxy_next_upstream error timeout;
+%[5]s        proxy_next_upstream error timeout;
         proxy_read_timeout 300s;
         proxy_buffering off;
-`, id, pairing.DirectDomain, tunnel.PeerCA, tokenHeader(tunnel))
+`, id, pairing.DirectDomain, tunnel.PeerCA, tokenHeader(tunnel), openWithin(tunnel))
 }
 
 // exceptPattern tira da zona os nomes que outro tunel serve: o nginx escolhe a

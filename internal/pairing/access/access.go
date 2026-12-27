@@ -14,4 +14,5 @@ type Gate struct {
 	Relayed  Ledger
 	grants   grantCache
 	arrivals arrivals
+	holders  holders
 }

@@ -20,6 +20,12 @@ var errNoDirect = refusal{502, "não há caminho direto para o outro computador;
 
 var tooMany = refusal{http.StatusTooManyRequests, "demasiadas ligações a esta pasta"}
 
+// Dependem do caminho por onde o pedido veio: por outro ainda pode valer.
+var (
+	errByGateway = refusal{http.StatusForbidden, "esta pasta não passa pelo gateway"}
+	errByMedium  = refusal{http.StatusForbidden, "este computador não aceita serviços por este meio"}
+)
+
 // allowed diz se esta ligacao vale agora.
 func (s *Service) allowed(ctx context.Context, one *relay.Stream) error {
 	f, p, err := s.find(ctx, one.Folder)
@@ -30,9 +36,9 @@ func (s *Service) allowed(ctx context.Context, one *relay.Stream) error {
 	case one.Incoming && !send, !one.Incoming && !receive:
 		return refusal{http.StatusForbidden, "o modo da malha não deixa usar esta pasta"}
 	case one.Incoming && one.Medium == media.Gateway && !f.Gateway:
-		return refusal{http.StatusForbidden, "esta pasta não passa pelo gateway"}
+		return errByGateway
 	case one.Incoming && !s.peers.AcceptsMedium(ctx, p.ID, one.Medium):
-		return refusal{http.StatusForbidden, "este computador não aceita serviços por este meio"}
+		return errByMedium
 	}
 	return nil
 }
@@ -79,6 +85,9 @@ func (s *Service) Serve(w http.ResponseWriter, r *http.Request, one *relay.Strea
 		}
 	}
 	if err != nil {
+		if err != errByGateway && err != errByMedium {
+			w.Header().Set(pairing.HeaderFinal, one.Pairing) // quem liga nao tenta outro caminho
+		}
 		http.Error(w, err.Error(), StatusOf(err))
 	}
 }

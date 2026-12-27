@@ -13,6 +13,7 @@ import (
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/reach"
 	"bindnet/backend/internal/pairing/signing"
 )
 
@@ -23,8 +24,26 @@ func Upgrade(ctx context.Context, channel, panelPort string, p model.Pairing, su
 	if base == "" {
 		return nil, fmt.Errorf("canal inválido: %s", channel)
 	}
-	return upgrade(ctx, base, (&net.Dialer{Timeout: 5 * time.Second}).DialContext, p, suffix, name, patience)
+	return UpgradeAt(ctx, base, p, suffix, name, patience)
 }
+
+// UpgradeAt faz o mesmo com o endereco da API ja escolhido. Na rede local (http)
+// ha pouco tempo para ligar: o endereco acabou de responder, ou nao serve.
+func UpgradeAt(ctx context.Context, base string, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
+	limit := connectWait
+	if strings.HasPrefix(base, "http://") {
+		limit = reach.Wait
+	}
+	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
+		ctx, cancel := context.WithTimeout(ctx, limit)
+		defer cancel()
+		return reach.Dial(ctx, network, address)
+	}
+	return upgrade(ctx, base, dial, p, suffix, name, patience)
+}
+
+// connectWait: quanto o gateway tem para abrir a ligacao, e depois o TLS.
+const connectWait = 5 * time.Second
 
 // UpgradeOver faz o mesmo por uma ligacao ja aberta ao canal direto do outro no.
 func UpgradeOver(ctx context.Context, conn net.Conn, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
@@ -55,6 +74,7 @@ func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suf
 		Transport: &http.Transport{
 			DisableKeepAlives:     true,
 			DialContext:           dial,
+			TLSHandshakeTimeout:   connectWait,
 			ResponseHeaderTimeout: patience,
 		},
 	}
@@ -65,7 +85,7 @@ func upgrade(ctx context.Context, base string, dial dialer, p model.Pairing, suf
 	if response.StatusCode != http.StatusSwitchingProtocols {
 		defer response.Body.Close()
 		data, _ := io.ReadAll(io.LimitReader(response.Body, 2<<10))
-		return nil, &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data))}
+		return nil, &PeerError{Status: response.StatusCode, Message: strings.TrimSpace(string(data)), Final: Final(response, p.ID)}
 	}
 	stream, ok := response.Body.(io.ReadWriteCloser)
 	if !ok {

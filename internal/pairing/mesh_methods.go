@@ -31,11 +31,6 @@ func (s *Service) MobileLive(ctx context.Context, id string) (Pairing, bool) {
 	return s.e.Phones.MobileLive(ctx, id)
 }
 
-// CallPeer faz um pedido JSON assinado ao outro no.
-func (s *Service) CallPeer(ctx context.Context, p Pairing, method, suffix string, body, out any) error {
-	return s.e.Node.CallPeer(ctx, p, method, suffix, body, out)
-}
-
 // PeerServiceMedia sao os meios que cada outro no aceita para os servicos dele.
 func (s *Service) PeerServiceMedia(ctx context.Context) (map[string][]string, error) {
 	return media.PeerServices(ctx, s.e.Node.DB)

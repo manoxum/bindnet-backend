@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/model"
-	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/store"
 )
@@ -33,10 +32,4 @@ func (s *Node) SignedLive(r *http.Request, id string, body []byte) (model.Pairin
 		return model.Pairing{}, model.ErrNotLive
 	}
 	return p, nil
-}
-
-// CallPeer faz um pedido JSON assinado ao outro no, pelo primeiro canal que
-// responder. suffix comeca por "/<id do emparelhamento>/".
-func (s *Node) CallPeer(ctx context.Context, p model.Pairing, method, suffix string, body, out any) error {
-	return protocol.CallPeer(ctx, netaddr.Ordered(p), s.PanelPort, method, suffix, body, p.ID, p.SharedKey, out)
 }

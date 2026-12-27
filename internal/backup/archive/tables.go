@@ -72,7 +72,8 @@ var tables = []table{
 	{name: "mesh_session_media"},
 	{name: "mesh_relay_offers"},
 	{name: "mesh_relay_peers", where: "FALSE"},
-	{name: "mesh_folders"},
+	// Uma copia antiga traria de volta uma pasta ja revogada: volta-se a oferecer.
+	{name: "mesh_folders", where: "FALSE"},
 	{name: "phone_mesh_visibility"},
 	{name: "app_integrations"},
 	{name: "vpn_settings"},
@@ -90,4 +91,6 @@ var tables = []table{
 // sincronizadas ficam sem dominios ate ao proximo sync, que se forca aqui.
 var postRestore = []string{
 	`UPDATE hotspot_content_categories SET last_synced_at = NULL WHERE source_urls <> ''`,
+	// Uma copia feita antes de as partilhas ficarem de fora ainda as traz.
+	`DELETE FROM mesh_folders`,
 }

@@ -53,12 +53,12 @@ func TestRenderPathsInOrder(t *testing.T) {
 		tunnel      Tunnel
 		have, never []string
 	}{
-		"todos":           {Tunnel{Hops: []string{"192.0.2.9"}, Direct: true, Gateway: "https://ana.example.org"}, []string{lan, direct, gateway, "error_page 502 504 = @bindnet_direct;", "error_page 502 504 = @bindnet_gateway;", "server 127.0.0.1:9 backup;", "zone bindnet_tunnel_ana_bnet_com 64k;", `X-Bindnet-Next "gateway";`}, []string{"http_502"}},
+		"todos":           {Tunnel{Hops: []string{"192.0.2.9"}, Direct: true, Gateway: "https://ana.example.org"}, []string{lan, direct, gateway, "error_page 502 504 = @bindnet_direct;", "error_page 502 504 = @bindnet_gateway;", "server 127.0.0.1:9 backup;", "zone bindnet_tunnel_ana_bnet_com 64k;", "proxy_connect_timeout 1300ms;", "proxy_next_upstream_timeout 1300ms;", `X-Bindnet-Next "gateway";`}, []string{"http_502"}},
 		"sem gateway":     {Tunnel{Hops: []string{"192.0.2.9"}, Direct: true}, []string{lan, direct, "error_page 502 504 = @bindnet_direct;", `X-Bindnet-Next "";`}, []string{gateway, "@bindnet_gateway"}},
 		"so a direta":     {Tunnel{Direct: true}, []string{direct}, []string{lan, gateway, "error_page", "upstream bindnet"}},
 		"sem rede local":  {Tunnel{Direct: true, Gateway: "https://ana.example.org"}, []string{direct, gateway, "error_page 502 504 = @bindnet_gateway;"}, []string{lan, "@bindnet_direct"}},
 		"no antigo":       {Tunnel{Hops: []string{"192.0.2.9"}, Gateway: "https://ana.example.org"}, []string{lan, gateway, "error_page 502 504 = @bindnet_gateway;"}, []string{"_direct"}},
-		"so a rede local": {Tunnel{Hops: []string{"192.0.2.9"}}, []string{lan, "http_502"}, []string{direct, gateway, "error_page", "backup"}},
+		"so a rede local": {Tunnel{Hops: []string{"192.0.2.9"}}, []string{lan, "http_502", "proxy_connect_timeout 3s;"}, []string{"1300ms", direct, gateway, "error_page", "backup"}},
 	} {
 		c.tunnel.Domain, c.tunnel.Pairing, c.tunnel.Token = "ana.bnet.com", "par", "par.segredo"
 		site := Render(c.tunnel)

@@ -58,7 +58,7 @@ func (s *Gate) Authorize(ctx context.Context, r *http.Request) bool {
 		return false
 	}
 	now := time.Now()
-	medium := s.mediumFor(ctx, r, id)
+	medium := s.mediumFor(ctx, r, token)
 	origin := relayOrigin(r)
 	key := token + "|" + host + "|" + medium + "|" + origin
 	if allowed, ok := s.Auth.Get(key, now); ok {

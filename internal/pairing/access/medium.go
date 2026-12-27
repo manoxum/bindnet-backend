@@ -13,7 +13,6 @@ import (
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
-	"bindnet/backend/internal/pairing/store"
 )
 
 // mediumOf diz por que meio chegou o pedido, segundo o nginx; "" quando veio
@@ -26,7 +25,16 @@ func mediumOf(r *http.Request) string {
 	if fromThisComputer(r) {
 		return ""
 	}
-	return media.Of(strings.TrimSpace(r.Header.Get(headerOriginalIP)))
+	return mediumFrom(strings.TrimSpace(r.Header.Get(headerOriginalIP)))
+}
+
+// mediumFrom: sem um endereco que se perceba nao se sabe por onde veio, e conta
+// como o meio mais aberto.
+func mediumFrom(address string) string {
+	if net.ParseIP(address) == nil {
+		return media.Gateway
+	}
+	return media.Of(address)
 }
 
 // Medium e o meio por onde o par p fez o pedido. O agente entrega as ligacoes
@@ -47,19 +55,22 @@ func (s *Gate) arrivedBy(ctx context.Context, p model.Pairing, seen string) stri
 		s.arrivals.saw(p.ID, time.Now())
 		return media.P2P
 	}
-	// Por exemplo por IPv6, que a ponte do Docker mostra com este endereco.
-	return media.Network
+	// Por exemplo por IPv6, que a ponte do Docker mostra com este endereco: nao se
+	// sabe de onde vem, e nao pode valer como rede local.
+	return media.Gateway
 }
 
-// mediumFor e Medium para quem ainda so tem o identificador do token.
-func (s *Gate) mediumFor(ctx context.Context, r *http.Request, id string) string {
+// mediumFor e Medium para quem ainda so traz um token. So se pergunta ao agente
+// por quem provou ter um emparelhamento; sem token valido, o pedido vai ser
+// recusado de qualquer maneira.
+func (s *Gate) mediumFor(ctx context.Context, r *http.Request, token string) string {
 	medium := mediumOf(r)
-	if medium != "" || s.arrivals.recent(id, time.Now()) {
-		return s.arrivedBy(ctx, model.Pairing{ID: id}, medium)
+	if medium != "" {
+		return medium
 	}
-	p, err := store.Get(ctx, s.DB, id)
-	if err != nil {
-		return media.Network // o token tambem nao vai ser reconhecido
+	p, ok := s.holder(ctx, token)
+	if !ok {
+		return media.Gateway
 	}
 	return s.arrivedBy(ctx, p, medium)
 }
@@ -99,13 +110,15 @@ func (a *arrivals) saw(id string, now time.Time) {
 	a.seen[id] = now
 }
 
+const headerChannel = "X-Bindnet-Channel"
+
 // PeerMedium e Medium para a API entre nos, onde o nginx diz a entrada em
 // X-Bindnet-Channel e o endereco em X-Forwarded-For.
 func (s *Gate) PeerMedium(ctx context.Context, r *http.Request, p model.Pairing) string {
 	ip := net.ParseIP(protocol.RequestSource(r))
 	switch {
-	case ip == nil:
-		return media.Gateway
+	case ip == nil || r.Header.Get(headerChannel) != "direct":
+		return media.Gateway // tambem quando o nginx nao disse por onde entrou
 	case netaddr.IsHostOwn(ip):
 		return s.arrivedBy(ctx, p, "")
 	}
