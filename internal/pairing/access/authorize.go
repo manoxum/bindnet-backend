@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
-	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
@@ -20,7 +19,8 @@ import (
 // na malha, ou ao gateway, pode passar. Passa quando:
 //   - vem deste proprio computador (o browser local, o gateway deste no a
 //     reencaminhar para o site exposto, conectores locais como o Pangolin);
-//     pedidos que entraram pelo gateway nunca contam como locais;
+//     pedidos que entraram pelo gateway, ou pelo canal dos emparelhados
+//     (ver local.go), nunca contam como locais;
 //   - traz o token de um emparelhamento ativo, dentro da validade, que
 //     oferece esse nome ao outro no.
 // Os vizinhos na mesma rede, sem emparelhamento, ficam de fora.
@@ -39,11 +39,10 @@ func mediumOf(r *http.Request) string {
 	if entrance == media.Gateway || entrance == "" && r.Header.Get(headerViaGateway) != "" {
 		return media.Gateway
 	}
-	address := strings.TrimSpace(r.Header.Get(headerOriginalIP))
-	if ip := net.ParseIP(address); ip != nil && netaddr.IsHostOwn(ip) {
+	if fromThisComputer(r) {
 		return ""
 	}
-	return media.Of(address)
+	return media.Of(strings.TrimSpace(r.Header.Get(headerOriginalIP)))
 }
 
 // accepts: o dono deixa usar os servicos por este meio.
@@ -58,10 +57,8 @@ func (s *Gate) Authorize(ctx context.Context, r *http.Request) bool {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	if r.Header.Get(headerViaGateway) == "" {
-		if ip := net.ParseIP(strings.TrimSpace(r.Header.Get(headerOriginalIP))); ip != nil && netaddr.IsHostOwn(ip) {
-			return true
-		}
+	if r.Header.Get(headerViaGateway) == "" && fromThisComputer(r) && !openedForPairedNodes(r) {
+		return true
 	}
 	// Malha sem envio (so a receber, ou desligada): os outros Bindnets
 	// deixam de usar os servicos deste no, mesmo com emparelhamento valido.
