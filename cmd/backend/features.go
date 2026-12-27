@@ -26,6 +26,7 @@ import (
 	"bindnet/backend/internal/nginxsites"
 	"bindnet/backend/internal/notify"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/phonenotices"
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/remotecontrol"
 	"bindnet/backend/internal/remotecontrol/phonedevices"
@@ -75,6 +76,7 @@ func registerFeatures(deps featureDeps) {
 	go control.History().Run(ctx, 5*time.Second)
 	go control.RunGateway(ctx, deps.pairings, 5*time.Second)
 	go control.Displays().RunLoop(ctx, 5*time.Second)
+	noticeHint := phonenotices.Register(ctx, deps.mux, deps.admin, deps.pairings)
 	mobileapp.RegisterRoutes(deps.mux, deps.admin, deps.pairings, "/usr/local/share/bindnet/mobileapp")
 	mobileportal.RegisterRoutes(deps.mux, deps.pairings, hotspot.NewPortal(deps.db, deps.worker, deps.audit))
 	notify.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
@@ -91,6 +93,7 @@ func registerFeatures(deps featureDeps) {
 	})
 	files.RegisterRoutes(deps.mux, deps.admin, fileService, deps.audit)
 	peerFiles := files.NewPeers(fileService, deps.pairings)
+	peerFiles.NoticeHint = noticeHint // a lista de ficheiros diz ao celular o que falta nos avisos
 	peerFiles.RegisterPeerRoutes(deps.mux)
 	go peerFiles.RunClipCleanup(ctx, time.Hour)
 	peerFiles.RegisterPanelRoutes(deps.mux, deps.admin, deps.audit)
