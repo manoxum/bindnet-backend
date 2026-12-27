@@ -12,6 +12,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"bindnet/backend/internal/audit"
@@ -35,6 +36,9 @@ import (
 )
 
 func main() {
+	if runCommand(os.Args[1:]) {
+		return
+	}
 	log.SetFlags(log.LstdFlags)
 	log.Println("[backend] iniciando API do painel de gestao")
 
@@ -143,9 +147,5 @@ func main() {
 	registerFeatures(featureDeps{mux: mux, admin: admin, db: database, worker: worker, audit: auditClient, caPEM: ca.CertificatePEM, edge: nginxSites, siteCerts: cert.NewSiteCertificates(database, ca), pairings: pairings,
 		projectZone: applications.PrimaryZone, exposures: exposures})
 
-	port := config.Getenv("BACKEND_PORT", "8090")
-	log.Println("[backend] ouvindo em :" + port)
-	if err := http.ListenAndServe(":"+port, handler); err != nil {
-		log.Fatalf("[backend] erro no servidor: %v", err)
-	}
+	serve(handler)
 }

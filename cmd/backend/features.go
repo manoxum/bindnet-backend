@@ -56,6 +56,7 @@ type featureDeps struct {
 
 func registerFeatures(deps featureDeps) {
 	ctx := context.Background()
+	registerSecondStep(deps)
 	deps.pairings.SetLeafSigner(deps.siteCerts.SignLeaf)
 	dnsfilter.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
 	dnslog.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)

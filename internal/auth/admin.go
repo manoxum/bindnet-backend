@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+
+	"bindnet/backend/internal/auth/secondstep"
 )
 
 const adminPath = "/data/admin.json"
@@ -25,6 +27,7 @@ type Administrator struct {
 	mu    sync.Mutex
 	path  string
 	onEnd []func(ref string)
+	step  *secondstep.Service
 }
 
 func LoadOrCreate() (*Administrator, error) {

@@ -30,7 +30,7 @@ cmd/backend/      arranque e ligação das partes; sem regras de negócio
 internal/         um pacote por domínio, com subdomínios
   platform/       configuração do ambiente, ligação ao PostgreSQL, IP do pedido
   workerapi/      cliente do socket do worker
-  auth/ audit/    sessão do administrador e trilha de auditoria
+  auth/ audit/    sessão do administrador, segundo passo e trilha de auditoria
   hotspot/ dns/ dnsfilter/ dnslog/ cert/ nginxsites/ httplog/ ...
   pairing/ meshtunnel/ meshmode/ exposure/ remotecontrol/ files/ ...
   vpn/ snx/ pangolin/ apps/ integrationsites/ monitor/ notify/ backup/ ...
@@ -56,6 +56,9 @@ para **bases descartáveis** com as migrações aplicadas: `BINDNET_TEST_DATABAS
 `BINDNET_TEST_DATABASE_URL_A` e `_B`, `BINDNET_SITES_TEST_DATABASE_URL` e
 `BINDNET_BACKUP_TEST_DATABASE_URL`. Esta última faz `TRUNCATE` de dezenas de tabelas:
 nunca a aponte para uma base com dados.
+
+`backend second-step status|reset` mostra ou desliga o segundo passo da entrada no painel, para
+quem perdeu todos os meios. Só precisa das variáveis `POSTGRES_*`.
 
 Não corra o binário só para experimentar: com um `worker` ao alcance, ele arranca os
 ciclos de fundo e pode ligar o hotspot de uma máquina real.
