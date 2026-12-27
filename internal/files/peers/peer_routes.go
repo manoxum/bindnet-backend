@@ -21,7 +21,11 @@ func (p *Peers) RegisterPeerRoutes(mux *http.ServeMux) {
 		}
 		if pr.Mobile {
 			list, err := mailbox.ListForPhone(r.Context(), p.Store.DB, pr.ID)
-			reply.JSON(w, map[string]any{"files": list}, err)
+			answer := map[string]any{"files": list}
+			if p.NoticeHint != nil {
+				answer["notices"] = p.NoticeHint(pr.ID)
+			}
+			reply.JSON(w, answer, err)
 			return
 		}
 		list, err := storage.ListPeerVisible(r.Context(), p.Store.DB)
