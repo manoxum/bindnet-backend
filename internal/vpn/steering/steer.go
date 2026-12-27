@@ -118,7 +118,8 @@ func (s *Steerer) release(ctx context.Context, iface string, states []ClientStat
 	if !wasActive {
 		return
 	}
-	_ = s.egress.Call(ctx, http.MethodPut, "/vpn/clients", map[string]any{"clients": []egressClient{}}, nil)
+	// Um servico parado nao tem clientes: nao se arranca so para lho dizer.
+	_ = s.egress.Passive().Call(ctx, http.MethodPut, "/vpn/clients", map[string]any{"clients": []egressClient{}}, nil)
 	if err := s.worker.Call(ctx, http.MethodPost, "/vpn/steer/apply", map[string]any{"interface": iface, "enabled": false}, nil); err != nil {
 		log.Printf("[backend] vpn: o worker nao desfez o encaminhamento: %v", err)
 		return

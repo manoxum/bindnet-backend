@@ -101,17 +101,6 @@ func (s *Service) answerPhone(w http.ResponseWriter, r *http.Request, p pairing.
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	view := phoneView{State: grant.State, Choose: grant.Policy == nil, Country: grant.Country, Countries: []string{}}
-	var overview struct {
-		Countries []struct {
-			Code string `json:"code"`
-		} `json:"countries"`
-	}
-	// Sem o vpn-egress a lista fica vazia: o celular ainda pode pedir «automático».
-	if s.egress.Call(r.Context(), http.MethodGet, "/vpn/overview", nil, &overview) == nil {
-		for _, country := range overview.Countries {
-			view.Countries = append(view.Countries, country.Code)
-		}
-	}
+	view := phoneView{State: grant.State, Choose: grant.Policy == nil, Country: grant.Country, Countries: s.countries(r.Context())}
 	pairing.WriteSigned(w, r, p, view)
 }

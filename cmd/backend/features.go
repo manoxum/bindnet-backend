@@ -63,7 +63,7 @@ func registerFeatures(deps featureDeps) {
 	hotspot.RegisterHotspotContentScheduleRoutes(deps.mux, deps.admin, deps.db, deps.worker, deps.audit)
 	hotspot.RegisterHotspotDailyUsageRoutes(deps.mux, deps.admin, deps.db)
 	go hotspot.StartDailyUsageFlushLoop(ctx, deps.db, time.Minute)
-	registerVPN(deps)
+	registerVPN(ctx, deps)
 	registerSNX(ctx, deps)
 	control := remotecontrol.NewService(deps.db, deps.pairings)
 	remotecontrol.RegisterRoutes(deps.mux, deps.admin, control, deps.pairings, deps.audit)
