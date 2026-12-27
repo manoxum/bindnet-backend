@@ -81,7 +81,11 @@ func (s *Service) session(next action) http.HandlerFunc {
 				return
 			}
 		}
-		result, err := next(r.Context(), who, body)
+		first := false
+		result, err := next(context.WithValue(r.Context(), turnedOn{}, &first), who, body)
+		if err == nil && first && s.host.TurnedOn != nil {
+			err = s.host.TurnedOn(w, r)
+		}
 		if err != nil {
 			Refuse(w, err)
 			return

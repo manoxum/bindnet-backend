@@ -18,7 +18,9 @@ func (p *panel) register(session *http.Cookie, device *authenticator, proof body
 	p.Helper()
 	var asked offer
 	p.post("second-step/passkey", session, with(proof), &asked)
-	return p.post("second-step/passkey/confirm", session, body{"id": asked.ID, "response": device.create(p.T, asked.Options.Challenge)}, nil)
+	done := p.post("second-step/passkey/confirm", session, body{"id": asked.ID, "response": device.create(p.T, asked.Options.Challenge)}, nil)
+	renewed(session, done)
+	return done
 }
 
 func (p *panel) challenge() offer {

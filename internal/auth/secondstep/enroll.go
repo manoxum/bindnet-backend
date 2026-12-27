@@ -118,6 +118,9 @@ func (s *Service) enabled(ctx context.Context, who Who, method string, codes []s
 	if !seeded {
 		return []string{}, nil
 	}
+	if first, ok := ctx.Value(turnedOn{}).(*bool); ok {
+		*first = true
+	}
 	return codes, nil
 }
 

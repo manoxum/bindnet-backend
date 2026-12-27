@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"bindnet/backend/internal/auth/device"
 	"bindnet/backend/internal/auth/secondstep"
 )
 
@@ -28,6 +29,7 @@ type Administrator struct {
 	path  string
 	onEnd []func(ref string)
 	step  *secondstep.Service
+	known *device.Known
 }
 
 func LoadOrCreate() (*Administrator, error) {

@@ -31,7 +31,13 @@ type Host struct {
 	Audit    auditRecorder
 	// Notify avisa a pessoa (sino do painel e canais ligados); pode ser nil.
 	Notify func(title, message string)
+	// TurnedOn corre quando o primeiro meio fica ligado, antes da resposta: as
+	// sessoes abertas so com a senha acabam ai, menos a do pedido. Pode ser nil.
+	TurnedOn func(http.ResponseWriter, *http.Request) error
 }
+
+// turnedOn marca, no pedido, que o segundo passo passou a contar.
+type turnedOn struct{}
 
 // Who e quem responde: Owner liga os desafios a uma sessao ou ao ecra de entrada.
 type Who struct{ Owner, User string }
