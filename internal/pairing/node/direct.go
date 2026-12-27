@@ -22,6 +22,8 @@ type Direct interface {
 	Dial(ctx context.Context, p model.Pairing) (net.Conn, error)
 	// Arrived diz se o outro no tem agora ligacoes abertas a este por ali.
 	Arrived(ctx context.Context, p model.Pairing) bool
+	// PhoneMedium e o meio por onde o agente traz agora um celular ("" sem saber).
+	PhoneMedium(ctx context.Context, p model.Pairing) string
 }
 
 type noDirect struct{}
@@ -31,6 +33,7 @@ func (noDirect) RoundTrip(model.Pairing, *http.Request) (*http.Response, error) 
 }
 func (noDirect) Dial(context.Context, model.Pairing) (net.Conn, error) { return nil, ErrNoDirect }
 func (noDirect) Arrived(context.Context, model.Pairing) bool           { return false }
+func (noDirect) PhoneMedium(context.Context, model.Pairing) string     { return "" }
 
 // SetDirect liga a internet direta.
 func (s *Node) SetDirect(direct Direct) { s.direct = direct }

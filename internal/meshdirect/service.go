@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -109,6 +110,22 @@ func (s *Service) up(id string) bool {
 // direta. E o agente quem o sabe, e a resposta vem assinada.
 func (s *Service) Arrived(ctx context.Context, p pairing.Pairing) bool {
 	return s.usable(ctx, p) && agentlink.Serving(ctx, agentlink.KeysOf(p.SharedKey))
+}
+
+// PhoneMedium diz por que meio chegam agora, pelo agente, as ligacoes de um
+// celular; se forem varios, o mais aberto. "" quando o agente nao o diz: esta
+// fechado, e antigo, ou nao traz nada dele.
+func (s *Service) PhoneMedium(ctx context.Context, p pairing.Pairing) string {
+	if !p.Mobile || p.SharedKey == "" {
+		return ""
+	}
+	said := agentlink.Arriving(ctx, agentlink.KeysOf(p.SharedKey))
+	for _, medium := range []string{media.Gateway, media.P2P, media.Network, media.Bluetooth, media.USB} {
+		if said&(1<<slices.Index(agentlink.MediaBits, medium)) != 0 {
+			return medium
+		}
+	}
+	return ""
 }
 
 // Available diz se um pedido a este no pode ir ja pela internet direta; de

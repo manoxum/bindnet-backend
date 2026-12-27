@@ -25,6 +25,10 @@ type AgentTunnel struct {
 	// Entrance, so entre computadores: a chave com que o backend prova ao agente
 	// que e ele a pedir ligacoes (ver agentlink).
 	Entrance string `json:"entrance,omitempty"`
+	// Asks, so num celular: a mesma chave, so para perguntar por que meio chegam
+	// os pedidos dele. Outro campo porque um agente antigo tomaria Entrance por um
+	// computador.
+	Asks string `json:"asks,omitempty"`
 }
 
 // agentTunnels: celulares por todos os canais; computadores so pela internet
@@ -39,7 +43,9 @@ func agentTunnels(entries []entry, direct map[string]bool, now time.Time) []Agen
 		}
 		keys := agentlink.KeysOf(p.SharedKey)
 		tunnel := AgentTunnel{ID: hex.EncodeToString(keys.ID[:]), Key: hex.EncodeToString(keys.Key), Issuer: p.Role == pairing.RoleIssuer, Name: p.PeerName, Node: p.ID, Media: e.grant.Media.Services}
-		if !p.Mobile {
+		if p.Mobile {
+			tunnel.Asks = hex.EncodeToString(keys.Entrance)
+		} else {
 			tunnel.Media, tunnel.Entrance = []string{media.P2P}, hex.EncodeToString(keys.Entrance)
 		}
 		tunnels = append(tunnels, tunnel)

@@ -87,12 +87,12 @@ func TestTunnelsForPhonesAndDirectComputers(t *testing.T) {
 	computer.ID, computer.Mobile, revoked.State = "computador", false, pairing.StateRevokedRemote
 	entries, both := []entry{{pairing: phone}, {pairing: computer}, {pairing: revoked}}, map[string]bool{"computador": true}
 	got := agentTunnels(entries, nil, time.Now())
-	if len(got) != 1 || !got[0].Issuer || got[0].Name != "Celular" || got[0].Entrance != "" {
+	if len(got) != 1 || !got[0].Issuer || got[0].Name != "Celular" || got[0].Entrance != "" || len(got[0].Asks) != 64 {
 		t.Fatal(got)
 	}
 	// Entre computadores so pela internet direta, e so se os dois a aceitam.
 	got = agentTunnels(entries, both, time.Now())
-	if len(got) != 2 || got[1].Node != "computador" || len(got[1].Entrance) != 64 || len(got[1].Media) != 1 || got[1].Media[0] != "p2p" {
+	if len(got) != 2 || got[1].Node != "computador" || len(got[1].Entrance) != 64 || got[1].Asks != "" || len(got[1].Media) != 1 || got[1].Media[0] != "p2p" {
 		t.Fatal(got)
 	}
 }

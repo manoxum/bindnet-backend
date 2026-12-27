@@ -20,7 +20,9 @@ type Agent struct {
 	To func() (net.Conn, error)
 	// Serving e a resposta a pergunta pelo uso do outro no.
 	Serving atomic.Bool
-	Opened  atomic.Int32
+	// Media e a resposta a pergunta pelos meios; negativo faz de agente antigo.
+	Media  atomic.Int32
+	Opened atomic.Int32
 }
 
 // Start poe o agente a escuta.
@@ -60,7 +62,14 @@ func (a *Agent) attend(conn net.Conn) {
 	if _, err := io.ReadFull(conn, proof); err != nil || !hmac.Equal(proof, sign("painel")) {
 		return
 	}
+	if head[4] == 4 && a.Media.Load() < 0 {
+		return
+	}
 	answer := func(yes byte) { _, _ = conn.Write(append([]byte{yes}, sign("agente", yes)...)) }
+	if head[4] == 4 {
+		answer(byte(a.Media.Load()))
+		return
+	}
 	if head[4] == 3 {
 		if a.Serving.Load() {
 			answer(1)

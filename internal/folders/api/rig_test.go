@@ -51,6 +51,7 @@ type rig struct {
 	last  atomic.Value
 	agent *agenttest.Agent
 	front *httptest.Server // o canal direto, por onde o agente entrega
+	plain *httptest.Server // o mesmo sem TLS
 }
 
 func (r *rig) online(on bool) { r.up.Store(on) }
@@ -111,6 +112,7 @@ func newRig(t *testing.T) *rig {
 	r.front = httptest.NewUnstartedServer(r.entrance("p2p", "direct", "10.91.0.1"))
 	r.front.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}}
 	r.front.StartTLS()
+	r.plain = httptest.NewServer(r.entrance("agente", "direct", "10.91.0.1"))
 	gateway := httptest.NewTLSServer(r.entrance("gateway", "gateway", "10.91.0.1"))
 	// O gateway confere-se pelas autoridades do sistema: aqui, a do servidor de teste.
 	roots := filepath.Join(t.TempDir(), "raizes.pem")
@@ -135,7 +137,7 @@ func newRig(t *testing.T) *rig {
 	}
 	t.Cleanup(func() {
 		agentlink.Address, reach.Dial, netaddr.IsHostOwn = address, dial, netaddr.HostOwnIP
-		for _, server := range []*httptest.Server{lan, r.front, gateway} {
+		for _, server := range []*httptest.Server{lan, r.front, r.plain, gateway} {
 			server.CloseClientConnections()
 			server.Close()
 		}
