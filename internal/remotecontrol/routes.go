@@ -100,7 +100,7 @@ func registerActions(mux *http.ServeMux, admin *auth.Administrator, control, s *
 			Terms
 			Password string `json:"password"`
 		}
-		if (action == "request" || action == "accept") && !decode(w, r, &body) {
+		if (action == "request" || action == "accept" || action == "adjust") && !decode(w, r, &body) {
 			return
 		}
 		terms := body.Terms
@@ -109,6 +109,8 @@ func registerActions(mux *http.ServeMux, admin *auth.Administrator, control, s *
 		switch action {
 		case "request":
 			node, err = s.Request(r.Context(), id, terms, body.Password)
+		case "adjust":
+			node, err = s.Adjust(r.Context(), id, terms, body.Password)
 		case "accept":
 			node, err = s.Accept(r.Context(), id, terms)
 		case "end":

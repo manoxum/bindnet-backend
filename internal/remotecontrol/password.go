@@ -25,6 +25,9 @@ const (
 	lockFor     = 15 * time.Minute
 )
 
+// errNotTrusted: a senha define-se depois de os dois lados terem aceite o emparelhamento.
+var errNotTrusted = errors.New("só pode definir a senha depois de o emparelhamento ser aceite pelos dois lados")
+
 // SetPassword define a senha com que este no passa a controlar este computador;
 // screen diz se com ela tambem ve o ecra. Senha vazia retira-a.
 func (s *Service) SetPassword(ctx context.Context, id, password string, screen bool) (Node, error) {
@@ -35,6 +38,9 @@ func (s *Service) SetPassword(ctx context.Context, id, password string, screen b
 	if password == "" {
 		_, err = s.db.ExecContext(ctx, `DELETE FROM mesh_remote_password WHERE pairing_id = $1::uuid`, id)
 	} else {
+		if !e.pairing.Live(time.Now()) {
+			return Node{}, errNotTrusted
+		}
 		if size := utf8.RuneCountInString(password); size < minPassword || size > maxPassword {
 			return Node{}, errors.New("a senha precisa de 8 a 128 caracteres")
 		}

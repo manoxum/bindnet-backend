@@ -15,7 +15,7 @@ import (
 // message e o que os dois nos trocam em POST /{id}/control (assinado). Mode e
 // sempre visto de quem envia.
 type message struct {
-	Action  string `json:"action"` // request | accept | end
+	Action  string `json:"action"` // request | accept | narrow | end
 	GrantID string `json:"grantId"`
 	Terms
 	// Proof so vai num pedido com senha; um Bindnet antigo ignora-a e pergunta ao
@@ -58,6 +58,12 @@ func newGrantID() string {
 // planeado; um celular nao recebe ligacoes: ve o pedido quando pergunta e responde
 // depois. Com a senha certa do outro no fica ativo sem ninguem aceitar.
 func (s *Service) Request(ctx context.Context, id string, terms Terms, password ...string) (Node, error) {
+	return s.request(ctx, id, terms, false, password...)
+}
+
+// request com replace pede outros termos por cima de um acordo ativo, que acaba quando o
+// pedido segue: o outro lado volta a decidir. Se o pedido nao chegar, o acordo fica.
+func (s *Service) request(ctx context.Context, id string, terms Terms, replace bool, password ...string) (Node, error) {
 	terms = s.kind.adjust(terms)
 	if err := terms.validate(); err != nil {
 		return Node{}, err
@@ -68,7 +74,7 @@ func (s *Service) Request(ctx context.Context, id string, terms Terms, password 
 	}
 	now := time.Now()
 	switch state := newNode(e.pairing, e.grant, now).State; {
-	case state == StateActive:
+	case state == StateActive && !replace:
 		return Node{}, errors.New("já há uma sessão ativa de " + s.kind.label + "; encerre-a primeiro")
 	case state == StatePendingIn:
 		return Node{}, errors.New("este nó já pediu esta sessão: responda a esse pedido")
@@ -232,7 +238,7 @@ func (s *Service) settle(ctx context.Context) {
 				s.peers.Notify("Sessão não pedida: "+s.kind.label, e.pairing.PeerName+": "+err.Error()+".", false)
 			}
 		case e.grant.Notice:
-			s.sendEnd(callCtx, e.pairing, message{Action: "end", GrantID: e.grant.ID})
+			s.sendNotice(callCtx, e.pairing, e.grant)
 		}
 		cancel()
 	}

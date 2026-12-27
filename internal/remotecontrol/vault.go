@@ -11,6 +11,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"bindnet/backend/internal/pairing"
@@ -72,9 +73,17 @@ func (s *Service) SavePassword(ctx context.Context, id string, in PasswordInput)
 	if err != nil {
 		return out, err
 	}
+	linked, err := passwords(ctx, s.db)
+	if err != nil {
+		return out, err
+	}
 	for _, node := range in.Nodes {
 		if !slices.ContainsFunc(entries, func(e entry) bool { return e.pairing.ID == node }) {
 			return out, pairing.ErrNotFound
+		}
+		waiting := slices.ContainsFunc(entries, func(e entry) bool { return e.pairing.ID == node && !e.pairing.Live(time.Now()) })
+		if waiting && (id == "" || linked[node].id != id) {
+			return out, errNotTrusted
 		}
 		if !slices.Contains(out.Nodes, node) {
 			out.Nodes = append(out.Nodes, node)

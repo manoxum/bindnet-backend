@@ -88,6 +88,15 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			}
 			g.activate(terms, "right", time.Now())
 			title, text = s.kind.title("Sessão ativa: "), p.PeerName+" aceitou o pedido."
+		case "narrow":
+			if g.State != StateActive || g.ID != m.GrantID || !terms.within(g.Terms) {
+				return stale
+			}
+			if terms == g.Terms {
+				return nil // aviso repetido
+			}
+			g.narrow(terms, time.Now())
+			title, text = s.kind.title("Acordo reduzido: "), p.PeerName+" retirou parte do acesso."
 		case "end":
 			if g.ID != m.GrantID {
 				return stale

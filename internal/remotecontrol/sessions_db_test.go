@@ -79,7 +79,7 @@ func TestCentralPassword(t *testing.T) {
 	}
 }
 
-// Ao emparelhar escolhe-se a velocidade e a senha antes de haver acordo: ficam para a primeira sessao.
+// Ao emparelhar escolhe-se a velocidade antes de haver acordo: fica para a primeira sessao. A senha so depois.
 func TestAccessChosenWhilePairing(t *testing.T) {
 	ctx := context.Background()
 	a, b, pa, _ := pair(t)
@@ -90,13 +90,13 @@ func TestAccessChosenWhilePairing(t *testing.T) {
 	if _, err := a.SetPointerSpeed(ctx, pairID, 175); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.SetPassword(ctx, pairID, "senha-do-pedido", true); err != nil {
-		t.Fatal(err)
-	}
 	if mine, _ := a.AgentNodes(ctx); len(mine) != 0 {
 		t.Fatalf("o agente não devia receber o nó: %+v", mine)
 	}
 	pa.state = pairing.StateActive
+	if _, err := a.SetPassword(ctx, pairID, "senha-do-pedido", true); err != nil {
+		t.Fatal(err)
+	}
 	if got := node(t, a); got.State != StateNone || got.Enabled || !got.Password {
 		t.Fatalf("não devia haver sessão: %+v", got)
 	}
@@ -104,7 +104,7 @@ func TestAccessChosenWhilePairing(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := node(t, b); got.State != StateActive {
-		t.Fatalf("a senha definida ao pedir tinha de abrir: %+v", got)
+		t.Fatalf("a senha definida depois de emparelhar tinha de abrir: %+v", got)
 	}
 	if _, err := a.End(ctx, pairID); err != nil {
 		t.Fatal(err)
