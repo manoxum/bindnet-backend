@@ -19,6 +19,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/hotspot/credit"
@@ -92,8 +93,18 @@ func RegisterRoutes(mux *http.ServeMux, db *sql.DB, worker *workerapi.Client, au
 	registerHotspotPortalMessageRoutes(mux, db, worker)
 }
 
+// voucherGuesses: o codigo tem 48 bits e o portal nao pede sessao.
+var voucherGuesses = &vouchers.Guesses{}
+
 func redeemPortalVoucher(ctx context.Context, db *sql.DB, worker *workerapi.Client, audit *audit.Client, code, mac string) (ledger.Account, error) {
+	now := time.Now()
+	if voucherGuesses.Blocked(mac, now) {
+		return ledger.Account{}, vouchers.ErrTooManyGuesses
+	}
 	account, err := vouchers.Redeem(ctx, db, worker, strings.TrimSpace(code), mac)
+	if errors.Is(err, vouchers.ErrInvalid) {
+		voucherGuesses.Wrong(mac, now)
+	}
 	if err == nil {
 		audit.Record(ctx, "voucher_redeemed", mac, map[string]any{"code": code})
 	}
