@@ -71,7 +71,7 @@ func TestOnlyThePhoneAllows(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Só a câmara: o micro continua por autorizar.
-	if got := cards(t, s, p); len(got) != 1 || got[0].Device != Camera {
+	if got := cards(t, s, p); len(got) != 1 || got[0].Device != Camera || time.Until(time.Unix(got[0].ExpiresAt, 0)) < 58*time.Minute {
 		t.Fatalf("%+v", got)
 	}
 	// Parar não retira o prazo; retirar acaba com a chave e não se reabre.

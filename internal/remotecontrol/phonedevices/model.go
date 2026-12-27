@@ -83,6 +83,14 @@ func (g *Grant) end() {
 	g.State, g.AskedAt = StateEnded, nil
 }
 
+// until e o fim do prazo em segundos; 0 = sem prazo.
+func (g Grant) until() int64 {
+	if g.ExpiresAt == nil {
+		return 0
+	}
+	return g.ExpiresAt.Unix()
+}
+
 // at e a autorizacao como vale agora: um prazo passado e um pedido velho ja nao contam.
 func (g Grant) at(now time.Time) Grant {
 	if g.State == "" {

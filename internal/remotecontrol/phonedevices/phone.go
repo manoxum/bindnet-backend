@@ -41,10 +41,7 @@ func (s *Service) phoneView(ctx context.Context, id string) (phoneView, error) {
 		g = g.at(time.Now())
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		found := phoneDevice{State: g.State, GrantID: g.ID, Minutes: g.Minutes, Asked: g.Asked, AskedMinutes: g.AskedMinutes, Wish: s.turns[at].wish}
-		if g.ExpiresAt != nil {
-			found.ExpiresAt = g.ExpiresAt.Unix()
-		}
+		found := phoneDevice{State: g.State, GrantID: g.ID, Minutes: g.Minutes, Asked: g.Asked, AskedMinutes: g.AskedMinutes, ExpiresAt: g.until(), Wish: s.turns[at].wish}
 		return found, err
 	}
 	camera, cameraErr := read(Camera)

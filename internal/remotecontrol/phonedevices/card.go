@@ -19,6 +19,8 @@ type Card struct {
 	Key    string `json:"key"`
 	// Media: por que meios pode chegar.
 	Media []string `json:"media"`
+	// ExpiresAt em segundos (0 = sem prazo): o agente acaba-a sozinho, mesmo sem este servidor.
+	ExpiresAt int64 `json:"expiresAt"`
 	// Stop cresce a cada «Parar» deste computador; Wish e o que se pediu a camara.
 	Stop int  `json:"stop"`
 	Wish Wish `json:"wish"`
@@ -50,38 +52,22 @@ func nearby(display []string) []string {
 
 func newCard(p pairing.Pairing, device string, g Grant, display []string, t turns) Card {
 	id, key := cardKeys(p.SharedKey, g.ID)
-	return Card{Device: device, ID: id, Key: key, Media: nearby(display), Stop: t.stop, Wish: t.wish}
+	return Card{Device: device, ID: id, Key: key, Media: nearby(display), ExpiresAt: g.until(), Stop: t.stop, Wish: t.wish}
 }
 
 // Wish e o que este computador pede a camara do celular. Turn cresce a cada pedido;
-// o que fica vazio nao muda. O celular so faz o que souber fazer.
+// o celular so faz o que souber. A lente e a luz mudam-se so no celular: daqui, a
+// pessoa podia ser vista por um lado que nao escolheu.
 type Wish struct {
 	Turn    int    `json:"turn"`
 	Quality string `json:"quality,omitempty"`
-	Facing  string `json:"facing,omitempty"`
-	Torch   *bool  `json:"torch,omitempty"`
 }
 
 func (w Wish) valid() error {
-	if !slices.Contains([]string{"", "720p", "1080p", "4k"}, w.Quality) || !slices.Contains([]string{"", "back", "front"}, w.Facing) {
-		return errors.New("escolha da câmara inválida")
+	if !slices.Contains([]string{"720p", "1080p", "4k"}, w.Quality) {
+		return errors.New("qualidade da câmara inválida")
 	}
 	return nil
-}
-
-// with junta um pedido ao anterior.
-func (w Wish) with(next Wish) Wish {
-	w.Turn++
-	if next.Quality != "" {
-		w.Quality = next.Quality
-	}
-	if next.Facing != "" {
-		w.Facing = next.Facing
-	}
-	if next.Torch != nil {
-		w.Torch = next.Torch
-	}
-	return w
 }
 
 // turns e o que muda a meio de um uso; nao se guarda, comeca do zero com o servidor.

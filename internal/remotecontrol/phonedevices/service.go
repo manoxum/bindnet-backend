@@ -82,11 +82,8 @@ func (s *Service) update(ctx context.Context, at slot, change func(g *Grant, now
 func (s *Service) forget(at slot) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// Os contadores de turns ficam: o agente podia tomar um antigo por novo.
 	delete(s.uses, at)
-	// Os contadores nunca voltam atras: o agente podia tomar um antigo por novo.
-	turn := s.turns[at]
-	turn.wish = Wish{Turn: turn.wish.Turn, Quality: turn.wish.Quality, Facing: turn.wish.Facing}
-	s.turns[at] = turn
 }
 
 // Cards sao as ligacoes que o agente aceita agora, por emparelhamento. display diz

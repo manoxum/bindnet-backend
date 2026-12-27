@@ -68,13 +68,14 @@ func TestCardsStayNearby(t *testing.T) {
 }
 
 func TestWish(t *testing.T) {
-	on := true
-	w := Wish{}.with(Wish{Quality: "1080p", Facing: "front"}).with(Wish{Torch: &on})
-	if w.Turn != 2 || w.Quality != "1080p" || w.Facing != "front" || w.Torch == nil || !*w.Torch {
-		t.Errorf("%+v", w)
+	if err := (Wish{Quality: "1080p"}).valid(); err != nil {
+		t.Error(err)
 	}
-	if (Wish{Quality: "8k"}).valid() == nil || (Wish{Facing: "side"}).valid() == nil {
-		t.Error("aceitou uma escolha desconhecida")
+	for _, body := range []string{`{"quality":"8k"}`, `{"facing":"front"}`, `{"torch":true}`, `{}`} {
+		var w Wish
+		if json.Unmarshal([]byte(body), &w) == nil && w.valid() == nil {
+			t.Errorf("aceitou %s", body)
+		}
 	}
 }
 

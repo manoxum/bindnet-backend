@@ -115,7 +115,7 @@ func (s *Service) End(ctx context.Context, id, device string) (Grant, error) {
 	})
 }
 
-// Adjust muda a camara em uso, ou a proxima.
+// Adjust pede outra qualidade a camara em uso, ou a proxima.
 func (s *Service) Adjust(ctx context.Context, id string, wish Wish) (Wish, error) {
 	if err := wish.valid(); err != nil {
 		return Wish{}, err
@@ -126,7 +126,7 @@ func (s *Service) Adjust(ctx context.Context, id string, wish Wish) (Wish, error
 	at := slot{id, Camera}
 	s.mu.Lock()
 	turn := s.turns[at]
-	turn.wish = turn.wish.with(wish)
+	turn.wish = Wish{Turn: turn.wish.Turn + 1, Quality: wish.Quality}
 	s.turns[at] = turn
 	s.mu.Unlock()
 	s.wake()
