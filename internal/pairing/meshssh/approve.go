@@ -1,10 +1,16 @@
 package meshssh
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
+	"bindnet/backend/internal/pairing/meshssh/hostkeys"
 	"bindnet/backend/internal/pairing/meshssh/records"
 	"bindnet/backend/internal/pairing/model"
 )
@@ -31,4 +37,18 @@ func (s *SSH) awaitApproval(w http.ResponseWriter, r *http.Request, p model.Pair
 		return false
 	}
 	return true
+}
+
+// hostKey confere o sshd deste computador e avisa o dono se a chave mudou: so
+// ele sabe se foi uma reinstalacao ou outra maquina no lugar da sua.
+func (s *SSH) hostKey(ctx context.Context, p model.Pairing, target string) ssh.HostKeyCallback {
+	verify := hostkeys.Host(ctx, s.DB, p.ID, target)
+	return func(name string, address net.Addr, key ssh.PublicKey) error {
+		err := verify(name, address, key)
+		var changed *hostkeys.Changed
+		if errors.As(err, &changed) {
+			s.Emit("🔐 SSH recusado: a chave deste computador mudou", fmt.Sprintf("O sshd em %s apresentou outra chave. Se o reinstalou, esqueça a chave antiga em Bindnets › %s › SSH.", target, p.PeerName), true)
+		}
+		return err
+	}
 }

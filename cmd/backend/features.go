@@ -21,15 +21,14 @@ import (
 	"bindnet/backend/internal/integrationsites"
 	"bindnet/backend/internal/mobileapp"
 	"bindnet/backend/internal/mobileportal"
-	"bindnet/backend/internal/mobilevpn"
 	"bindnet/backend/internal/monitor"
 	"bindnet/backend/internal/nginxsites"
 	"bindnet/backend/internal/notify"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/phonenotices"
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/remotecontrol"
-	"bindnet/backend/internal/snx"
-	"bindnet/backend/internal/vpn"
+	"bindnet/backend/internal/remotecontrol/phonedevices"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -71,10 +70,13 @@ func registerFeatures(deps featureDeps) {
 	control := deps.control
 	remotecontrol.RegisterRoutes(deps.mux, deps.admin, control, deps.pairings, deps.audit)
 	go control.RunLoop(ctx, 5*time.Second)
+	phonedevices.RegisterRoutes(deps.mux, deps.admin, control.Devices(), deps.pairings, deps.audit)
+	go control.Devices().RunLoop(ctx, 5*time.Second)
 	go control.History().Run(ctx, 5*time.Second)
 	go control.RunGateway(ctx, deps.pairings, 5*time.Second)
 	go control.Displays().RunLoop(ctx, 5*time.Second)
 	registerFolders(ctx, deps)
+	noticeHint := phonenotices.Register(ctx, deps.mux, deps.admin, deps.pairings)
 	mobileapp.RegisterRoutes(deps.mux, deps.admin, deps.pairings, "/usr/local/share/bindnet/mobileapp")
 	mobileportal.RegisterRoutes(deps.mux, deps.pairings, hotspot.NewPortal(deps.db, deps.worker, deps.audit))
 	notify.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
@@ -91,6 +93,7 @@ func registerFeatures(deps featureDeps) {
 	})
 	files.RegisterRoutes(deps.mux, deps.admin, fileService, deps.audit)
 	peerFiles := files.NewPeers(fileService, deps.pairings)
+	peerFiles.NoticeHint = noticeHint // a lista de ficheiros diz ao celular o que falta nos avisos
 	peerFiles.RegisterPeerRoutes(deps.mux)
 	go peerFiles.RunClipCleanup(ctx, time.Hour)
 	peerFiles.RegisterPanelRoutes(deps.mux, deps.admin, deps.audit)
@@ -107,44 +110,4 @@ func registerFeatures(deps featureDeps) {
 	integrationsites.RegisterRoutes(deps.mux, sites, cert.RequireIntegrationToken, deps.audit)
 	go sites.RenewLoop(ctx, 12*time.Hour)
 	registerProjects(ctx, deps)
-}
-
-// registerVPN liga o painel ao vpn-egress e a politica por dispositivo ao ciclo
-// de reconciliacao do hotspot. VPN_EGRESS_IP tem de bater com o ipv4_address do
-// servico no compose: e o proximo salto dos clientes com VPN.
-func registerVPN(deps featureDeps) {
-	egress := vpn.NewEgress(
-		config.Getenv("VPN_EGRESS_ORIGIN", "http://vpn-egress:4575"),
-		config.Getenv("VPN_EGRESS_TOKEN", ""),
-	)
-	steerer := vpn.NewSteerer(deps.db, egress, deps.worker, config.Getenv("VPN_EGRESS_IP", "10.91.0.30"))
-	vpn.RegisterRoutes(deps.mux, deps.admin, deps.db, egress, steerer, deps.audit)
-	mobilevpn.RegisterRoutes(deps.mux, deps.admin, mobilevpn.NewService(deps.db, deps.pairings, egress), deps.audit)
-	hotspot.RegisterReconcileHook(func(ctx context.Context, iface string, clients []hotspot.LiveClient) {
-		live := make([]vpn.LiveClient, len(clients))
-		for i, c := range clients {
-			live[i] = vpn.LiveClient{MAC: c.MAC, IP: c.IP}
-		}
-		steerer.Reconcile(ctx, iface, live)
-	})
-}
-
-// registerSNX liga o painel ao vpn-snx (rede interna por Check Point). Tem ciclo
-// proprio porque o acesso deste computador nao depende do hotspot; do gancho vem
-// so quem esta ligado. VPN_SNX_IP tem de bater com o ipv4_address no compose.
-func registerSNX(ctx context.Context, deps featureDeps) {
-	service := vpn.NewEgress(
-		config.Getenv("VPN_SNX_ORIGIN", "http://vpn-snx:4576"),
-		config.Getenv("VPN_EGRESS_TOKEN", ""),
-	)
-	steerer := snx.NewSteerer(snx.Store(deps.db), service, deps.worker, config.Getenv("VPN_SNX_IP", "10.91.0.31"))
-	snx.RegisterRoutes(deps.mux, deps.admin, deps.db, service, steerer, deps.audit)
-	hotspot.RegisterReconcileHook(func(_ context.Context, iface string, clients []hotspot.LiveClient) {
-		live := make([]snx.Client, len(clients))
-		for i, c := range clients {
-			live[i] = snx.Client{MAC: c.MAC, IP: c.IP}
-		}
-		steerer.Live(iface, live)
-	})
-	go steerer.Run(ctx, 10*time.Second)
 }

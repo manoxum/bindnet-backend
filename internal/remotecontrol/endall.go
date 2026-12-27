@@ -25,7 +25,7 @@ type EndedAll struct {
 }
 
 // EndAll encerra os acordos de controle e de ecra externo, cancela os pedidos e
-// desliga as senhas dos nos (com uma, o outro voltava a entrar sem ninguem aceitar).
+// desliga as senhas dos nos e a camara e o micro dos celulares (com uma, o outro voltava a entrar sem ninguem aceitar).
 // Uma falha num no nao poupa os outros.
 func (s *Service) EndAll(ctx context.Context) (EndedAll, error) {
 	out := EndedAll{Nodes: []string{}}
@@ -44,8 +44,10 @@ func (s *Service) EndAll(ctx context.Context) (EndedAll, error) {
 			break
 		}
 	}
+	devices, err := s.devices.EndAll(ctx)
+	out.Sessions += devices
 	s.wake()
-	return out, failure
+	return out, errors.Join(failure, err)
 }
 
 func (s *Service) endOpen(ctx context.Context, out *EndedAll) (int, error) {

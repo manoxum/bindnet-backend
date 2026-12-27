@@ -12,6 +12,7 @@ import (
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/remotecontrol/history"
+	"bindnet/backend/internal/remotecontrol/phonedevices"
 )
 
 // Peers e o que se usa dos emparelhamentos.
@@ -30,6 +31,8 @@ type Service struct {
 	onWake  func()
 	// history regista as sessoes dos dois tipos.
 	history *history.Ledger
+	// devices sao a camara e o micro dos celulares neste computador.
+	devices *phonedevices.Service
 
 	db    *sql.DB
 	peers Peers
@@ -57,8 +60,12 @@ func NewService(db *sql.DB, peers Peers) *Service {
 	control.display.onWake = control.wake
 	control.history = history.New(db)
 	control.display.history = control.history
+	control.devices = phonedevices.New(db, peers, control.wake)
 	return control
 }
+
+// Devices sao a camara e o micro dos celulares.
+func (s *Service) Devices() *phonedevices.Service { return s.devices }
 
 // Displays sao as sessoes de ecra externo.
 func (s *Service) Displays() *Service { return s.display }

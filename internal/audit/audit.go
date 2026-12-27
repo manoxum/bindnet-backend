@@ -14,6 +14,7 @@ import (
 	"github.com/ostafen/clover"
 
 	"bindnet/backend/internal/platform/config"
+	"bindnet/backend/internal/platform/leanclover"
 )
 
 const collection = "audit_log"
@@ -27,7 +28,7 @@ type Client struct {
 // Open abre (ou cria) a CloverDB no diretorio CLOVER_DIR, que fica num
 // volume Docker proprio do backend.
 func Open() (*Client, error) {
-	db, err := clover.Open(config.Getenv("CLOVER_DIR", "/clover"))
+	db, err := leanclover.Open(config.Getenv("CLOVER_DIR", "/clover"))
 	if err != nil {
 		return nil, fmt.Errorf("abrir CloverDB: %w", err)
 	}

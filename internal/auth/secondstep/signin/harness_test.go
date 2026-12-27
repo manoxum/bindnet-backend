@@ -36,6 +36,7 @@ type body = map[string]any
 type panel struct {
 	*testing.T
 	mux     *http.ServeMux
+	admin   *auth.Administrator
 	db      *sql.DB
 	step    *secondstep.Service
 	keyPath string
@@ -70,6 +71,7 @@ func open(t *testing.T) *panel {
 		hash = mac.Sum(nil)
 	}
 	admin := &auth.Administrator{Username: "admin", SaltHex: hex.EncodeToString([]byte("sal")), HashHex: hex.EncodeToString(hash), SecretHex: "00ff"}
+	p.admin = admin
 	auth.RegisterRoutes(p.mux, admin, p)
 	auth.UseSecondStep(p.mux, admin, p.step, p, func(title, _ string) { p.notices = append(p.notices, title) })
 	return p

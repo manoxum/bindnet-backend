@@ -16,6 +16,8 @@ import (
 type Peers struct {
 	*mesh.Directory
 	busy sync.Map // um envio de cada vez por emparelhamento
+	// NoticeHint vai na lista de ficheiros de cada celular (ver internal/phonenotices).
+	NoticeHint func(pairingID string) any
 }
 
 func NewPeers(svc *storage.Service, p *pairing.Service) *Peers {

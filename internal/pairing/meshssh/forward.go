@@ -80,15 +80,14 @@ func (s *SSH) bridgeSSH(pairingID string, local net.Conn) {
 	if err != nil {
 		return
 	}
-	stream, err := s.dialSSHPeer(ctx, p)
+	stream, _, err := s.dialSSHPeer(ctx, p)
 	if err != nil {
 		log.Printf("[backend] ssh para %s recusado: %v", p.PeerName, err)
 		s.Emit("🔐 SSH para "+p.PeerName+" não abriu", sshReason(err), false)
 		return
 	}
 	defer stream.Close()
-	stop := cutWhenRefused(stream, func(ctx context.Context) bool { return s.usesFrom(ctx, pairingID) })
-	defer stop()
+	go s.cutWhenUnusable(ctx, stream, pairingID)
 	done := make(chan struct{}, 2)
 	go func() { _, _ = io.Copy(stream, local); done <- struct{}{} }()
 	go func() { _, _ = io.Copy(local, stream); done <- struct{}{} }()

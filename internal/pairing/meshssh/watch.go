@@ -7,58 +7,61 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/meshssh/records"
+	"bindnet/backend/internal/pairing/meshssh/supervise"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/store"
 )
 
-// recheck: uma sessao aberta confere-se a este ritmo, para cair em menos de 2 s
-// depois de o acesso acabar (revogado, fora de prazo, oferta retirada, malha
-// desligada). E uma leitura a base por segundo, e so com sessoes abertas.
-var recheck = time.Second
-
-// cutWhenRefused fecha conn assim que allowed disser que nao. Devolve como parar.
-func cutWhenRefused(conn io.Closer, allowed func(context.Context) bool) (stop func()) {
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		tick := time.NewTicker(recheck)
-		defer tick.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-			}
-			if !allowed(ctx) && ctx.Err() == nil {
-				_ = conn.Close()
-				return
-			}
-		}
-	}()
-	return cancel
-}
-
-// live diz se o emparelhamento continua a valer. Uma falha da base nao corta a
-// sessao: volta-se a ver no segundo seguinte.
-func (s *SSH) live(ctx context.Context, id string) bool {
-	_, err := s.LiveByID(ctx, id)
-	return err == nil || !errors.Is(err, model.ErrNotLive) || !s.answers(ctx)
-}
-
-func (s *SSH) answers(ctx context.Context) bool {
-	ctx, cancel := context.WithTimeout(ctx, recheck)
-	defer cancel()
-	return s.DB.PingContext(ctx) == nil
-}
-
-// servesTo: o outro no ainda pode ter uma sessao SSH neste computador.
-func (s *SSH) servesTo(ctx context.Context, id string) bool {
-	if !s.live(ctx, id) || !s.MeshMode(ctx).CanSend() {
-		return false
+// cutWhenWithdrawn fecha a sessao servida ao outro no assim que o dono retire o
+// SSH, troque a conta ou a senha, termine o emparelhamento ou pare de enviar.
+func (s *SSH) cutWhenWithdrawn(ctx context.Context, session io.Closer, granted records.SSHPeer) {
+	reason := supervise.Until(ctx, func(ctx context.Context) (string, error) {
+		return s.withdrawn(ctx, granted)
+	})
+	if reason != "" {
+		_ = session.Close()
 	}
-	cfg, err := records.GetPeer(ctx, s.DB, id)
-	return err != nil || cfg.Offer
 }
 
-// usesFrom: este computador ainda pode ter uma sessao no outro no.
-func (s *SSH) usesFrom(ctx context.Context, id string) bool {
-	return s.live(ctx, id) && s.MeshMode(ctx).CanReceive()
+// cutWhenUnusable fecha a ligacao aberta daqui ao outro no (porta local) assim que
+// o emparelhamento acabe ou este no deixe de receber. O terminal do painel tem a
+// sua propria vigia, com o motivo a mostrar (terminal/upkeep.go).
+func (s *SSH) cutWhenUnusable(ctx context.Context, stream io.Closer, id string) {
+	reason := supervise.Until(ctx, func(ctx context.Context) (string, error) {
+		reason, err := s.ended(ctx, id)
+		if reason == "" && err == nil && !s.MeshMode(ctx).CanReceive() {
+			return "mode", nil
+		}
+		return reason, err
+	})
+	if reason != "" {
+		_ = stream.Close()
+	}
+}
+
+// ended diz se o emparelhamento deixou de valer.
+func (s *SSH) ended(ctx context.Context, id string) (string, error) {
+	p, err := store.Get(ctx, s.DB, id)
+	if errors.Is(err, model.ErrNotFound) || err == nil && !p.Live(time.Now()) {
+		return "pairing", nil
+	}
+	return "", err
+}
+
+func (s *SSH) withdrawn(ctx context.Context, granted records.SSHPeer) (string, error) {
+	if reason, err := s.ended(ctx, granted.PairingID); reason != "" || err != nil {
+		return reason, err
+	}
+	if !s.MeshMode(ctx).CanSend() {
+		return "mode", nil
+	}
+	now, err := records.GetPeer(ctx, s.DB, granted.PairingID)
+	if err != nil {
+		return "", err
+	}
+	if !now.Offer || now.PasswordHash != granted.PasswordHash || now.Username != granted.Username ||
+		now.HostUser != granted.HostUser || now.StartDir != granted.StartDir || now.Target != granted.Target {
+		return "ssh", nil
+	}
+	return "", nil
 }

@@ -92,7 +92,7 @@ func gatewayFixture(t *testing.T, startDir string) (client func(user, password s
 		if err != nil {
 			return nil, err
 		}
-		go Serve(server, Config{Account: account, HostSigner: hostSigner, ClientKey: clientSigner, Label: "teste"})
+		go Serve(server, Config{Account: account, HostSigner: hostSigner, ClientKey: clientSigner, HostKey: ssh.InsecureIgnoreHostKey(), Label: "teste"})
 		conn, channels, requests, err := ssh.NewClientConn(remote, "gateway", &ssh.ClientConfig{
 			User: user, Auth: []ssh.AuthMethod{ssh.Password(password)}, HostKeyCallback: ssh.InsecureIgnoreHostKey(), Timeout: 10 * time.Second,
 		})

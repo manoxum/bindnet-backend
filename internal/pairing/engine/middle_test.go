@@ -109,6 +109,8 @@ func TestUnsignedAnswersChangeNothing(t *testing.T) {
 // Com o QR nao ha codigo: o celular e o computador provam-se com o segredo.
 func TestTheInviteReplacesTheCode(t *testing.T) {
 	a, _, _, _ := twoNodes(t)
+	catalog := []model.ResolvedName{{Name: "flowcore.a.bnet.com", Kind: model.NameExposed, TLS: true}}
+	a.Node.SetCatalog(func(context.Context) ([]model.ResolvedName, error) { return catalog, nil })
 	ctx, mux := context.Background(), http.NewServeMux()
 	a.RegisterPeerRoutes(mux)
 	invite, err := a.Phones.Invite(ctx)
