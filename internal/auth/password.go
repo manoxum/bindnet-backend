@@ -35,6 +35,8 @@ func (a *Administrator) validPassword(password string) bool {
 }
 
 func (a *Administrator) secret() []byte {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	secret, _ := hex.DecodeString(a.SecretHex)
 	return secret
 }

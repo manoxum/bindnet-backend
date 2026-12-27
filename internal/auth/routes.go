@@ -52,13 +52,36 @@ func RegisterRoutes(mux *http.ServeMux, admin *Administrator, aud auditRecorder)
 
 	mux.HandleFunc("POST /api/auth/logout", func(w http.ResponseWriter, r *http.Request) {
 		leaving, _ := current(r, admin)
-		dropSessionCookies(w, r)
-		if err := admin.end(leaving); err != nil {
-			log.Printf("[backend] a sessao terminada nao ficou guardada: %v", err)
+		// Os dois nomes de cookie podem trazer sessoes diferentes: saem todas.
+		for _, s := range sessions(r, admin) {
+			if err := admin.end(s); err != nil {
+				log.Printf("[backend] a sessao terminada nao ficou guardada: %v", err)
+			}
 		}
+		dropSessionCookies(w, r)
 		aud.Record(r.Context(), "logout", leaving.Username, nil)
 		w.WriteHeader(http.StatusNoContent)
 	})
+
+	// Termina todas as sessoes, em todos os dispositivos, menos esta: quem carrega
+	// no botao continua dentro, com uma sessao nova.
+	mux.HandleFunc("POST /api/auth/sessions/end", RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		err := admin.endAll()
+		var kept session
+		if err == nil {
+			kept, err = newSession(admin.Username)
+		}
+		if err == nil {
+			dropSessionCookies(w, r)
+			err = renew(w, r, admin, kept)
+		}
+		if err != nil {
+			http.Error(w, "falha ao terminar as sessões", http.StatusInternalServerError)
+			return
+		}
+		aud.Record(r.Context(), "sessions_ended", admin.Username, nil)
+		w.WriteHeader(http.StatusNoContent)
+	}))
 
 	mux.HandleFunc("GET /api/auth/me", func(w http.ResponseWriter, r *http.Request) {
 		visiting, ok := current(r, admin)
