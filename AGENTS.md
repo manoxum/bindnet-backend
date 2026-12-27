@@ -8,6 +8,16 @@ Este ficheiro chega para trabalhar aqui sem mais nada aberto. Leia também o
 nos documentos SoT do [repositório principal](https://github.com/manoxum/bindnet); se mudar comportamento, o
 documento correspondente tem de mudar também.
 
+## Os dois maiores desafios
+
+Vêm antes de qualquer função nova e nunca se dão por concluídos
+([regra completa](https://github.com/manoxum/bindnet/blob/main/AGENTS.md)):
+
+1. **Latência e qualidade**: não leva imagem nem som, mas decide quando um canal abre e por onde: um acordo lento ou uma sondagem a mais atrasa o início de tudo.
+2. **Segurança**: é ele que decide quem entra, em que sessão e por que meio. Autorize cada rota no servidor, nunca só no painel.
+
+Quem mexer no caminho da imagem, do som ou do controle mede **antes e depois**; se piorar, não se entrega.
+
 ## Nunca sem confirmação do utilizador
 
 - **Chamar rotas que mexem na rede**: `POST /api/hotspot/start` e `/stop`, aplicar DNS,

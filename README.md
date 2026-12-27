@@ -4,6 +4,14 @@ API do painel do [Bindnet](https://github.com/manoxum/bindnet): autenticação, 
 programa Go com um único binário. Nunca toca no host nem no Docker: tudo o que é
 privilegiado é pedido ao `worker` por um socket Unix.
 
+## Os dois maiores desafios
+
+Vêm antes de qualquer função nova e nunca se dão por concluídos
+([regra completa](https://github.com/manoxum/bindnet/blob/main/AGENTS.md)):
+
+1. **Latência e qualidade**: não leva imagem nem som, mas decide quando um canal abre e por onde: um acordo lento ou uma sondagem a mais atrasa o início de tudo.
+2. **Segurança**: é ele que decide quem entra, em que sessão e por que meio. Autorize cada rota no servidor, nunca só no painel.
+
 ## O que faz
 
 - **Painel**: login de um administrador, configuração, trilha de auditoria, avisos.
