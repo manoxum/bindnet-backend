@@ -9,6 +9,7 @@ import (
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/history"
 	"bindnet/backend/internal/remotecontrol/sound"
 )
 
@@ -80,6 +81,8 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 	registerSpeed(mux, admin, s, aud)
 	registerMedia(mux, admin, s, pairings, aud)
 	registerGateway(mux, s, pairings)
+	registerEndAll(mux, admin, s, aud)
+	history.RegisterRoutes(mux, admin, s.history, aud)
 	registerAgent(mux, admin, s)
 	registerPeer(mux, s, pairings)
 	registerPeer(mux, s.display, pairings)
