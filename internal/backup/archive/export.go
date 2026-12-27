@@ -1,11 +1,14 @@
 package archive
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"time"
+
+	"bindnet/backend/internal/platform/embedded"
 )
 
 // Snapshot e o conteudo (antes de cifrar) de uma copia.
@@ -29,8 +32,8 @@ func schemaVersion(ctx context.Context, q interface {
 }
 
 // Export le as tabelas da lista numa unica transacao so de leitura
-// (vista consistente).
-func Export(ctx context.Context, db *sql.DB) (Snapshot, error) {
+// (vista consistente). As que ja vivem na base embutida leem-se de la.
+func Export(ctx context.Context, db *sql.DB, areas *embedded.Areas) (Snapshot, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return Snapshot{}, err
@@ -40,7 +43,20 @@ func Export(ctx context.Context, db *sql.DB) (Snapshot, error) {
 	if snap.Schema, err = schemaVersion(ctx, tx); err != nil {
 		return Snapshot{}, fmt.Errorf("versao do schema: %w", err)
 	}
+	view, err := areas.Read(ctx)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("base embutida: %w", err)
+	}
+	defer view.Close()
 	for _, t := range tables {
+		if view.Holds(t.name) {
+			var rows bytes.Buffer
+			if err := view.WriteTable(ctx, t.name, &rows); err != nil {
+				return Snapshot{}, fmt.Errorf("tabela %s: %w", t.name, err)
+			}
+			snap.Tables[t.name] = rows.Bytes()
+			continue
+		}
 		query := `SELECT coalesce(json_agg(t), '[]') FROM ` + t.name + ` t`
 		if t.where != "" {
 			query += ` WHERE ` + t.where

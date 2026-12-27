@@ -1,18 +1,23 @@
 package archive
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
+
+	"bindnet/backend/internal/platform/embedded"
 )
 
 // Restore substitui o conteudo das tabelas da lista pelo da copia, numa
 // unica transacao: ou tudo, ou nada. Recusa copias de um schema mais novo
-// do que o que esta a correr.
-func Restore(ctx context.Context, db *sql.DB, snap Snapshot) error {
+// do que o que esta a correr. As tabelas da base embutida vao numa transacao
+// dela, fechada logo a seguir: so uma falha entre os dois fechos as separa, e
+// repetir o restauro resolve.
+func Restore(ctx context.Context, db *sql.DB, areas *embedded.Areas, snap Snapshot) error {
 	if snap.Format != snapshotFormat {
 		return fmt.Errorf("formato de copia %d nao suportado", snap.Format)
 	}
@@ -30,17 +35,29 @@ func Restore(ctx context.Context, db *sql.DB, snap Snapshot) error {
 	}
 	names := make([]string, 0, len(tables))
 	for _, t := range tables {
-		names = append(names, t.name)
+		if !areas.Holds(t.name) {
+			names = append(names, t.name)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, `TRUNCATE `+strings.Join(names, ", ")); err != nil {
 		return fmt.Errorf("limpar tabelas: %w", err)
 	}
+	inner, err := areas.BeginRestore(ctx)
+	if err != nil {
+		return err
+	}
+	defer inner.Rollback()
 	for _, t := range tables {
 		rows, ok := snap.Tables[t.name]
 		if !ok || len(rows) == 0 || string(rows) == "[]" {
 			continue
 		}
-		if err := restoreTable(ctx, tx, t.name, rows); err != nil {
+		if inner.Holds(t.name) {
+			err = inner.Table(ctx, t.name, bytes.NewReader(rows))
+		} else {
+			err = restoreTable(ctx, tx, t.name, rows)
+		}
+		if err != nil {
 			return fmt.Errorf("tabela %s: %w", t.name, err)
 		}
 	}
@@ -49,7 +66,10 @@ func Restore(ctx context.Context, db *sql.DB, snap Snapshot) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	return inner.Commit()
 }
 
 // restoreTable insere so as colunas que existem na copia E na tabela atual:

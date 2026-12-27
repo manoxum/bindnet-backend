@@ -55,6 +55,7 @@ type featureDeps struct {
 
 func registerFeatures(deps featureDeps) {
 	ctx := context.Background()
+	areas := openAreas(ctx, deps.db)
 	registerSecondStep(deps)
 	deps.pairings.SetLeafSigner(deps.siteCerts.SignLeaf)
 	dnsfilter.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
@@ -64,7 +65,7 @@ func registerFeatures(deps featureDeps) {
 	hotspot.RegisterHotspotDailyUsageRoutes(deps.mux, deps.admin, deps.db)
 	go hotspot.StartDailyUsageFlushLoop(ctx, deps.db, time.Minute)
 	registerVPN(deps)
-	registerSNX(ctx, deps)
+	registerSNX(ctx, deps, areas.For("snx"))
 	control := remotecontrol.NewService(deps.db, deps.pairings)
 	remotecontrol.RegisterRoutes(deps.mux, deps.admin, control, deps.pairings, deps.audit)
 	go control.RunLoop(ctx, 5*time.Second)
@@ -95,7 +96,7 @@ func registerFeatures(deps featureDeps) {
 	go peerFiles.RunClipCleanup(ctx, time.Hour)
 	peerFiles.RegisterPanelRoutes(deps.mux, deps.admin, deps.audit)
 
-	backups := backup.NewService(deps.db, blobs)
+	backups := backup.NewService(deps.db, areas, blobs)
 	backup.RegisterRoutes(deps.mux, deps.admin, backups, deps.audit)
 	go backups.RunSchedule(ctx, 5*time.Minute)
 

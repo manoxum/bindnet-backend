@@ -35,7 +35,9 @@ Quem mexer no caminho da imagem, do som ou do controle mede **antes e depois**; 
 - O backend **nunca** monta `docker.sock`, usa `network_mode: host` nem executa comandos do
   sistema para mexer no host. O que é privilegiado pede-se ao `worker`, por uma rota
   específica e validada; nunca proponha uma rota de execução arbitrária.
-- Só o serviço `migration` cria ou altera tabelas. Uma coluna nova é uma migração em
+- Só o serviço `migration` cria ou altera tabelas do PostgreSQL. As da base embutida
+  (áreas de `internal/platform/embedded`) são ficheiros novos em `store/schema/`, nunca
+  alterados depois de instalados; enquanto houver volta atrás, a coluna existe nos dois lados. Uma coluna nova é uma migração em
   `bindnet-migration`, enviada antes ou junto.
 - Rotas do painel passam por `auth.RequireSession`. Uma rota pública é exceção: tem de ter
   outra proteção (assinatura do emparelhamento, token aleatório) e um comentário a dizer qual.

@@ -50,7 +50,7 @@ WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')
 	mustExec(`DELETE FROM hotspot_device_subscriptions`)
 	mustExec(`INSERT INTO hotspot_device_subscriptions (mac_address, profile_id, expires_at) VALUES ('aa:00:00:00:00:01', $1, '2030-01-31T10:00:00Z')`, profile)
 
-	snap, err := Export(ctx, db)
+	snap, err := Export(ctx, db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Restore(ctx, db, opened); err != nil {
+	if err := Restore(ctx, db, nil, opened); err != nil {
 		t.Fatal(err)
 	}
 	var value string
@@ -86,7 +86,7 @@ WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')
 	mustExec(`INSERT INTO hotspot_device_subscriptions (mac_address, profile_id) VALUES ('aa:00:00:00:00:02', $1)`, profile)
 	// Copia de um schema mais novo e recusada.
 	opened.Schema = "99999999999999_futuro"
-	if err := Restore(ctx, db, opened); err == nil {
+	if err := Restore(ctx, db, nil, opened); err == nil {
 		t.Fatal("schema mais novo deve ser recusado")
 	}
 }

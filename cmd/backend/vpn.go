@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"bindnet/backend/internal/hotspot"
@@ -34,13 +35,13 @@ func registerVPN(deps featureDeps) {
 // registerSNX liga o painel ao vpn-snx (rede interna por Check Point). Tem ciclo
 // proprio porque o acesso deste computador nao depende do hotspot; do gancho vem
 // so quem esta ligado. VPN_SNX_IP tem de bater com o ipv4_address no compose.
-func registerSNX(ctx context.Context, deps featureDeps) {
+func registerSNX(ctx context.Context, deps featureDeps, store *sql.DB) {
 	service := vpn.NewEgress(
 		config.Getenv("VPN_SNX_ORIGIN", "http://vpn-snx:4576"),
 		config.Getenv("VPN_EGRESS_TOKEN", ""),
 	)
-	steerer := snx.NewSteerer(snx.Store(deps.db), service, deps.worker, config.Getenv("VPN_SNX_IP", "10.91.0.31"))
-	snx.RegisterRoutes(deps.mux, deps.admin, deps.db, service, steerer, deps.audit)
+	steerer := snx.NewSteerer(snx.Store(store), service, deps.worker, config.Getenv("VPN_SNX_IP", "10.91.0.31"))
+	snx.RegisterRoutes(deps.mux, deps.admin, store, service, steerer, deps.audit)
 	hotspot.RegisterReconcileHook(func(_ context.Context, iface string, clients []hotspot.LiveClient) {
 		live := make([]snx.Client, len(clients))
 		for i, c := range clients {
