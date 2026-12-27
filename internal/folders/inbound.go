@@ -27,6 +27,10 @@ func (s *Service) Receive(ctx context.Context, p pairing.Pairing, m Message) err
 		return refusal{http.StatusBadRequest, "partilha inválida"}
 	}
 	if m.Action == "offer" {
+		// So computador para celular: nada aqui sabe montar a pasta de um celular.
+		if p.Mobile {
+			return refusal{http.StatusForbidden, "um celular ainda não pode partilhar pastas"}
+		}
 		return s.offered(ctx, p, m)
 	}
 	title, text := "", ""
@@ -96,6 +100,37 @@ func (s *Service) offered(ctx context.Context, p pairing.Pairing, m Message) err
 	}
 	s.peers.Notify("Pasta oferecida", p.PeerName+" quer partilhar a pasta «"+f.Name+"» consigo, "+how+".", true)
 	return nil
+}
+
+// PeerFolder e uma pasta deste computador como o celular a le.
+type PeerFolder struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Write     bool       `json:"write"`
+	Gateway   bool       `json:"gateway"`
+	State     string     `json:"state"` // pending | active
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+// ForPhone diz ao celular o que este computador lhe oferece ou ja partilha com
+// ele. O que acabou nao aparece: a falta dele e o aviso.
+func (s *Service) ForPhone(ctx context.Context, p pairing.Pairing) ([]PeerFolder, error) {
+	all, err := loadAll(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	list, now := []PeerFolder{}, time.Now()
+	for _, f := range all {
+		if f.PairingID != p.ID || f.Direction != Out {
+			continue
+		}
+		f = f.seen(p, now)
+		state := map[string]string{StatePendingOut: "pending", StateActive: "active"}[f.State]
+		if state != "" {
+			list = append(list, PeerFolder{f.ID, f.Name, f.Write, f.Gateway, state, f.ExpiresAt})
+		}
+	}
+	return list, nil
 }
 
 func StatusOf(err error) int {

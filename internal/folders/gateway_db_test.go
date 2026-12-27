@@ -3,6 +3,7 @@ package folders
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,4 +36,37 @@ func TestGatewayOnlyWhenTheOwnerAllows(t *testing.T) {
 	if _, err := b.Connect(ctx, shareID); StatusOf(err) != http.StatusForbidden {
 		t.Fatalf("continuou a passar: %v", err)
 	}
+}
+
+// Com um celular nada se envia: ele le o que lhe oferecem, aceita e encerra por pedidos dele.
+func TestPhoneReadsTheOfferAndAnswers(t *testing.T) {
+	ctx := context.Background()
+	a, _ := nodes(t)
+	a.mobile, a.offline = true, true // chamar o outro falharia
+	phone := a.pairing()
+	if _, err := a.Offer(ctx, Folder{ID: shareID, PairingID: pairID, Name: "Fotos"}); err != nil {
+		t.Fatal(err)
+	}
+	offered := func(state string) {
+		t.Helper()
+		list, err := a.ForPhone(ctx, phone)
+		if err != nil || state == "" && len(list) != 0 || state != "" && (len(list) != 1 || list[0].State != state) {
+			t.Fatal(state, list, err)
+		}
+	}
+	offered("pending")
+	if err := a.Receive(ctx, phone, Message{Action: "offer", ShareID: strings.Repeat("b", 32), Name: "do celular"}); StatusOf(err) != http.StatusForbidden {
+		t.Fatalf("o celular ofereceu uma pasta: %v", err)
+	}
+	if err := a.Receive(ctx, phone, Message{Action: "accept", ShareID: shareID}); err != nil {
+		t.Fatal(err)
+	}
+	offered("active")
+	if _, err := a.SetGateway(ctx, shareID, true); err != nil || !a.state(t).Gateway {
+		t.Fatal(err)
+	}
+	if err := a.Receive(ctx, phone, Message{Action: "end", ShareID: shareID}); err != nil || a.state(t).State != StateEnded {
+		t.Fatal(err, a.state(t).State)
+	}
+	offered("")
 }
