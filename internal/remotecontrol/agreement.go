@@ -17,8 +17,11 @@ type message struct {
 	Action  string `json:"action"` // request | accept | end
 	GrantID string `json:"grantId"`
 	Terms
-	// Proof so vai num pedido com senha; um Bindnet antigo ignora-a.
-	Proof string `json:"proof,omitempty"`
+	// Proof so vai num pedido com senha; um Bindnet antigo ignora-a e pergunta ao
+	// dono. OldProof e a de um no antigo, que se podia adivinhar fora de linha:
+	// nunca se envia nem se aceita.
+	Proof    string `json:"passwordProof,omitempty"`
+	OldProof string `json:"proof,omitempty"`
 }
 
 // accepted e a resposta a um pedido com a senha certa.
@@ -88,7 +91,9 @@ func (s *Service) Request(ctx context.Context, id string, terms Terms, password 
 	default:
 		m, answer := message{Action: "request", GrantID: grantID, Terms: terms}, &accepted{}
 		if secret != "" {
-			m.Proof = proofOf(accessKey(secret, e.pairing.ID), grantID)
+			if m.Proof, err = proofOf(accessKey(secret, e.pairing.ID), e.pairing.SharedKey, grantID); err != nil {
+				return Node{}, err
+			}
 		}
 		if err := s.send(ctx, e.pairing, m, answer); err != nil {
 			return Node{}, err
