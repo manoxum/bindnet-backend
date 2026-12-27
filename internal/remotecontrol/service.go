@@ -10,6 +10,7 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/remotecontrol/history"
 )
 
 // Peers e o que se usa dos emparelhamentos.
@@ -26,6 +27,8 @@ type Service struct {
 	// controle; onWake avisa quem os junta.
 	display *Service
 	onWake  func()
+	// history regista as sessoes dos dois tipos.
+	history *history.Ledger
 
 	db    *sql.DB
 	peers Peers
@@ -51,6 +54,8 @@ func NewService(db *sql.DB, peers Peers) *Service {
 	control := newKind(Control, db, peers)
 	control.display = newKind(Display, db, peers)
 	control.display.onWake = control.wake
+	control.history = history.New(db)
+	control.display.history = control.history
 	return control
 }
 
@@ -133,9 +138,19 @@ func (s *Service) update(ctx context.Context, id string, change func(p pairing.P
 	}
 	if before.ID != e.grant.ID || before.State != e.grant.State {
 		s.forgetUse(id)
+		s.followHistory(id, e.grant.State)
 	}
 	s.wake()
 	return newNode(e.pairing, e.grant, time.Now()), nil
+}
+
+// followHistory fecha ja no historico a sessao de um acordo que acabou.
+func (s *Service) followHistory(id, state string) {
+	if state == StateActive {
+		s.history.Renew(id, s.kind.peer)
+	} else {
+		s.history.End(id, s.kind.peer, time.Now())
+	}
 }
 
 // Nodes lista os nos com emparelhamento ativo.

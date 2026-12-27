@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"bindnet/backend/internal/remotecontrol/history"
 )
 
 func (s *Service) viewTurn(id string) int {
@@ -59,10 +61,14 @@ func (s *Service) Project(ctx context.Context, id string) (Node, error) {
 func (s *Service) SetStatus(status json.RawMessage) {
 	now := time.Now()
 	s.watchUse(status, now)
+	s.history.Observe(status, now)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.status, s.seenAt = status, now
 }
+
+// History e o registo das sessoes; o ciclo dele grava a parte (ver RunLoop).
+func (s *Service) History() *history.Ledger { return s.history }
 
 // Status devolve o ultimo estado do agente; nil se nao estiver aberto.
 func (s *Service) Status() json.RawMessage {

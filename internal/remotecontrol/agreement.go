@@ -203,6 +203,11 @@ func (s *Service) settle(ctx context.Context) {
 	if err != nil {
 		return
 	}
+	valid := map[string]bool{}
+	for _, e := range entries {
+		valid[e.pairing.ID] = newNode(e.pairing, e.grant, time.Now()).State == StateActive
+	}
+	s.history.Keep(s.kind.peer, valid, time.Now())
 	for _, e := range entries {
 		if !e.pairing.Live(time.Now()) {
 			continue
