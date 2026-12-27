@@ -31,7 +31,7 @@ func newRoute(p pairing.Pairing) (*route, error) {
 		return nil, errors.New("a CA do outro Bindnet não é válida")
 	}
 	r := &route{keys: agentlink.KeysOf(p.SharedKey), source: p.SharedKey + p.PeerCA, config: &tls.Config{
-		RootCAs: roots, ServerName: pairing.DirectDomain, MinVersion: tls.VersionTLS12, ClientSessionCache: tls.NewLRUClientSessionCache(4),
+		RootCAs: roots, ServerName: pairing.DirectDomain, MinVersion: tls.VersionTLS13, ClientSessionCache: tls.NewLRUClientSessionCache(4),
 	}}
 	r.transport = &http.Transport{
 		DialTLSContext:      func(ctx context.Context, _, _ string) (net.Conn, error) { return r.dial(ctx) },

@@ -107,7 +107,7 @@ func (t *routes) of(ctx context.Context, owner pairing.Pairing) (*ownerRoute, er
 	}
 	route := &ownerRoute{source: source, checkedAt: time.Now(), key: key, hops: hops, resting: map[string]time.Time{}, gatewayAt: strings.TrimPrefix(gateway, "https://")}
 	// O nome conferido no certificado e o do servico pedido (URL.Host).
-	config := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12, ClientSessionCache: tls.NewLRUClientSessionCache(32)}
+	config := &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13, ClientSessionCache: tls.NewLRUClientSessionCache(32)}
 	route.direct = transport()
 	route.direct.DialTLSContext = func(ctx context.Context, network, address string) (net.Conn, error) {
 		return route.dial(ctx, config, address, t.port)
