@@ -18,6 +18,8 @@ const maxPendingIn = 20
 type Inbound struct {
 	*node.Node
 	Sync *reconcile.Reconciler
+	// requests: o pedido de emparelhamento e a unica escrita aberta a quem nao esta emparelhado.
+	requests requestPace
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
