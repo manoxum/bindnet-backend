@@ -33,6 +33,8 @@ type Service struct {
 
 	mu       sync.Mutex
 	channels map[string]*channel
+
+	known countryList
 }
 
 func NewService(db *sql.DB, pairings *pairing.Service, egress *vpn.Egress) *Service {

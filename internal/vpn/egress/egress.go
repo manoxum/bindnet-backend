@@ -18,6 +18,8 @@ import (
 type Client struct {
 	origin, token string
 	http          *http.Client
+	gate          Gate // nil: o servico esta sempre ligado
+	passive       bool
 }
 
 func New(origin, token string) *Client {
@@ -26,6 +28,9 @@ func New(origin, token string) *Client {
 
 // Raw reenvia um pedido e devolve estado, tipo e corpo (para o proxy do painel).
 func (e *Client) Raw(ctx context.Context, method, path string, body io.Reader) (int, string, []byte, error) {
+	if err := e.ready(ctx); err != nil {
+		return 0, "", nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, method, e.origin+path, body)
 	if err != nil {
 		return 0, "", nil, err
@@ -73,6 +78,9 @@ func (e *Client) DialMobile(ctx context.Context, policy policies.Policy) (io.Rea
 	if err != nil {
 		return nil, err
 	}
+	if err := e.ready(ctx); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.origin+"/vpn/mobile", nil)
 	if err != nil {
 		return nil, err
@@ -96,7 +104,7 @@ func (e *Client) DialMobile(ctx context.Context, policy policies.Policy) (io.Rea
 		data, _ := io.ReadAll(io.LimitReader(res.Body, 2<<10))
 		return nil, fmt.Errorf("vpn-egress respondeu %d: %s", res.StatusCode, bytes.TrimSpace(data))
 	}
-	return stream, nil
+	return e.hold(stream), nil
 }
 
 // MobileUpgrade e o protocolo do canal de pacotes dos celulares.
