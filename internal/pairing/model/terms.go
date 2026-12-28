@@ -9,7 +9,8 @@ import (
 type Terms struct {
 	OfferEnabled  bool     `json:"offerEnabled"`
 	OfferServices []string `json:"offerServices"`
-	// OfferAll (so celulares): tudo o que este computador resolve.
+	// OfferAll: tudo o que ha agora e o que aparecer depois. Para um celular, o que este
+	// computador resolve; para outro Bindnet, o que esta exposto na malha.
 	OfferAll bool `json:"offerAll"`
 	// OfferReshare: servicos da oferta que o outro pode repartilhar (saltos).
 	OfferReshare []string   `json:"offerReshare"`
@@ -35,7 +36,7 @@ func (t *Terms) Validate() error {
 		return err
 	}
 	if t.OfferEnabled && !t.OfferAll && len(services) == 0 {
-		return errors.New("escolha pelo menos um serviço exposto para oferecer")
+		return errors.New("escolha os serviços a oferecer, ou todos, incluindo os que expuser depois")
 	}
 	// Sem servicos em nenhum sentido, o emparelhamento serve so para as sessoes
 	// de controle e de ecra externo.

@@ -25,6 +25,9 @@ func (s *Node) Resolvable(ctx context.Context) ([]model.ResolvedName, error) {
 // anunciar: com all, todos os que este computador resolve agora.
 func (s *Node) Offerable(ctx context.Context, p model.Pairing, all bool, services []string) ([]string, error) {
 	if !p.Mobile {
+		if all {
+			return s.Exposed(ctx)
+		}
 		return services, s.CheckOwnServices(ctx, services)
 	}
 	if !all && len(services) == 0 {
@@ -54,8 +57,13 @@ func (s *Node) Offers(ctx context.Context, p model.Pairing, host string) bool {
 	if !p.OfferAll {
 		return p.Offers(host)
 	}
+	if !p.Mobile {
+		exposed, err := s.Exposed(ctx)
+		p.OfferServices = exposed
+		return err == nil && p.Offers(host)
+	}
 	resolved, err := s.Resolvable(ctx)
-	return err == nil && p.Mobile && p.OfferEnabled && coversAny(resolved, host)
+	return err == nil && p.OfferEnabled && coversAny(resolved, host)
 }
 
 func coversAny(names []model.ResolvedName, host string) bool {

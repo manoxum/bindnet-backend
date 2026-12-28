@@ -55,23 +55,12 @@ func (s *Gate) Granted(ctx context.Context, p model.Pairing, medium string) ([]s
 // exposed sao os servicos oferecidos a p que continuam expostos: tirar um da malha
 // nao muda a oferta.
 func (s *Gate) exposed(ctx context.Context, p model.Pairing) ([]string, error) {
-	if !p.OfferEnabled || len(p.OfferServices) == 0 {
+	if !p.OfferEnabled || len(p.OfferServices) == 0 && !p.OfferAll {
 		return nil, nil
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT lower(fqdn) FROM mesh_exposures`)
-	if err != nil {
-		return nil, err
+	names, err := s.Exposed(ctx)
+	if err != nil || p.OfferAll {
+		return names, err
 	}
-	defer rows.Close()
-	var names []string
-	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
-			return nil, err
-		}
-		if slices.Contains(p.OfferServices, name) {
-			names = append(names, name)
-		}
-	}
-	return names, rows.Err()
+	return slices.DeleteFunc(names, func(name string) bool { return !slices.Contains(p.OfferServices, name) }), nil
 }

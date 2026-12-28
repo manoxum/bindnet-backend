@@ -42,7 +42,9 @@ func (s *Inbound) Status(ctx context.Context, r *http.Request, id string) (proto
 		}
 		message.OfferEnabled, message.OfferServices, message.OfferReshare, message.ExpiresAt, message.Gateway = p.OfferEnabled, p.OfferServices, p.OfferReshare, p.ExpiresAt, me.Gateway
 		if p.OfferAll {
-			message.OfferServices, _ = s.Offerable(ctx, p, true, nil)
+			if message.OfferServices, err = s.Offerable(ctx, p, true, nil); err != nil {
+				return protocol.StatusMessage{}, p, false, http.StatusServiceUnavailable // calar parecia retirar tudo
+			}
 		}
 		if !s.MeshMode(ctx).CanSend() {
 			// A malha deste no nao envia: o outro ve que nada e oferecido

@@ -36,9 +36,6 @@ func (s *Actions) Accept(ctx context.Context, id string, terms model.Terms) (mod
 	if err := terms.Validate(); err != nil {
 		return p, err
 	}
-	if terms.OfferAll && !p.Mobile {
-		return p, model.ErrOfferAll
-	}
 	offered, err := s.Offerable(ctx, p, terms.OfferAll, terms.OfferServices)
 	if err != nil {
 		return p, err

@@ -74,7 +74,7 @@ func (s *Inbound) Accept(ctx context.Context, r *http.Request, id string, body [
 	p.Channels = netaddr.Merge(p.Channels, netaddr.WithoutOwn(m.Channels))
 	p.PeerOfferEnabled, p.PeerOfferServices, p.PeerOfferReshare, p.PeerExpiresAt = m.OfferEnabled, m.OfferServices, m.OfferReshare, m.ExpiresAt
 	if !m.Consume {
-		p.OfferEnabled, p.OfferServices = false, []string{}
+		p.OfferEnabled, p.OfferAll, p.OfferServices = false, false, []string{}
 	}
 	p.LastContactAt, p.LastError = &now, ""
 	if err := store.Save(ctx, s.DB, p); err != nil {

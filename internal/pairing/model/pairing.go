@@ -61,7 +61,7 @@ type Pairing struct {
 	// ligacoes, por isso a aceitacao nao lhe e enviada - fica em MobileAccept
 	// (JSON da aceitacao) ate ele a ler em GET /{id}/accept.
 	Mobile bool `json:"mobile"`
-	// OfferAll (so celulares): o celular usa tudo o que este computador
+	// OfferAll: ver Terms. O celular usa tudo o que este computador
 	// resolve, incluindo o que aparecer depois; OfferServices fica vazia.
 	OfferAll     bool   `json:"offerAll"`
 	MobileAccept string `json:"-"`

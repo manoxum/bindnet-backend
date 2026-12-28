@@ -14,7 +14,7 @@ import (
 // emparelhamento ativo (acrescentar ou retirar). O outro lado le a nova
 // oferta (e as permissoes de repartilha, subconjunto dela) no proximo ciclo de
 // sincronizacao (status assinado). Lista vazia deixa de oferecer qualquer
-// servico; all (so celulares) oferece tudo o que este computador resolve.
+// servico; all oferece tudo, incluindo o que aparecer depois (ver model.Terms).
 func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare []string, all bool, expiresAt *time.Time) (model.Pairing, error) {
 	if expiresAt != nil && !expiresAt.After(time.Now()) {
 		return model.Pairing{}, errors.New("a validade dos serviços tem de ficar no futuro")
@@ -27,9 +27,6 @@ func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare 
 	}
 	if p.State != model.StateActive {
 		return p, model.ErrConflict
-	}
-	if all && !p.Mobile {
-		return p, model.ErrOfferAll
 	}
 	if all {
 		services, reshare = nil, nil

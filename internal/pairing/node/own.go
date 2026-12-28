@@ -22,6 +22,24 @@ func (s *Node) CheckOwnServices(ctx context.Context, services []string) error {
 	return nil
 }
 
+// Exposed sao os nomes que este no expoe na malha agora.
+func (s *Node) Exposed(ctx context.Context) ([]string, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT lower(fqdn) FROM mesh_exposures ORDER BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	names := []string{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+	return names, rows.Err()
+}
+
 func (s *Node) ActiveWith(ctx context.Context, fingerprint string) (bool, error) {
 	pairings, err := store.List(ctx, s.DB)
 	if err != nil {

@@ -18,6 +18,3 @@ var ErrNotLive = errors.New("emparelhamento inexistente, inativo ou expirado")
 
 // ErrMeshOff: o modo da malha deste no nao deixa os outros usarem nada dele.
 var ErrMeshOff = errors.New("este Bindnet não está a enviar serviços (modo da malha)")
-
-// ErrOfferAll: oferecer tudo so vale para celulares.
-var ErrOfferAll = errors.New("só um celular pode receber todos os serviços deste computador")

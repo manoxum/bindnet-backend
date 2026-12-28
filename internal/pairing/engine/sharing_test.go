@@ -2,17 +2,13 @@ package engine
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/node"
-	"bindnet/backend/internal/pairing/pairtest"
-	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/store"
 )
 
@@ -97,31 +93,37 @@ func TestMobileAcceptOnlyForMobile(t *testing.T) {
 	}
 }
 
-// waitForChange poe o celular a espera de que mude o que pode usar; a funcao
-// devolvida confere que o soube em menos de 2 s.
-func waitForChange(t *testing.T, mux *http.ServeMux, phone *pairtest.Phone) (check func()) {
-	ask := func(mark string) string {
-		var message protocol.WatchMessage
-		w := phone.Call(mux, "POST", "/watch", protocol.WatchMessage{Mark: mark})
-		if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &message) != nil {
-			return ""
+// Partilhar tudo sem nada exposto: o que se expuser depois entra sozinho e, tirado da
+// malha, sai. So vale para nomes expostos.
+func TestSharingWithNothingExposedYet(t *testing.T) {
+	a, b, id, _ := pairedNodes(t)
+	ctx := context.Background()
+	exec := func(query string) {
+		if _, err := a.Node.DB.Exec(query); err != nil {
+			t.Fatal(err)
 		}
-		return message.Mark
+		a.Node.Auth.Clear()
 	}
-	mark := ask("")
-	if mark == "" {
-		t.Fatal("a primeira pergunta devia responder logo")
+	exec(`DELETE FROM mesh_exposures`)
+	if err := (&model.Terms{OfferEnabled: true}).Validate(); err == nil {
+		t.Fatal("aceitou uma oferta sem servicos nem «todos»")
 	}
-	next, started := make(chan string, 1), time.Now()
-	go func() { next <- ask(mark) }()
-	return func() {
-		select {
-		case now := <-next:
-			if now == "" || now == mark {
-				t.Fatalf("o celular acordou sem mudança: %q", now)
-			}
-		case <-time.After(2*time.Second - time.Since(started)):
-			t.Fatal("o celular não soube da revogação em 2 s")
+	if p, err := a.Actions.UpdateOffer(ctx, id, nil, nil, true, nil); err != nil || !p.OfferEnabled || !p.OfferAll {
+		t.Fatal(p, err)
+	}
+	pb, _ := store.Get(ctx, b.Node.DB, id)
+	for _, step := range []struct {
+		change string
+		seen   int
+	}{{`SELECT 1`, 0}, {`INSERT INTO mesh_exposures (fqdn, service) VALUES ('nova.a.bnet.com', 'svc.local.com')`, 1}, {`DELETE FROM mesh_exposures`, 0}} {
+		exec(step.change)
+		b.Reconciler.SyncOnce(ctx)
+		got, _ := store.Get(ctx, b.Node.DB, id)
+		if !got.PeerOfferEnabled || len(got.PeerOfferServices) != step.seen {
+			t.Fatalf("%s: o outro ve %v", step.change, got.PeerOfferServices)
+		}
+		if authorizeWith(a, boundTo(t, pb), "nova.a.bnet.com", "10.0.0.5") != (step.seen == 1) || authorizeWith(a, boundTo(t, pb), "interno.a.bnet.com", "10.0.0.5") {
+			t.Fatal("autorizacao errada depois de", step.change)
 		}
 	}
 }

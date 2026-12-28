@@ -31,12 +31,6 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 	if err := terms.Validate(); err != nil {
 		return model.Pairing{}, err
 	}
-	if terms.OfferAll {
-		return model.Pairing{}, model.ErrOfferAll
-	}
-	if err := s.CheckOwnServices(ctx, terms.OfferServices); err != nil {
-		return model.Pairing{}, err
-	}
 	me, err := s.Identity(ctx)
 	if err != nil {
 		return model.Pairing{}, err
@@ -46,8 +40,11 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 		return model.Pairing{}, err
 	}
 	p := model.Pairing{ID: model.NewID(), Role: model.RoleIssuer, State: model.StatePendingOut, PrivateKey: private, PublicKey: public,
-		OfferEnabled: terms.OfferEnabled, OfferServices: terms.OfferServices, OfferReshare: terms.OfferReshare, PeerOfferEnabled: terms.Consume, OfferExpiresAt: terms.OfferExpiresAt,
+		OfferEnabled: terms.OfferEnabled, OfferServices: terms.OfferServices, OfferReshare: terms.OfferReshare, PeerOfferEnabled: terms.Consume, OfferAll: terms.OfferAll, OfferExpiresAt: terms.OfferExpiresAt,
 		PeerOfferServices: []string{}, ExpiresAt: terms.ExpiresAt, Channels: []string{}}
+	if terms.OfferServices, err = s.Offerable(ctx, p, terms.OfferAll, terms.OfferServices); err != nil {
+		return model.Pairing{}, err
+	}
 	for _, item := range append([]string{channel}, extra...) {
 		item = netaddr.NormalizeChannel(item)
 		switch {
