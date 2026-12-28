@@ -5,12 +5,18 @@ package remotecontrol
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 	"slices"
+	"time"
 
+	"bindnet/backend/internal/audit"
+	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/remotecontrol/restore"
 )
 
 const (
@@ -54,4 +60,62 @@ func nearby(accepted []string) []string {
 		return []string{""}
 	}
 	return left
+}
+
+// registerRestore liga a «reposicao da sessao»: as rotas do painel daqui e a que o outro
+// computador usa para mostrar que sabe o PIN ou a senha deste (pacote restore).
+func registerRestore(mux *http.ServeMux, admin *auth.Administrator, s *Service, pairings *pairing.Service, aud *audit.Client) {
+	restore.RegisterRoutes(mux, admin, s.db, s.restores, aud)
+	restore.RegisterPeer(mux, restoreHost{s, pairings, aud}, s.public)
+}
+
+// restoreHost responde pelo computador visitado.
+type restoreHost struct {
+	s        *Service
+	pairings *pairing.Service
+	aud      *audit.Client
+}
+
+func (h restoreHost) Signed(r *http.Request, id string, body []byte) (pairing.Pairing, error) {
+	return h.pairings.SignedLive(r, id, body)
+}
+
+func (h restoreHost) Near(r *http.Request, p pairing.Pairing) bool {
+	return arrivedNear(r.Context(), r, p, h.pairings)
+}
+
+func (h restoreHost) Tunnelled(r *http.Request) bool { return h.pairings.Tunnelled(r) }
+
+func (h restoreHost) Secret(ctx context.Context, id string) (has, locked bool, err error) {
+	var until sql.NullTime
+	err = h.s.db.QueryRowContext(ctx, `SELECT locked_until FROM mesh_remote_password WHERE pairing_id = $1::uuid`, id).Scan(&until)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, false, nil
+	}
+	return err == nil, until.Valid && time.Now().Before(until.Time), err
+}
+
+// Check e a verificacao de sempre, com as mesmas tentativas erradas e o mesmo bloqueio. So se
+// chega aqui de perto, por isso o PIN vale.
+func (h restoreHost) Check(ctx context.Context, p pairing.Pairing, subject, proof string) error {
+	_, _, err := h.s.checkPassword(ctx, p, message{GrantID: subject, Proof: proof, near: true})
+	return err
+}
+
+func (h restoreHost) Active(ctx context.Context, id string) (bool, error) {
+	for _, kind := range []*Service{h.s, h.s.display} {
+		e, err := kind.find(ctx, id)
+		if err != nil {
+			return false, err
+		}
+		if newNode(e.pairing, e.grant, time.Now()).State == StateActive {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (h restoreHost) Restored(ctx context.Context, p pairing.Pairing) {
+	h.aud.Record(ctx, "remote_control_restore_allowed", "", map[string]any{"section": "remote-control", "id": p.ID})
+	h.s.peers.Notify("Sessão reposta", p.PeerName+" voltou a ligar-se e repôs o que tinha aberto, com o PIN ou a senha deste computador.", false)
 }

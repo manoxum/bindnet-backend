@@ -13,6 +13,8 @@ import (
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/remotecontrol/history"
 	"bindnet/backend/internal/remotecontrol/phonedevices"
+	"bindnet/backend/internal/remotecontrol/restore"
+	"bindnet/backend/internal/remotecontrol/stun"
 )
 
 // Peers e o que se usa dos emparelhamentos.
@@ -33,6 +35,9 @@ type Service struct {
 	history *history.Ledger
 	// devices sao a camara e o micro dos celulares neste computador.
 	devices *phonedevices.Service
+	// restores sao os nos a espera do PIN para repor; public, o IP publico daqui.
+	restores *restore.Visitor
+	public   *restore.PublicIP
 
 	db    *sql.DB
 	peers Peers
@@ -65,6 +70,11 @@ func NewService(db *sql.DB, peers Peers) *Service {
 	control.history = history.New(db)
 	control.display.history = control.history
 	control.devices = phonedevices.New(db, peers, control.wake)
+	control.public = &restore.PublicIP{Server: func(ctx context.Context) (string, error) { return stun.Load(ctx, db) }}
+	control.restores = restore.NewVisitor(peers, func(ctx context.Context, id string) (pairing.Pairing, error) {
+		e, err := control.find(ctx, id)
+		return e.pairing, err
+	}, func(ctx context.Context) (bool, error) { return restore.On(ctx, db) }, control.public.Address, control.wake)
 	return control
 }
 

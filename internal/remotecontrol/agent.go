@@ -2,14 +2,12 @@ package remotecontrol
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/remotecontrol/crowd"
+	"bindnet/backend/internal/remotecontrol/restore"
 	"bindnet/backend/internal/remotecontrol/sound"
 	"bindnet/backend/internal/remotecontrol/stun"
 )
@@ -52,6 +50,7 @@ func (s *Service) AgentNodes(ctx context.Context) ([]AgentNode, error) {
 		}
 		if node, ok := agentNode(e, display, now); ok {
 			node.View, node.Project = s.viewTurn(node.ID), s.display.viewTurn(node.ID)
+			node.RestoreApproved = s.restores.Stamp(node.ID)
 			nodes = append(nodes, node)
 		}
 	}
@@ -87,12 +86,6 @@ func agentNode(control, display entry, now time.Time) (AgentNode, bool) {
 	return out, true
 }
 
-func tagOf(parts ...any) string {
-	raw, _ := json.Marshal(parts)
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:8])
-}
-
 // WaitAgentNodes responde logo se a lista ja nao e a que o agente tem (tag), ou
 // espera por uma mudanca: ligar e desligar no painel vale na hora.
 func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error) {
@@ -117,6 +110,10 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
+		again, err := restore.On(ctx, s.db)
+		if err != nil {
+			return nil, err
+		}
 		entries, err := s.load(ctx)
 		if err != nil {
 			return nil, err
@@ -133,8 +130,8 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		if current := tagOf(nodes, screens, tunnels, group, server, most); current != tag || !time.Now().Before(deadline) {
-			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server, "maxGuests": most})
+		if current := tagOf(nodes, screens, tunnels, group, server, most, again); current != tag || !time.Now().Before(deadline) {
+			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server, "maxGuests": most, "restore": again})
 		}
 		select {
 		case <-ctx.Done():
@@ -143,13 +140,4 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		case <-time.After(agentRecheck):
 		}
 	}
-}
-
-// overview junta tudo o que o painel mostra sobre o controle remoto.
-func (s *Service) overview(ctx context.Context) (map[string]any, error) {
-	nodes, err := s.Nodes(ctx)
-	screens, screensErr := s.HomeScreens(ctx)
-	group, soundErr := sound.Load(ctx, s.db)
-	most, limitErr := crowd.Limit(ctx, s.db)
-	return map[string]any{"nodes": nodes, "agent": s.Status(), "screens": screens, "sound": group, "maxGuests": most}, errors.Join(err, screensErr, soundErr, limitErr)
 }

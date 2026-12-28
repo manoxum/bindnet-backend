@@ -6,7 +6,10 @@ import (
 	"errors"
 	"time"
 
+	"bindnet/backend/internal/remotecontrol/crowd"
 	"bindnet/backend/internal/remotecontrol/history"
+	"bindnet/backend/internal/remotecontrol/restore"
+	"bindnet/backend/internal/remotecontrol/sound"
 )
 
 func (s *Service) viewTurn(id string) int {
@@ -61,6 +64,7 @@ func (s *Service) Project(ctx context.Context, id string) (Node, error) {
 func (s *Service) SetStatus(status json.RawMessage) {
 	now := time.Now()
 	s.watchUse(status, now)
+	s.restores.Observe(status)
 	s.history.Observe(status, now)
 	s.devices.Observe(status, now)
 	s.mu.Lock()
@@ -95,4 +99,14 @@ func phoneViewOf(e entry) phoneView {
 		view.ExpiresAt = node.ExpiresAt.Unix()
 	}
 	return view
+}
+
+// overview junta tudo o que o painel mostra sobre o controle remoto.
+func (s *Service) overview(ctx context.Context) (map[string]any, error) {
+	nodes, err := s.Nodes(ctx)
+	screens, screensErr := s.HomeScreens(ctx)
+	group, soundErr := sound.Load(ctx, s.db)
+	most, limitErr := crowd.Limit(ctx, s.db)
+	again, againErr := restore.On(ctx, s.db)
+	return map[string]any{"nodes": nodes, "agent": s.Status(), "screens": screens, "sound": group, "maxGuests": most, "restore": again}, errors.Join(err, screensErr, soundErr, limitErr, againErr)
 }

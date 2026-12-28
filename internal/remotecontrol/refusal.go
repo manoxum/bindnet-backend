@@ -11,3 +11,6 @@ type refusal struct {
 }
 
 func (r refusal) Error() string { return r.reason }
+
+// HTTPStatus deixa os subpacotes responderem com o mesmo estado.
+func (r refusal) HTTPStatus() int { return r.status }

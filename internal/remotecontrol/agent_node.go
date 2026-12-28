@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net"
 	"slices"
 	"strings"
@@ -23,6 +24,8 @@ type AgentNode struct {
 	// cada «Projetar»: o agente abre entao o monitor extra.
 	Display string `json:"display"`
 	Project int    `json:"project"`
+	// RestoreApproved: carimbo novo quando o outro computador conferiu o PIN (pacote restore).
+	RestoreApproved int64 `json:"restoreApproved,omitempty"`
 	// MonitorSide e o lado deste ecra onde o monitor extra deve ficar.
 	MonitorSide string `json:"monitorSide"`
 	// MonitorX e MonitorY sao a celula da grelha onde ele foi posto (0,0 = sem celula).
@@ -60,4 +63,11 @@ func hosts(p pairing.Pairing) []string {
 		}
 	}
 	return found
+}
+
+// tagOf resume o que o agente tem, para so lhe responder quando muda.
+func tagOf(parts ...any) string {
+	raw, _ := json.Marshal(parts)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
 }
