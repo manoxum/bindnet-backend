@@ -81,6 +81,7 @@ func (s *Service) SetCatalog(c Catalog) {
 // SetLocator liga a busca na rede.
 func (s *Service) SetLocator(locate Locator) {
 	s.e.Reconciler.SetLocator(locate)
+	s.e.Locate = locate
 }
 
 // StartSyncLoop confirma periodicamente o estado dos emparelhamentos.

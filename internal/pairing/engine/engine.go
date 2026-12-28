@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"database/sql"
+	"log"
 	"net/http"
 
 	"bindnet/backend/internal/pairing/access"
@@ -12,9 +13,11 @@ import (
 	"bindnet/backend/internal/pairing/meet"
 	"bindnet/backend/internal/pairing/meshssh"
 	"bindnet/backend/internal/pairing/mobile"
+	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/reconcile"
 	"bindnet/backend/internal/pairing/relay"
+	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/remotecontrol/stun"
 )
 
@@ -30,6 +33,24 @@ type Engine struct {
 	SSH        *meshssh.SSH
 	Behind     *behind.Behind
 	Meet       *meet.Service
+	// Locate procura Bindnets na rede (ver SetLocator); serve para resolver um ID.
+	Locate model.Locator
+}
+
+// Seen sao os Bindnets ao alcance agora: a busca na rede e os que se anunciaram.
+func (e *Engine) Seen(ctx context.Context) []model.Found {
+	var found []model.Found
+	if e.Locate != nil {
+		near, err := e.Locate(ctx)
+		if err != nil {
+			log.Printf("[backend] busca por ID falhou: %v", err)
+		}
+		found = near
+	}
+	for _, link := range e.Node.Ways.Reverse.Links() {
+		found = append(found, model.Found{Address: reverse.Channel(link.Fingerprint), Fingerprint: link.Fingerprint})
+	}
+	return found
 }
 
 // New monta o emparelhamento deste no (ver node.New).

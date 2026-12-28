@@ -34,6 +34,8 @@ type Found struct {
 	Address     string `json:"address"`
 	Fingerprint string `json:"fingerprint"`
 	NodeName    string `json:"nodeName"`
+	// BindnetID e o numero que se mostra em vez do endereco (ver bindnetid).
+	BindnetID string `json:"bindnetId,omitempty"`
 }
 
 // Locator procura Bindnets na rede (ver cmd/backend).

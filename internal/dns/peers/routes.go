@@ -14,6 +14,7 @@ import (
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/dns/dnsconfig"
+	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -28,6 +29,7 @@ type discoveredPeer struct {
 	Gateway       string   `json:"gateway,omitempty"`
 	Version       string   `json:"version,omitempty"`
 	MinCompatible string   `json:"minCompatible,omitempty"`
+	BindnetID     string   `json:"bindnetId,omitempty"`
 }
 
 // Announced da os Bindnets atras de um NAT que se anunciaram a este (ligado no
@@ -101,6 +103,10 @@ func writeGroupedPeers(w http.ResponseWriter, ctx context.Context, db *sql.DB, p
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	grouped := groupDiscoveredPeers(peers, localFingerprint)
+	for i := range grouped {
+		grouped[i].BindnetID = bindnetid.Of(grouped[i].Fingerprint)
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(groupDiscoveredPeers(peers, localFingerprint))
+	_ = json.NewEncoder(w).Encode(grouped)
 }

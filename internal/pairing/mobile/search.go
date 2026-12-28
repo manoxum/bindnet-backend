@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/protocol"
 )
@@ -43,6 +44,7 @@ func (s *Phones) SearchPhones(ctx context.Context) ([]model.Found, error) {
 			}
 			seen[phone.Fingerprint] = true
 			phone.NodeName = model.CleanName(phone.NodeName)
+			phone.BindnetID = bindnetid.Of(phone.Fingerprint)
 			phones = append(phones, phone)
 		}
 		// Uma volta a mais depois do primeiro, para apanhar outros.

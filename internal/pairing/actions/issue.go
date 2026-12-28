@@ -26,7 +26,7 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 	defer s.Mu.Unlock()
 	channel := netaddr.NormalizeChannel(address)
 	if channel == "" {
-		return model.Pairing{}, errors.New("use host:porta (rede) ou o endereço do gateway Pangolin (https://dominio)")
+		return model.Pairing{}, errors.New("use o ID do outro Bindnet ou, na opção avançada, IP:porta ou o endereço https:// do gateway")
 	}
 	if err := terms.Validate(); err != nil {
 		return model.Pairing{}, err
