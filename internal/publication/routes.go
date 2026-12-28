@@ -2,6 +2,7 @@ package publication
 
 import (
 	"bindnet/backend/internal/auth"
+	platform "bindnet/backend/internal/platform/config"
 	"encoding/json"
 	"net/http"
 )
@@ -21,8 +22,8 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator) {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		certificate := "/etc/nginx/ssl/" + request.Name + "/server.crt"
-		key := "/etc/nginx/ssl/" + request.Name + "/server.key"
+		certificate := platform.NginxRoot() + "/ssl/" + request.Name + "/server.crt"
+		key := platform.NginxRoot() + "/ssl/" + request.Name + "/server.key"
 		config, err := Render(request, certificate, key)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)

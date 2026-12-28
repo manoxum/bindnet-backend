@@ -6,6 +6,7 @@
 package httplog
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"context"
 	"errors"
 	"log"
@@ -24,11 +25,11 @@ const (
 )
 
 // Caminho visto pelo nginx (o volume nginx_config e o /etc/nginx dele).
-const nginxLogPath = "/etc/nginx/" + logDir + "/" + logName
+var nginxLogPath = config.NginxRoot() + "/" + logDir + "/" + logName
 
 // Sem cabecalhos nem corpos (privacidade e tamanho): so a linha de pedido,
 // estado, tempos, upstream, referer e user-agent.
-const confBody = `# Gerado pelo Bindnet (Desenvolvimento -> Pedidos HTTP). Nao editar.
+var confBody = `# Gerado pelo Bindnet (Desenvolvimento -> Pedidos HTTP). Nao editar.
 log_format bindnet_requests escape=json '{"t":"$time_iso8601","c":"$remote_addr","sch":"$scheme","h":"$host",'
     '"m":"$request_method","u":"$request_uri","s":"$status","b":"$body_bytes_sent","rt":"$request_time",'
     '"ut":"$upstream_response_time","up":"$upstream_addr","r":"$http_referer","a":"$http_user_agent"}';

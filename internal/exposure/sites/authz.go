@@ -21,7 +21,7 @@ func AuthorizeLocation(hostVar, entrance string) string {
 	}
 	return fmt.Sprintf(`    location = /_bindnet_authz {
         internal;
-        proxy_pass http://10.91.0.1:%s/api/mesh/pairing/authorize;
+        proxy_pass http://%s:%s/api/mesh/pairing/authorize;
         proxy_pass_request_body off;
         proxy_set_header Content-Length "";
         proxy_set_header X-Original-Host %s;
@@ -32,7 +32,7 @@ func AuthorizeLocation(hostVar, entrance string) string {
 %s        proxy_set_header X-Bindnet-Via-Gateway %s;
         proxy_set_header X-Bindnet-Entrance %s;
     }
-`, config.Getenv("BACKEND_PORT", "8090"), hostVar, ConnectionHeaders("        "), via, from)
+`, config.HostAddress(), config.Getenv("BACKEND_PORT", "8090"), hostVar, ConnectionHeaders("        "), via, from)
 }
 
 // ConnectionHeaders diz ao backend o que o nginx viu da ligacao: o certificado que

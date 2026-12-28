@@ -1,10 +1,12 @@
 package nginxsites
 
 import (
+	"bindnet/backend/internal/nginxconf"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 // snapshot guarda o estado de um site para desfazer uma alteracao.
@@ -25,6 +27,8 @@ func (m *Manager) snapshot(name string) (snapshot, error) {
 	}
 	if link, err := os.Readlink(m.enabledPath(name)); err == nil {
 		s.link, s.linked = link, true
+	} else if _, err := os.Lstat(m.enabledPath(name)); err == nil && runtime.GOOS == "windows" {
+		s.linked = true // ligacao fixa: nao tem destino para ler
 	}
 	return s, nil
 }
@@ -36,8 +40,13 @@ func (m *Manager) restore(name string, s snapshot) {
 	} else {
 		_ = os.Remove(m.availablePath(name))
 	}
-	if s.linked {
+	if !s.linked {
+		return
+	}
+	if s.link != "" {
 		_ = os.Symlink(s.link, m.enabledPath(name))
+	} else {
+		_ = nginxconf.Enable(m.root, name)
 	}
 }
 

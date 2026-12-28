@@ -3,6 +3,7 @@
 package sites
 
 import (
+	"bindnet/backend/internal/nginxconf"
 	"os"
 	"path/filepath"
 )
@@ -22,7 +23,7 @@ func Write(root, name, content string) error {
 	if _, err := os.Lstat(link); err == nil {
 		return nil
 	}
-	return os.Symlink("../sites-available/"+name, link)
+	return nginxconf.Enable(root, name)
 }
 
 func Remove(root, name string) error {

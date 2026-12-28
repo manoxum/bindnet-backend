@@ -2,6 +2,7 @@
 package localservices
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"context"
 	"database/sql"
 	"log"
@@ -16,7 +17,7 @@ import (
 // O emissor reaproveita a CA carregada pelo backend e material persistido.
 func Start(ctx context.Context, db *sql.DB, worker *workerapi.Client, ensure func(string, []string) error) {
 	for {
-		if err := provision(ctx, "/nginx-config", db, worker, ensure); err == nil {
+		if err := provision(ctx, config.Getenv("NGINX_CONFIG_PATH", "/nginx-config"), db, worker, ensure); err == nil {
 			log.Println("[backend] domínios HTTPS locais preparados")
 			return
 		} else {

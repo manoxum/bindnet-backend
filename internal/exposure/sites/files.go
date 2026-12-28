@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"bindnet/backend/internal/nginxconf"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ func Write(root, fqdn, content string) error {
 		return nil
 	}
 	// Link relativo funciona tanto no backend quanto no container Nginx.
-	return os.Symlink("../sites-available/"+name, link)
+	return nginxconf.Enable(root, name)
 }
 
 func Remove(root, fqdn string) error {

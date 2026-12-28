@@ -1,6 +1,7 @@
 package nginxsites
 
 import (
+	"bindnet/backend/internal/nginxconf"
 	"context"
 	"fmt"
 	"os"
@@ -33,7 +34,7 @@ func (m *Manager) Save(ctx context.Context, name, content string, enable bool) e
 			return nil
 		}
 		// Link relativo: funciona no backend e no container do nginx.
-		return os.Symlink("../sites-available/"+name, m.enabledPath(name))
+		return nginxconf.Enable(m.root, name)
 	})
 }
 
@@ -53,7 +54,7 @@ func (m *Manager) SetEnabled(ctx context.Context, name string, enabled bool) err
 	return m.apply(ctx, name, func() error {
 		_ = os.Remove(m.enabledPath(name))
 		if enabled {
-			return os.Symlink("../sites-available/"+name, m.enabledPath(name))
+			return nginxconf.Enable(m.root, name)
 		}
 		return nil
 	})

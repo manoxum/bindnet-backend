@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"bufio"
 	"os"
 	"sort"
@@ -11,7 +12,7 @@ import (
 // hostPasswdPath e o /etc/passwd do host montado so para leitura no backend
 // (docker-compose.services.yml). Nao tem senhas; serve para listar os
 // utilizadores a que um no pode ficar equivalente.
-var hostPasswdPath = "/host-passwd"
+var hostPasswdPath = config.Getenv("HOST_PASSWD_PATH", "/host-passwd")
 
 // HostUser e um utilizador normal do host.
 type HostUser struct {

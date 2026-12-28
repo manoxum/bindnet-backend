@@ -2,6 +2,7 @@
 package publication
 
 import (
+	platform "bindnet/backend/internal/platform/config"
 	"errors"
 	"fmt"
 	"regexp"
@@ -91,7 +92,8 @@ func Render(r Request, certificatePath, keyPath string) (string, error) {
 }
 
 func safeCertificatePath(path string) bool {
-	return strings.HasPrefix(path, "/etc/nginx/") && !strings.Contains(path, "..") && regexp.MustCompile(`^/etc/nginx/[a-zA-Z0-9_./-]+$`).MatchString(path)
+	rest, inside := strings.CutPrefix(path, platform.NginxRoot()+"/")
+	return inside && !strings.Contains(rest, "..") && regexp.MustCompile(`^[a-zA-Z0-9_./-]+$`).MatchString(rest)
 }
 
 func proxyLocation() string {

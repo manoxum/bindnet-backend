@@ -53,7 +53,7 @@ func registerDNS(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB
 func serve(handler http.Handler) {
 	port := config.Getenv("BACKEND_PORT", "8090")
 	log.Println("[backend] ouvindo em :" + port)
-	if err := http.ListenAndServe(":"+port, handler); err != nil {
+	if err := http.ListenAndServe(config.Getenv("BACKEND_LISTEN", "")+":"+port, handler); err != nil {
 		log.Fatalf("[backend] erro no servidor: %v", err)
 	}
 }

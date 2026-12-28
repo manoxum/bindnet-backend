@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/platform/config"
 )
 
 var (
@@ -45,7 +46,7 @@ func Names(root string) []pairing.ResolvedName {
 // /etc/nginx/..., caminho do contentor do nginx e nao do backend.
 func readSite(root, file string) ([]byte, error) {
 	if target, err := os.Readlink(file); err == nil {
-		if rel, ok := strings.CutPrefix(target, "/etc/nginx/"); ok {
+		if rel, ok := strings.CutPrefix(target, config.NginxRoot()+"/"); ok {
 			file = filepath.Join(root, rel)
 		}
 	}

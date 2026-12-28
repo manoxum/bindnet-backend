@@ -9,11 +9,11 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"bindnet/backend/internal/integrationsites/registry"
 	"bindnet/backend/internal/integrationsites/sitespec"
 	"bindnet/backend/internal/nginxsites"
+	"bindnet/backend/internal/platform/filelock"
 )
 
 // Edge e o que o servico usa do nginxsites.Manager (o mesmo da pagina
@@ -51,8 +51,8 @@ func (s *Service) lock() func() {
 	if err != nil {
 		return func() {}
 	}
-	_ = syscall.Flock(int(f.Fd()), syscall.LOCK_EX)
-	return func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN); f.Close() }
+	release := filelock.Lock(f)
+	return func() { release(); f.Close() }
 }
 
 // tokenActive diz se o token dono de um site ainda vale (um token

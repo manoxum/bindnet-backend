@@ -1,6 +1,7 @@
 package records
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"time"
 )
 
@@ -39,4 +40,4 @@ type SSHRequest struct {
 	DecidedAt *time.Time `json:"decidedAt,omitempty"`
 }
 
-const DefaultTarget = "10.91.0.1:22"
+var DefaultTarget = config.HostAddress() + ":22"

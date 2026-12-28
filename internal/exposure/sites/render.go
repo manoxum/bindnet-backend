@@ -1,6 +1,7 @@
 package sites
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"fmt"
 	"regexp"
 	"strings"
@@ -9,7 +10,7 @@ import (
 // certificatePaths segue o layout do nginx-ui usado pela sincronizacao de
 // certificados (cert.nginxCertificatePaths): /etc/nginx/ssl/<nome>/.
 func certificatePaths(fqdn string) (string, string) {
-	dir := "/etc/nginx/ssl/" + fqdn
+	dir := config.NginxRoot() + "/ssl/" + fqdn
 	return dir + "/server.crt", dir + "/server.key"
 }
 

@@ -1,6 +1,7 @@
 package localservices
 
 import (
+	"bindnet/backend/internal/nginxconf"
 	"os"
 	"path/filepath"
 )
@@ -53,5 +54,5 @@ func install(root string, s site) error {
 		return closeErr
 	}
 	// Link relativo funciona tanto no backend quanto no container Nginx.
-	return os.Symlink("../sites-available/"+s.name, filepath.Join(root, "sites-enabled", s.name))
+	return nginxconf.Enable(root, s.name)
 }

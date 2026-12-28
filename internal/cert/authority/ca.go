@@ -7,6 +7,7 @@
 package authority
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
@@ -27,7 +28,7 @@ import (
 // leitura - usado uma unica vez por LoadOrImportCA para trazer a CA
 // existente do antigo cert-proxy para o Postgres. Nunca escrito pelo
 // backend.
-const legacyCertProxyPath = "/certproxy-data"
+var legacyCertProxyPath = config.Getenv("CERTPROXY_DIR", "/certproxy-data")
 
 type LocalCA struct {
 	ID             string

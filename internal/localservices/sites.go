@@ -1,6 +1,7 @@
 package localservices
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"fmt"
 	"strings"
 )
@@ -11,11 +12,13 @@ type site struct {
 	redirect       bool
 }
 
+var panelUpstream = config.Getenv("PANEL_UPSTREAM", "http://gateway:80")
+
 var sites = []site{
-	{"bindnet.local.com", "http://gateway:80", []string{"bindnet.local.com", "admin.bindnet.local.com"}, false},
+	{"bindnet.local.com", panelUpstream, []string{"bindnet.local.com", "admin.bindnet.local.com"}, false},
 	// Gestao do nginx: o gateway entrega este Host ao painel do Bindnet
 	// (pagina Nginx), que substituiu a UI do antigo nginx-ui.
-	{"nginx.local.com", "http://gateway:80", []string{"nginx.local.com"}, true},
+	{"nginx.local.com", panelUpstream, []string{"nginx.local.com"}, true},
 }
 
 // legacySites sao versoes antigas geradas por este pacote que precisam
@@ -31,7 +34,7 @@ func configuration(s site) string {
 	for _, tls := range []bool{false, true} {
 		body.WriteString("server {\n")
 		if tls {
-			fmt.Fprintf(&body, " listen 443 ssl;\n listen [::]:443 ssl;\n ssl_certificate /etc/nginx/ssl/%s/server.crt;\n ssl_certificate_key /etc/nginx/ssl/%s/server.key;\n", s.name, s.name)
+			fmt.Fprintf(&body, " listen 443 ssl;\n listen [::]:443 ssl;\n ssl_certificate %[1]s/ssl/%[2]s/server.crt;\n ssl_certificate_key %[1]s/ssl/%[2]s/server.key;\n", config.NginxRoot(), s.name)
 		} else {
 			body.WriteString(" listen 80;\n listen [::]:80;\n")
 		}

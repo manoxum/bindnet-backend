@@ -5,6 +5,7 @@
 package secondstep
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"context"
 	"database/sql"
 	"net/http"
@@ -17,7 +18,7 @@ import (
 )
 
 // DefaultKeyPath fica no volume do backend, ao lado de admin.json.
-const DefaultKeyPath = "/data/second-step.key"
+var DefaultKeyPath = config.DataDir() + "/second-step.key"
 
 type auditRecorder interface {
 	Record(ctx context.Context, event, username string, details map[string]any)

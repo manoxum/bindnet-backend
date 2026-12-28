@@ -5,6 +5,7 @@
 package agentlink
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"context"
 	"io"
 	"net"
@@ -13,7 +14,7 @@ import (
 
 // Address e o agente visto do contentor (o computador na ponte «proxy»).
 // Variavel so para os testes.
-var Address = "10.91.0.1:8533"
+var Address = config.HostAddress() + ":8533"
 
 // O agente le isto antes do aperto de mao: a ligacao veio da internet, e ele
 // atende (Answer) ou e ele quem fala primeiro ao no indicado (Call).

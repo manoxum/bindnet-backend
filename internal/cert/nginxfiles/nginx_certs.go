@@ -7,6 +7,7 @@
 package nginxfiles
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"database/sql"
 	"log"
 	"os"
@@ -14,11 +15,11 @@ import (
 	"strings"
 )
 
-const nginxContainerConfigPath = "/etc/nginx"
+var nginxContainerConfigPath = config.NginxRoot()
 
 // BackendConfigPath e variavel so para os testes apontarem a uma
 // pasta temporaria.
-var BackendConfigPath = "/nginx-config"
+var BackendConfigPath = config.Getenv("NGINX_CONFIG_PATH", "/nginx-config")
 
 // SyncCertificate escreve certificado e chave nos caminhos que os
 // sites gerados pelo Bindnet referenciam. sanDomains fica so para o log.

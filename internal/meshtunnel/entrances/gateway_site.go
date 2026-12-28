@@ -1,6 +1,7 @@
 package entrances
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"fmt"
 	"regexp"
 	"strings"
@@ -31,10 +32,10 @@ const (
 	GatewaySiteName = "bindnet-mesh-gateway"
 	// GatewayCertificateName e o certificado (CA local) do site.
 	GatewayCertificateName = "bindnet-mesh-gateway"
-	// hostFromNginx e o host visto do container nginx-ui (rede "proxy" do
-	// compose): dns-provider e backend correm com network_mode: host.
-	hostFromNginx = "10.91.0.1"
 )
+
+// hostFromNginx e o host visto do nginx de borda.
+var hostFromNginx = config.HostAddress()
 
 // RenderGateway gera o site do gateway; os nomes ja chegam validados.
 func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendPort string) string {

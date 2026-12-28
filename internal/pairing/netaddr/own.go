@@ -1,6 +1,7 @@
 package netaddr
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"context"
 	"net"
 	"sync"
@@ -9,7 +10,7 @@ import (
 
 // hostFromNginx e o IP do computador na ponte "proxy": e por ele que o
 // nginx ve os pedidos do browser local.
-const hostFromNginx = "10.91.0.1"
+var hostFromNginx = config.HostAddress()
 
 var ownIPs struct {
 	mu    sync.Mutex

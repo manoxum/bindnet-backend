@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -16,7 +17,7 @@ import (
 	"bindnet/backend/internal/auth/secondstep"
 )
 
-const adminPath = "/data/admin.json"
+var adminPath = config.DataDir() + "/admin.json"
 
 type Administrator struct {
 	Username  string `json:"username"`

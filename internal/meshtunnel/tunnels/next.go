@@ -18,9 +18,10 @@ const (
 	DirectPath = "/_bindnet_direct"
 	// HeaderHost traz o nome pedido.
 	HeaderHost = "X-Bindnet-Host"
-	// backendFromNginx e o backend visto do contentor do nginx.
-	backendFromNginx = "10.91.0.1"
 )
+
+// backendFromNginx e o backend visto do nginx.
+var backendFromNginx = config.HostAddress()
 
 func upstreamName(id string) string { return "bindnet_tunnel_" + id }
 

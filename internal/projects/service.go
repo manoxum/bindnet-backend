@@ -9,6 +9,7 @@
 package projects
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"context"
 	"database/sql"
 	"errors"
@@ -20,7 +21,7 @@ import (
 )
 
 // Bridge e este computador visto do nginx e do backend (rede "proxy" do compose).
-const Bridge = "10.91.0.1"
+var Bridge = config.HostAddress()
 
 const (
 	// awayAfter: sem noticias do programa de computador ha este tempo, deu-se por fechado.

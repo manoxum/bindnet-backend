@@ -8,13 +8,14 @@
 package nginxconf
 
 import (
+	"bindnet/backend/internal/platform/config"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
 // ContainerRoot e onde o nginx ve a propria configuracao.
-const ContainerRoot = "/etc/nginx/"
+var ContainerRoot = config.NginxRoot() + "/"
 
 // ReadSite le um arquivo de site; se for um symlink absoluto para
 // /etc/nginx/..., le o alvo equivalente dentro de root. Um link partido

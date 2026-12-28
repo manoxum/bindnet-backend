@@ -23,6 +23,10 @@ func Open() (*sql.DB, error) {
 		config.Getenv("POSTGRES_PORT", "5432"),
 		config.Getenv("POSTGRES_DB", "bindnet"),
 	)
+	// No Windows outro programa poderia ocupar a porta e pedir a senha em claro.
+	if method := config.Getenv("POSTGRES_REQUIRE_AUTH", ""); method != "" {
+		dsn += "&require_auth=" + method
+	}
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return nil, err
