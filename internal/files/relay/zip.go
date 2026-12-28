@@ -31,7 +31,7 @@ func serveRelayZip(w http.ResponseWriter, r *http.Request, svc *Service, share h
 	zw := zip.NewWriter(w)
 	var written int64
 	var failure error
-	for i, e := range share.Entries {
+	for _, e := range share.Entries {
 		fw, err := zw.CreateHeader(&zip.FileHeader{Name: e.Path, Method: zip.Store, Modified: share.CreatedAt})
 		if err != nil {
 			failure = err
@@ -40,7 +40,7 @@ func serveRelayZip(w http.ResponseWriter, r *http.Request, svc *Service, share h
 		if e.Size == 0 {
 			continue
 		}
-		t, err := svc.relay.Pull(share.ID, i, 0, e.Size)
+		t, err := svc.relay.Pull(share.ID, e, 0, e.Size)
 		if err != nil {
 			failure = err
 			break

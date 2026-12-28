@@ -97,7 +97,7 @@ func serveRelayEntry(w http.ResponseWriter, r *http.Request, svc *Service, share
 		w.WriteHeader(status)
 		return
 	}
-	t, err := svc.relay.Pull(share.ID, idx, start, end)
+	t, err := svc.relay.Pull(share.ID, entry, start, end)
 	if err != nil {
 		relayFailure(w, err)
 		return

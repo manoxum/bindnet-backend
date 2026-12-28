@@ -2,6 +2,7 @@ package hub
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	"bindnet/backend/internal/files/naming"
@@ -9,12 +10,15 @@ import (
 
 // Event e o pedido que o backend envia (SSE) a aba dona do ficheiro.
 type Event struct {
-	Type     string `json:"type"` // pull
+	Type     string `json:"type"` // pull | rescan
 	Transfer string `json:"transfer"`
 	Share    string `json:"share"`
 	Entry    int    `json:"entry"`
-	Start    int64  `json:"start"`
-	End      int64  `json:"end"`
+	// Path e Size identificam o ficheiro mesmo depois de a lista mudar.
+	Path  string `json:"path"`
+	Size  int64  `json:"size"`
+	Start int64  `json:"start"`
+	End   int64  `json:"end"`
 }
 
 type relayChunk struct {
@@ -35,13 +39,18 @@ type Transfer struct {
 
 func (t *Transfer) cancel() { t.once.Do(func() { close(t.cancelled) }) }
 
-// Pull pede a aba dona o intervalo [start,end) da entrada `entry`.
-func (h *Hub) Pull(shareID string, entry int, start, end int64) (*Transfer, error) {
+// Pull pede a aba dona o intervalo [start,end) do ficheiro `entry`, que tem de
+// continuar na lista com o mesmo tamanho.
+func (h *Hub) Pull(shareID string, entry Entry, start, end int64) (*Transfer, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s := h.shares[shareID]
-	if s == nil || entry < 0 || entry >= len(s.Entries) {
+	if s == nil {
 		return nil, errors.New("partilha inexistente")
+	}
+	index := slices.Index(s.Entries, entry)
+	if index < 0 {
+		return nil, errors.New("o ficheiro mudou ou ja nao esta na pasta")
 	}
 	c := h.clients[s.ClientID]
 	if c == nil || c.ch == nil {
@@ -49,7 +58,7 @@ func (h *Hub) Pull(shareID string, entry int, start, end int64) (*Transfer, erro
 	}
 	t := &Transfer{id: naming.NewToken()[:24], shareID: shareID, total: end - start, next: start, in: make(chan relayChunk), cancelled: make(chan struct{})}
 	select {
-	case c.ch <- Event{Type: "pull", Transfer: t.id, Share: shareID, Entry: entry, Start: start, End: end}:
+	case c.ch <- Event{Type: "pull", Transfer: t.id, Share: shareID, Entry: index, Path: entry.Path, Size: entry.Size, Start: start, End: end}:
 	default:
 		return nil, ErrOffline
 	}

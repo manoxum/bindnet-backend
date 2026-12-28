@@ -34,30 +34,13 @@ func (h *Hub) RegisterRestore(clientID, restoreID, restoreToken, name, kind stri
 	if name == "" {
 		return nil, errors.New("nome obrigatorio")
 	}
-	if len(entries) == 0 || len(entries) > relayMaxEntries || (kind == "file" && len(entries) != 1) {
-		return nil, fmt.Errorf("numero de ficheiros invalido (1 a %d)", relayMaxEntries)
-	}
-	var total int64
-	clean := make([]Entry, 0, len(entries))
-	seen := map[string]bool{}
-	for _, e := range entries {
-		p := naming.CleanName(e.Path)
-		if kind == "folder" {
-			var ok bool
-			if p, ok = cleanRelPath(e.Path); !ok {
-				return nil, fmt.Errorf("caminho invalido: %q", e.Path)
-			}
-		}
-		if p == "" || e.Size < 0 || seen[p] {
-			return nil, fmt.Errorf("ficheiro invalido: %q", e.Path)
-		}
-		seen[p] = true
-		total += e.Size
-		clean = append(clean, Entry{Path: p, Size: e.Size})
-	}
 	restoring := restoreID != "" || restoreToken != ""
 	if restoring && (!shareIDPattern.MatchString(restoreID) || !shareTokenPattern.MatchString(restoreToken)) {
 		return nil, errors.New("identificador de partilha invalido")
+	}
+	clean, total, err := cleanEntries(kind, entries, restoring)
+	if err != nil {
+		return nil, err
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -101,7 +84,7 @@ func (h *Hub) RegisterRestore(clientID, restoreID, restoreToken, name, kind stri
 	if restoring {
 		id, token = restoreID, restoreToken
 	}
-	s := &Share{ID: id, Token: token, Name: name, Kind: kind, SizeBytes: total, Items: len(clean), ClientID: clientID, CreatedAt: time.Now(), Entries: clean}
+	s := &Share{ID: id, Token: token, Name: name, Kind: kind, SizeBytes: total, Items: len(clean), ClientID: clientID, CreatedAt: time.Now(), Entries: clean, Rev: time.Now().UnixMilli()}
 	h.shares[s.ID] = s
 	h.tokens[s.Token] = s.ID
 	return s, nil

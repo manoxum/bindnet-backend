@@ -5,7 +5,6 @@ import (
 	"html/template"
 	"net/http"
 
-	"bindnet/backend/internal/files/naming"
 	"bindnet/backend/internal/files/pages"
 	"bindnet/backend/internal/files/relay/hub"
 )
@@ -27,6 +26,8 @@ type viewerData struct {
 	Downloads int          `json:"downloads"`
 	Online    bool         `json:"online"`
 	Files     []viewerFile `json:"files"`
+	Chips     []string     `json:"chips"`
+	Rev       int64        `json:"rev"`
 }
 
 var viewerPage = template.Must(template.New("viewer").Parse(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -57,37 +58,15 @@ func ServePage(w http.ResponseWriter, s *hub.Share) {
 		pages.Render(w, pages.File, http.StatusNotFound, pages.Data{Title: "Link indisponível", Gone: true})
 		return
 	}
-	d := viewerData{Name: s.Name, Folder: s.Kind == "folder", Items: s.Items, Size: naming.HumanSize(s.SizeBytes), Downloads: s.Downloads, Online: s.Online}
-	for i, e := range s.Entries {
-		d.Files = append(d.Files, viewerFile{I: i, Path: e.Path, Size: naming.HumanSize(e.Size), Bytes: e.Size, Kind: PreviewKind(e.Path)})
-	}
+	d := dataOf(s)
 	raw, _ := json.Marshal(d) // escapa < > & : seguro dentro de <script>
-	page := viewerPageData{Title: s.Name, Name: s.Name, Icon: "📁", Action: "⬇ Descarregar tudo (.zip)", CSS: viewerCSS, Data: template.JS(raw), Script: viewerScript}
-	page.Chips = []string{naming.HumanSize(s.SizeBytes)}
-	if d.Folder {
-		page.Chips = append([]string{plural(s.Items, "ficheiro")}, page.Chips...)
-	} else {
-		icon, kind := pages.IconFor(s.Name)
-		page.Icon, page.Action = icon, "⬇ Descarregar"
-		page.Chips = append([]string{kind}, page.Chips...)
-	}
-	if s.Downloads > 0 {
-		page.Chips = append(page.Chips, plural(s.Downloads, "descarga"))
+	page := viewerPageData{Title: s.Name, Name: s.Name, Icon: "📁", Action: "⬇ Descarregar tudo (.zip)", CSS: viewerCSS, Data: template.JS(raw), Script: viewerScript, Chips: d.Chips}
+	if !d.Folder {
+		page.Icon, _ = pages.IconFor(s.Name)
+		page.Action = "⬇ Descarregar"
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'")
 	_ = viewerPage.Execute(w, page)
-}
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return itoa(n) + " " + word + "s"
-}
-
-func itoa(n int) string {
-	b, _ := json.Marshal(n)
-	return string(b)
 }

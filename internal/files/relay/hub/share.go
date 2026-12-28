@@ -2,9 +2,12 @@ package hub
 
 import (
 	"errors"
+	"fmt"
 	"path"
 	"strings"
 	"time"
+
+	"bindnet/backend/internal/files/naming"
 )
 
 // Relay: o ficheiro nunca e copiado para o Bindnet. Fica no dispositivo de
@@ -55,6 +58,10 @@ type Share struct {
 	PublicURL  string    `json:"publicUrl,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
 	Entries    []Entry   `json:"-"`
+	// Rev muda quando a lista de ficheiros muda; a pagina do link compara-o.
+	Rev int64 `json:"rev"`
+	// asked: ultimo pedido a aba dona para voltar a percorrer a pasta.
+	asked time.Time
 }
 
 // cleanRelPath normaliza um caminho relativo dentro de uma pasta partilhada.
@@ -73,4 +80,32 @@ func cleanRelPath(p string) (string, bool) {
 		return "", false
 	}
 	return clean, true
+}
+
+// cleanEntries valida a lista de ficheiros de uma partilha, no registo e nas
+// atualizacoes; so uma pasta ja partilhada pode ficar vazia (allowEmpty).
+func cleanEntries(kind string, entries []Entry, allowEmpty bool) ([]Entry, int64, error) {
+	empty := len(entries) == 0 && !(allowEmpty && kind == "folder")
+	if empty || len(entries) > relayMaxEntries || (kind == "file" && len(entries) != 1) {
+		return nil, 0, fmt.Errorf("numero de ficheiros invalido (1 a %d)", relayMaxEntries)
+	}
+	var total int64
+	clean := make([]Entry, 0, len(entries))
+	seen := map[string]bool{}
+	for _, e := range entries {
+		p := naming.CleanName(e.Path)
+		if kind == "folder" {
+			var ok bool
+			if p, ok = cleanRelPath(e.Path); !ok {
+				return nil, 0, fmt.Errorf("caminho invalido: %q", e.Path)
+			}
+		}
+		if p == "" || e.Size < 0 || seen[p] {
+			return nil, 0, fmt.Errorf("ficheiro invalido: %q", e.Path)
+		}
+		seen[p] = true
+		total += e.Size
+		clean = append(clean, Entry{Path: p, Size: e.Size})
+	}
+	return clean, total, nil
 }

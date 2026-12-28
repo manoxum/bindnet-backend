@@ -85,6 +85,26 @@ func registerShareRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http
 		}
 		reply.JSONStatus(w, share, err, status)
 	}))
+	// A aba dona voltou a percorrer a pasta: trocar a lista, mantendo o link.
+	mux.HandleFunc("PUT /api/files/relay/shares/{id}", session(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ClientID string      `json:"clientId"`
+			Entries  []hub.Entry `json:"entries"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&req); err != nil {
+			http.Error(w, "corpo invalido", http.StatusBadRequest)
+			return
+		}
+		share, err := svc.relay.Update(req.ClientID, r.PathValue("id"), req.Entries)
+		status := http.StatusBadRequest
+		switch {
+		case errors.Is(err, hub.ErrClaimed):
+			status = http.StatusConflict
+		case errors.Is(err, hub.ErrGone):
+			status = http.StatusGone
+		}
+		reply.JSONStatus(w, share, err, status)
+	}))
 	mux.HandleFunc("DELETE /api/files/relay/shares/{id}", session(func(w http.ResponseWriter, r *http.Request) {
 		if !svc.relay.Remove(r.PathValue("id")) {
 			http.NotFound(w, r)

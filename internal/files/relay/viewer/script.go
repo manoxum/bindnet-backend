@@ -7,7 +7,14 @@ import "html/template"
 // dispositivo. Tudo o que vem do servidor entra por textContent/atributos
 // (nunca innerHTML). Miniaturas: so imagens pequenas, carregadas quando ficam
 // visiveis e no maximo 3 de cada vez, para nao encher o dispositivo de pedidos.
-const viewerScript = template.JS(`
+const viewerScript = viewerScriptMain + viewerScriptTree + viewerScriptLive + viewerScriptStart
+
+const viewerScriptStart = template.JS(`
+var zip=document.querySelector('.vh a.btn');if(zip)zip.href=BASE+'/'+encodeURIComponent(D.folder?D.name+'.zip':D.name)+'?download=1';
+render();
+})();`)
+
+const viewerScriptMain = template.JS(`
 (function(){
 var D=window.__D,F=D.files,view=document.getElementById('view'),q=document.getElementById('q'),lb=document.getElementById('lb'),banner=document.getElementById('banner');
 var ICON={image:'🖼️',video:'🎞️',audio:'🎵',pdf:'📕',text:'📝','':'📄'};
@@ -17,7 +24,7 @@ function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null
 // intermediario perca o Content-Disposition, o browser guarda com o nome e o tipo originais.
 var BASE=location.pathname.replace(/(\/r\/[A-Za-z0-9_-]+).*$/,'$1');
 function leaf(f){var r=f.p;return r.slice(r.lastIndexOf('/')+1)}
-function url(f,m){return BASE+'/'+encodeURIComponent(D.folder?leaf(f):D.name)+(D.folder?'?f='+f.i+'&'+m+'=1':'?'+m+'=1')}
+function url(f,m){return BASE+'/'+encodeURIComponent(D.folder?leaf(f):D.name)+(D.folder?'?p='+encodeURIComponent(f.p)+'&'+m+'=1':'?'+m+'=1')}
 var pre=D.folder?D.name+'/':'';
 function rel(f){return pre&&f.p.indexOf(pre)===0?f.p.slice(pre.length):f.p}
 function base(f){var r=rel(f);return r.slice(r.lastIndexOf('/')+1)}
@@ -25,8 +32,10 @@ function ext(f){var b=base(f),i=b.lastIndexOf('.');return i>0?b.slice(i+1).toLow
 function cmp(a,b){if(sort==='size')return b.n-a.n;if(sort==='type')return ext(a)<ext(b)?-1:ext(a)>ext(b)?1:cmp0(a,b);return cmp0(a,b)}
 function cmp0(a,b){return base(a).localeCompare(base(b),undefined,{numeric:true})}
 // arvore de pastas
-var root={d:{},f:[]};
-F.forEach(function(f){var parts=rel(f).split('/'),n=root;for(var i=0;i<parts.length-1;i++){n=n.d[parts[i]]||(n.d[parts[i]]={d:{},f:[]})}n.f.push(f)});
+var root;
+function build(){root={d:{},f:[]};
+F.forEach(function(f){var parts=rel(f).split('/'),n=root;for(var i=0;i<parts.length-1;i++){n=n.d[parts[i]]||(n.d[parts[i]]={d:{},f:[]})}n.f.push(f)})}
+build();
 function node(path){var n=root;for(var i=0;i<path.length;i++){n=n.d[path[i]];if(!n)return root}return n}
 function count(n){var c=n.f.length;Object.keys(n.d).forEach(function(k){c+=count(n.d[k])});return c}
 // ---- pre-visualizacao
@@ -63,27 +72,6 @@ function neighbor(f,d){var i=order.indexOf(f)+d;return i>=0&&i<order.length?orde
 function openLb(f){cur=f.i;lb.hidden=false;lb.textContent='';lb.appendChild(pane(f,openLb,closeLb))}
 function closeLb(){lb.hidden=true;lb.textContent=''}
 lb.addEventListener('click',function(e){if(e.target===lb)closeLb()});
-// ---- modo arvore
-var rows={};
-function fileRow(f,label,onPick){var r=el('div','frow'),b=el('button',null),a=el('a','dl','⬇');
- b.appendChild(el('span',null,ICON[f.t]));b.appendChild(el('span','nm',label));b.appendChild(el('span','sz',f.s));b.onclick=function(){onPick(f)};
- a.href=url(f,'download');a.title='Descarregar';a.setAttribute('download','');r.appendChild(b);r.appendChild(a);rows[f.i]=r;return r}
-function renderTree(filter){
- var split=el('div','split'),side=el('div','tree'),holder=el('div');holder.style.minHeight='0';holder.style.display='flex';holder.style.flexDirection='column';
- function pick(f){cur=f.i;Object.keys(rows).forEach(function(k){rows[k].classList.toggle('on',+k===f.i)});holder.textContent='';var p=pane(f,pick);p.style.flex='1';holder.appendChild(p)}
- rows={};
- var items=F.filter(function(f){return !filter||rel(f).toLowerCase().indexOf(filter)>=0});
- if(!items.length)side.appendChild(el('div','none','Nenhum ficheiro encontrado.'));
- else if(filter){items.slice().sort(cmp).forEach(function(f){side.appendChild(fileRow(f,rel(f),pick))})}
- else (function draw(n,into,depth){
-  Object.keys(n.d).sort().forEach(function(k){var d=document.createElement('details'),s=document.createElement('summary'),kids=el('div','kids');
-   s.textContent='📁 '+k+'  ('+count(n.d[k])+')';if(depth<1)d.open=true;d.appendChild(s);d.appendChild(kids);into.appendChild(d);draw(n.d[k],kids,depth+1)});
-  n.f.slice().sort(cmp).forEach(function(f){into.appendChild(fileRow(f,base(f),pick))});
- })(root,side,0);
- var hint=el('div','pane');hint.style.flex='1';var hb=el('div','pbody');var e=el('div','empty');e.appendChild(el('div','big','👈'));e.appendChild(el('div',null,'Escolha um ficheiro para o ver aqui.'));hb.appendChild(e);hint.appendChild(hb);holder.appendChild(hint);
- split.appendChild(side);split.appendChild(holder);view.appendChild(split);
- if(cur>=0&&rows[cur])pick(F[cur]);
-}
 // ---- modo lista / grelha (explorador com navegacao por pastas)
 var thumbQueue=[],thumbBusy=0,io=null;
 function pumpThumbs(){while(thumbBusy<3&&thumbQueue.length){var job=thumbQueue.shift();thumbBusy++;job(function(){thumbBusy--;pumpThumbs()})}}
@@ -136,10 +124,4 @@ document.addEventListener('keydown',function(e){if(e.target===q||e.altKey||e.ctr
  else if(e.key==='ArrowRight'){var m=neighbor(f,1);if(m){e.preventDefault();lb.hidden?pickTree(m):openLb(m)}}});
 function pickTree(f){if(mode==='tree'&&rows[f.i])rows[f.i].querySelector('button').click()}
 if(!D.folder){document.getElementById('tb').hidden=true}
-// estado do dispositivo: mostra o aviso e recarrega a vista quando volta
-function setOnline(v){var was=online;online=v;banner.hidden=v;if(was!==v)render()}
-function poll(){fetch('?status=1',{cache:'no-store'}).then(function(r){return r.json()}).then(function(s){setOnline(!!s.online)}).catch(function(){})}
-banner.hidden=online;setInterval(poll,5000);document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()});
-var zip=document.querySelector('.vh a.btn');if(zip)zip.href=BASE+'/'+encodeURIComponent(D.folder?D.name+'.zip':D.name)+'?download=1';
-render();
-})();`)
+`)

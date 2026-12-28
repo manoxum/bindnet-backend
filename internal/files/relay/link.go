@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"bindnet/backend/internal/files/naming"
@@ -25,12 +26,21 @@ func relayLink(svc *Service, public bool) http.HandlerFunc {
 				found = false
 			}
 		}
+		// Alguem esta a ver: pedir a aba dona que volte a percorrer a pasta.
+		if found {
+			svc.relay.Watch(share.ID)
+		}
 		// ?status=1: estado do dispositivo que partilha (a pagina consulta-o para
 		// mostrar «offline» e retomar sozinha quando ele voltar).
 		if r.URL.Query().Get("status") != "" {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = fmt.Fprintf(w, `{"found":%t,"online":%t}`, found, found && svc.relay.Online(share.ID))
+			_, _ = fmt.Fprintf(w, `{"found":%t,"online":%t,"rev":%d}`, found, found && svc.relay.Online(share.ID), share.Rev)
+			return
+		}
+		// ?list=1: a lista atual, para a pagina se atualizar sem recarregar.
+		if found && r.URL.Query().Get("list") != "" {
+			viewer.ServeList(w, &share)
 			return
 		}
 		if pages.WantsHTML(r) {
@@ -47,9 +57,9 @@ func relayLink(svc *Service, public bool) http.HandlerFunc {
 		}
 		q := r.URL.Query()
 		switch {
-		case share.Kind == "folder" && q.Get("f") != "":
-			idx, err := strconv.Atoi(q.Get("f"))
-			if err != nil || idx < 0 || idx >= len(share.Entries) {
+		case share.Kind == "folder" && (q.Get("p") != "" || q.Get("f") != ""):
+			idx, ok := entryIndex(share.Entries, q.Get("p"), q.Get("f"))
+			if !ok {
 				http.NotFound(w, r)
 				return
 			}
@@ -60,6 +70,17 @@ func relayLink(svc *Service, public bool) http.HandlerFunc {
 			serveRelayEntry(w, r, svc, share, 0, share.Name)
 		}
 	}
+}
+
+// entryIndex encontra o ficheiro pelo caminho (p), que nao muda quando a lista
+// muda, ou pela posicao (f) dos links antigos.
+func entryIndex(entries []hub.Entry, path, position string) (int, bool) {
+	if path != "" {
+		idx := slices.IndexFunc(entries, func(e hub.Entry) bool { return e.Path == path })
+		return idx, idx >= 0
+	}
+	idx, err := strconv.Atoi(position)
+	return idx, err == nil && idx >= 0 && idx < len(entries)
 }
 
 func relayFailure(w http.ResponseWriter, err error) {
