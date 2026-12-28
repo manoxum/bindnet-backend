@@ -64,7 +64,7 @@ func refused(state vault.State, message string) *Refusal {
 // missing e a resposta a quem so trouxe a senha.
 func missing(state vault.State) *Refusal {
 	if state.CodeSince == nil {
-		return refused(state, "Falta o segundo passo. Este Bindnet pede uma chave de acesso, que só funciona no navegador, em "+passkey.Origin+
+		return refused(state, "Falta o segundo passo. Este Bindnet pede uma chave de acesso, que só funciona no navegador, em "+passkey.Origin()+
 			". Noutro programa use um código de recuperação, ou ligue também o código temporário nas configurações do painel.")
 	}
 	return refused(state, "Falta o segundo passo: o código temporário da sua aplicação de códigos. "+

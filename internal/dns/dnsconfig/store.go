@@ -14,6 +14,7 @@ import (
 
 	"bindnet/backend/internal/meshmode"
 	"bindnet/backend/internal/platform/config"
+	basedomain "bindnet/backend/internal/platform/domain"
 )
 
 const (
@@ -44,7 +45,6 @@ var allowed = map[string]bool{
 // defaults espelha os defaults do proprio dns-provider, para o
 // painel mostrar o mesmo que o servico usaria antes de qualquer edicao.
 var defaults = map[string]string{
-	KeyLocalTLDs:    "local.com,local,test,example",
 	KeyRemoteRoutes: "auto",
 	KeyAutoExpose:   "false",
 	KeyVisible:      "true",
@@ -63,6 +63,10 @@ func Load(ctx context.Context, db *sql.DB) (map[string]string, error) {
 	for key := range allowed {
 		values[key] = defaults[key]
 	}
+
+	values[KeyLocalTLDs] = basedomain.LocalTLDs(basedomain.Base())
+	// Vai junto para o worker e o dns-provider; nao se grava por aqui (ver allowed).
+	values[basedomain.Key] = basedomain.Base()
 
 	rows, err := db.QueryContext(ctx, `SELECT key, value FROM dns_config`)
 	if err != nil {

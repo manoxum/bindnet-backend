@@ -9,7 +9,7 @@ import (
 
 func TestFreshInstallAndRestartPreserveOperatorChanges(t *testing.T) {
 	root := t.TempDir()
-	for _, s := range sites {
+	for _, s := range sites() {
 		if err := install(root, s); err != nil {
 			t.Fatal(err)
 		}
@@ -42,11 +42,11 @@ func TestExistingSiteUnderAnotherNameIsPreserved(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "sites-enabled"), 0755)
 	os.WriteFile(filepath.Join(root, "sites-enabled", "@"), []byte("# server_name nginx.local.com;\nserver { server_name admin.bindnet.local.com; }"), 0644)
-	occupied, err := conflicts(root, sites[0])
+	occupied, err := conflicts(root, sites()[0])
 	if err != nil || !occupied {
 		t.Fatalf("conflito não identificado: %v", err)
 	}
-	occupied, err = conflicts(root, sites[1])
+	occupied, err = conflicts(root, sites()[1])
 	if err != nil || occupied {
 		t.Fatalf("comentário tratado como site: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestExistingSiteUnderAnotherNameIsPreserved(t *testing.T) {
 
 func TestDisabledSiteIsNotReenabled(t *testing.T) {
 	root := t.TempDir()
-	s := sites[0]
+	s := sites()[0]
 	if err := install(root, s); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestUpgradeLegacyNginxUISite(t *testing.T) {
 		t.Fatal(err)
 	}
 	var current site
-	for _, s := range sites {
+	for _, s := range sites() {
 		if s.name == legacy.name {
 			current = s
 		}

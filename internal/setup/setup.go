@@ -1,7 +1,7 @@
 // setup.go expõe o checklist usado pela tela de configuração inicial
-// (hotspot/DNS/status dos serviços) - o administrador em si vem
-// exclusivamente de ADMIN_USERNAME/ADMIN_PASSWORD no .env (ver
-// admin.go), nunca é criado por esta rota.
+// (hotspot/DNS/status dos serviços) - o administrador nunca é criado por
+// esta rota: vem do assistente do primeiro arranque (internal/firstrun) ou
+// de ADMIN_USERNAME/ADMIN_PASSWORD no ambiente.
 package setup
 
 import (

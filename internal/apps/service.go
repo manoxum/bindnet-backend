@@ -2,7 +2,7 @@
 // Bindnet (Integracoes -> Aplicacoes). O worker varre a rede wnet pelos
 // containers com as etiquetas io.bindnet.app*; para cada aplicacao do
 // catalogo com deploy e sem integracao o painel oferece "Integrar", que:
-//  1. reserva <subdominio>.<zona local> (padrao local.com) e emite o
+//  1. reserva <subdominio>.<zona local> (padrao: o dominio base) e emite o
 //     certificado da CA local;
 //  2. cria o site no nginx de borda a apontar para o container (wnet);
 //  3. se a aplicacao consome a API do Bindnet (etiqueta io.bindnet.app.pair),
@@ -24,9 +24,6 @@ import (
 	"bindnet/backend/internal/nginxsites"
 	"bindnet/backend/internal/workerapi"
 )
-
-// AdminURL e o endereco do painel/API do Bindnet entregue as aplicacoes.
-const AdminURL = "https://admin.bindnet.local.com"
 
 // edgeAddress e o nginx de borda na rede "proxy" (servico Compose).
 const edgeAddress = "nginx:443"

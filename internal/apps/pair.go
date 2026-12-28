@@ -1,6 +1,7 @@
 package apps
 
 import (
+	basedomain "bindnet/backend/internal/platform/domain"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -50,7 +51,7 @@ func (s *Service) pair(ctx context.Context, domain, path, token string, backup b
 	if backup {
 		permissions = append(permissions, "backup")
 	}
-	body, _ := json.Marshal(map[string]any{"url": AdminURL, "token": token, "caPem": s.caPEM, "domain": domain, "permissions": permissions})
+	body, _ := json.Marshal(map[string]any{"url": basedomain.AdminURL(), "token": token, "caPem": s.caPEM, "domain": domain, "permissions": permissions})
 	var lastErr error
 	// O nginx acabou de recarregar e a aplicacao pode ainda estar a subir.
 	for attempt := 0; attempt < 5; attempt++ {

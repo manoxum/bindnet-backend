@@ -64,7 +64,7 @@ func loadOrCreate(path string) (*Administrator, error) {
 		if exists {
 			return admin, nil
 		}
-		return nil, errors.New("ADMIN_USERNAME e ADMIN_PASSWORD sao obrigatorios no primeiro boot do backend")
+		return nil, ErrNotConfigured
 	}
 	if exists && admin.Username == username && admin.validPassword(password) {
 		return admin, nil

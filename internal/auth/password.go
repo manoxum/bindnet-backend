@@ -5,7 +5,31 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"errors"
 )
+
+// ErrNotConfigured: instalacao nova, sem administrador gravado nem no ambiente.
+// Quem o cria e o assistente do primeiro arranque (internal/firstrun).
+var ErrNotConfigured = errors.New("o Bindnet ainda nao tem administrador")
+
+// Create grava o primeiro administrador; recusa se ja houver um.
+func Create(username, password string) (*Administrator, error) {
+	return createAt(adminPath, username, password)
+}
+
+func createAt(path, username, password string) (*Administrator, error) {
+	if _, exists, err := loadAdmin(path); err != nil {
+		return nil, err
+	} else if exists {
+		return nil, errors.New("o administrador ja existe")
+	}
+	admin, err := newAdministrator(username, password)
+	if err != nil {
+		return nil, err
+	}
+	admin.path = path
+	return admin, saveAdmin(path, admin)
+}
 
 const passwordIterations = 200_000
 

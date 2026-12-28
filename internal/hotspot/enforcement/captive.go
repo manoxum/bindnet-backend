@@ -1,6 +1,7 @@
 package enforcement
 
 import (
+	"bindnet/backend/internal/platform/domain"
 	"context"
 	"database/sql"
 	"log"
@@ -39,5 +40,5 @@ func ApplyCaptiveRedirect(ctx context.Context, db *sql.DB, worker *workerapi.Cli
 // porta direta do frontend: e o hostname que separa o portal da area
 // administrativa.
 func hotspotPortalURL() string {
-	return "http://bindnet.local.com/"
+	return "http://" + domain.Portal() + "/"
 }

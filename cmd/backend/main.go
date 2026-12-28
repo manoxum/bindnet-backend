@@ -2,7 +2,7 @@
 // Guarda autenticacao e regras de negocio, mas nunca toca o host ou o
 // Docker diretamente - qualquer operacao privilegiada e delegada ao
 // services/bindnet-worker via socket Unix (ver internal/workerapi). A logica fica
-// nos pacotes internal/{auth,audit,workerapi,setup,dns,cert,hotspot} e
+// nos pacotes internal/{auth,audit,workerapi,firstrun,setup,dns,cert,hotspot} e
 // internal/platform/{config,db}; este main so faz o wiring.
 package main
 
@@ -18,6 +18,7 @@ import (
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/cert"
 	"bindnet/backend/internal/exposure"
+	"bindnet/backend/internal/firstrun"
 	"bindnet/backend/internal/hotspot"
 	"bindnet/backend/internal/hotspot/store"
 	"bindnet/backend/internal/localservices"
@@ -42,11 +43,6 @@ func main() {
 	log.SetFlags(log.LstdFlags)
 	log.Println("[backend] iniciando API do painel de gestao")
 
-	admin, err := auth.LoadOrCreate()
-	if err != nil {
-		log.Fatalf("[backend] erro ao preparar credenciais de administrador: %v", err)
-	}
-
 	database, err := db.Open()
 	if err != nil {
 		log.Fatalf("[backend] erro ao conectar no Postgres: %v", err)
@@ -67,6 +63,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("[backend] erro ao preparar CA local: %v", err)
 	}
+	worker := workerapi.New(config.Getenv("WORKER_SOCKET", "/run/bindnet-admin/worker.sock"))
+	// Numa instalacao nova para aqui, a servir so o assistente, ate ele acabar.
+	admin, err := firstrun.Prepare(context.Background(), firstrun.Options{DB: database, Worker: worker, CAPEM: ca.CertificatePEM})
+	if err != nil {
+		log.Fatalf("[backend] erro ao preparar o administrador: %v", err)
+	}
 	if err := cert.SyncIssuedCertificatesToNginx(database); err != nil {
 		log.Printf("[backend] falha no sync inicial de certificados com o nginx: %v", err)
 	}
@@ -81,8 +83,6 @@ func main() {
 	if err != nil {
 		log.Fatalf("[backend] erro ao preparar trace de consumo de credito na CloverDB: %v", err)
 	}
-
-	worker := workerapi.New(config.Getenv("WORKER_SOCKET", "/run/bindnet-admin/worker.sock"))
 
 	speedHistory := hotspot.NewDeviceSpeedHistoryStore()
 

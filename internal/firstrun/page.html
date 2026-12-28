@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt" translate="no">
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Configurar o Bindnet</title>
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#f7f8fa, #0d111c); --text: light-dark(#151922, #f1f4f8); --soft: light-dark(#626a79, #98a3b5); --line: light-dark(#c9ced8, #344056); --accent: light-dark(#087e58, #1fbf86); --on-accent: light-dark(#fff, #06120d); --bad: light-dark(#c52a2a, #f07178) }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif }
+  main { width: min(400px, calc(100vw - 48px)); padding: 32px 0 }
+  h1 { font-size: 22px; line-height: 1.25; margin: 0 0 4px }
+  p { margin: 0 0 16px; color: var(--soft) }
+  label { display: block; margin: 16px 0 4px; font-weight: 600 }
+  input { box-sizing: border-box; width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit }
+  small { display: block; margin-top: 4px; color: var(--soft) }
+  button, .button { display: inline-block; margin-top: 24px; font: inherit; font-weight: 600; padding: 10px 16px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; text-decoration: none }
+  a { color: var(--accent) } .button { color: var(--on-accent) }
+  .bad { color: var(--bad) }
+</style>
+<main>
+{{if .Done}}
+  <h1>O Bindnet está configurado</h1>
+  <p>Os serviços estão a ser preparados; dentro de um minuto o painel responde. Instale o certificado neste computador para o navegador confiar nele.</p>
+  <p><a href="{{.Done.CA}}" download="bindnet-ca.crt">Descarregar o certificado do Bindnet</a></p>
+  <p>Portal: {{.Done.Portal}}</p>
+  <a class="button" href="{{.Done.Admin}}">Abrir o painel</a>
+{{else if .Blocked}}
+  <h1>Configuração indisponível</h1>
+  <p class="bad">{{.Blocked}}</p>
+{{else}}
+  <h1>Configurar o Bindnet</h1>
+  <p>Escolha quem administra este Bindnet. Esta página só funciona neste computador.</p>
+  {{if .Error}}<p class="bad" role="alert">{{.Error}}</p>{{end}}
+  <form method="post" action="{{.Action}}">
+    <label for="username">Utilizador</label>
+    <input id="username" name="username" autocomplete="username" required maxlength="64" value="{{.Username}}">
+    <label for="password">Senha</label>
+    <input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
+    <small>Pelo menos 10 caracteres.</small>
+    <label for="confirm">Repita a senha</label>
+    <input id="confirm" name="confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
+    <label for="domain">Domínio base</label>
+    <input id="domain" name="domain" required maxlength="200" autocapitalize="none" spellcheck="false" value="{{.Domain}}"{{if .FixedDomain}} readonly{{end}}>
+    <small>O painel fica em admin.bindnet.<em>domínio</em>. Escolha um que não exista na internet, por exemplo o seu nome seguido de .lan. Não se muda depois.</small>
+    <button type="submit">Configurar</button>
+  </form>
+{{end}}
+</main>
+</html>

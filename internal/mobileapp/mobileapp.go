@@ -4,6 +4,7 @@
 package mobileapp
 
 import (
+	"bindnet/backend/internal/platform/domain"
 	"context"
 	"encoding/json"
 	"net"
@@ -22,10 +23,11 @@ const (
 	// gerados por meshtunnel levam-no a rota sem sessao do backend.
 	publicPath = "/_bindnet/app/" + fileName
 	routePath  = "/api/mesh/app/" + fileName
-	// portalURL resolve para quem usa o Wi-Fi ou o DNS deste Bindnet. HTTP
-	// de proposito: o celular ainda pode nao confiar na CA local.
-	portalURL = "http://bindnet.local.com" + routePath
 )
+
+// portalURL resolve para quem usa o Wi-Fi ou o DNS deste Bindnet. HTTP de
+// proposito: o celular ainda pode nao confiar na CA local.
+func portalURL() string { return "http://" + domain.Portal() + routePath }
 
 // Channel e um endereco por onde o celular pode descarregar o app.
 type Channel struct {
@@ -101,7 +103,7 @@ func channels(invite pairing.Invite) []Channel {
 			list = append(list, Channel{"lan", host, "http://" + host + publicPath})
 		}
 	}
-	return append(list, Channel{"portal", "Wi-Fi do Bindnet", portalURL})
+	return append(list, Channel{"portal", "Wi-Fi do Bindnet", portalURL()})
 }
 
 func (s *service) download(w http.ResponseWriter, r *http.Request) {

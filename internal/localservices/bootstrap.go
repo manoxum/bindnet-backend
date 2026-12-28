@@ -32,7 +32,7 @@ func Start(ctx context.Context, db *sql.DB, worker *workerapi.Client, ensure fun
 }
 
 func provision(ctx context.Context, root string, db *sql.DB, worker *workerapi.Client, ensure func(string, []string) error) error {
-	for _, s := range sites {
+	for _, s := range sites() {
 		upgraded, err := upgradeLegacy(root, s)
 		if err != nil {
 			return err

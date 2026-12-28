@@ -3,6 +3,7 @@
 package zonecheck
 
 import (
+	basedomain "bindnet/backend/internal/platform/domain"
 	"strings"
 )
 
@@ -76,7 +77,7 @@ func SuggestDomain(service, stack string, tlds []string) string {
 	}
 	zone := tlds[0]
 	for _, t := range tlds {
-		if t == "local.com" {
+		if t == basedomain.Base() {
 			zone = t
 		}
 	}

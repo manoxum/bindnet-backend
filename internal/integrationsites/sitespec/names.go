@@ -1,6 +1,7 @@
 package sitespec
 
 import (
+	basedomain "bindnet/backend/internal/platform/domain"
 	"slices"
 	"strings"
 )
@@ -11,9 +12,6 @@ var reservedAliases = map[string]bool{
 	"backend": true, "frontend": true, "worker": true, "postgres": true, "mongo": true, "redis": true,
 	"minio": true, "nginx": true, "nginx-ui": true, "gateway": true, "dns-provider": true, "migration": true,
 }
-
-// reservedNames sao nomes do painel/portal que nenhuma integracao cobre.
-var reservedNames = []string{"bindnet.local.com", "admin.bindnet.local.com", "nginx.local.com"}
 
 func validDNS(value string) bool {
 	if value == "" || len(value) > 253 {
@@ -51,6 +49,6 @@ func covers(pattern, name string) bool {
 }
 
 // ReservedDomain diz se o dominio (ou curinga) cobre um nome do painel.
-func ReservedDomain(domain string) bool {
-	return slices.ContainsFunc(reservedNames, func(name string) bool { return covers(domain, name) })
+func ReservedDomain(pattern string) bool {
+	return slices.ContainsFunc(basedomain.Reserved(), func(name string) bool { return covers(pattern, name) })
 }

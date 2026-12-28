@@ -1,6 +1,7 @@
 package mobileportal
 
 import (
+	"bindnet/backend/internal/platform/domain"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -36,7 +37,7 @@ func (h handler) redeem(w http.ResponseWriter, r *http.Request, p pairing.Pairin
 		h.answer(w, r, p, mac, conflict)
 	case errors.As(err, &conflict):
 		http.Error(w, "o voucher não foi gasto: ele troca o seu perfil "+conflict.CurrentProfileName+" por "+conflict.TargetProfileName+
-			". Para confirmar, atualize o app ou abra bindnet.local.com no navegador", http.StatusConflict)
+			". Para confirmar, atualize o app ou abra "+domain.Portal()+" no navegador", http.StatusConflict)
 	case refused:
 		http.Error(w, message, http.StatusConflict)
 	default:

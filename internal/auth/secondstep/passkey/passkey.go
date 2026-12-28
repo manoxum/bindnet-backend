@@ -1,39 +1,44 @@
 // Package passkey regista e confere chaves de acesso (WebAuthn) com a biblioteca
-// go-webauthn. As chaves so valem em https://admin.bindnet.local.com.
+// go-webauthn. As chaves so valem em https://admin.bindnet.<dominio base>.
 package passkey
 
 import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"sync"
+
+	"bindnet/backend/internal/platform/domain"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
-const (
-	// RPID e o nome exato do painel, e nao bindnet.local.com: assim nem o portal
-	// nem outro site da rede (todos debaixo do mesmo dominio) podem pedir a chave.
-	RPID = "admin.bindnet.local.com"
-	// Origin e a unica aceite. nginx.local.com, o IP, o HTTP e os dominios
-	// publicos dos tuneis mostram o mesmo painel, mas ficam com o codigo temporario.
-	Origin = "https://" + RPID
-)
+// RPID e o nome exato do painel, e nao o do portal: assim nem o portal nem
+// outro site da rede (todos debaixo do mesmo dominio) podem pedir a chave.
+func RPID() string { return domain.Admin() }
 
-var party = must(webauthn.New(&webauthn.Config{
-	RPID: RPID, RPDisplayName: "Bindnet", RPOrigins: []string{Origin},
-	AttestationPreference: protocol.PreferNoAttestation,
-	AuthenticatorSelection: protocol.AuthenticatorSelection{
-		ResidentKey: protocol.ResidentKeyRequirementPreferred,
-		// A senha ja foi confirmada: a chave e o segundo passo, e exigir PIN ou
-		// biometria deixava de fora chaves de seguranca simples.
-		UserVerification: protocol.VerificationPreferred,
-	},
-}))
+// Origin e a unica aceite. O nginx, o IP, o HTTP e os dominios publicos dos
+// tuneis mostram o mesmo painel, mas ficam com o codigo temporario.
+func Origin() string { return domain.AdminURL() }
+
+// party constroi-se quando e preciso: o dominio so se sabe no arranque.
+var party = sync.OnceValue(func() *webauthn.WebAuthn {
+	return must(webauthn.New(&webauthn.Config{
+		RPID: RPID(), RPDisplayName: "Bindnet", RPOrigins: []string{Origin()},
+		AttestationPreference: protocol.PreferNoAttestation,
+		AuthenticatorSelection: protocol.AuthenticatorSelection{
+			ResidentKey: protocol.ResidentKeyRequirementPreferred,
+			// A senha ja foi confirmada: a chave e o segundo passo, e exigir PIN ou
+			// biometria deixava de fora chaves de seguranca simples.
+			UserVerification: protocol.VerificationPreferred,
+		},
+	}))
+})
 
 func must(party *webauthn.WebAuthn, err error) *webauthn.WebAuthn {
 	if err != nil {
-		panic(err) // configuracao fixa: so falha se este ficheiro estiver errado
+		panic(err) // o dominio ja foi validado: so falha se este ficheiro estiver errado
 	}
 	return party
 }
@@ -68,7 +73,7 @@ type Challenge struct {
 
 // Register prepara o registo; options vai tal e qual para o navegador.
 func Register(holder Holder) (options any, challenge Challenge, err error) {
-	creation, data, err := party.BeginRegistration(holder, webauthn.WithExclusions(webauthn.Credentials(holder.Keys).CredentialDescriptors()))
+	creation, data, err := party().BeginRegistration(holder, webauthn.WithExclusions(webauthn.Credentials(holder.Keys).CredentialDescriptors()))
 	if err != nil {
 		return nil, Challenge{}, err
 	}
@@ -80,12 +85,12 @@ func (c Challenge) Registered(response json.RawMessage) (*webauthn.Credential, e
 	if err != nil {
 		return nil, err
 	}
-	return party.CreateCredential(c.Holder, c.data, parsed)
+	return party().CreateCredential(c.Holder, c.data, parsed)
 }
 
 // Ask prepara a prova de posse de uma das chaves ja registadas.
 func Ask(holder Holder) (options any, challenge Challenge, err error) {
-	assertion, data, err := party.BeginLogin(holder)
+	assertion, data, err := party().BeginLogin(holder)
 	if err != nil {
 		return nil, Challenge{}, err
 	}
@@ -100,7 +105,7 @@ func (c Challenge) Proved(response json.RawMessage, keys []webauthn.Credential) 
 	if err != nil {
 		return nil, err
 	}
-	credential, err := party.ValidateLogin(c.Holder, c.data, parsed)
+	credential, err := party().ValidateLogin(c.Holder, c.data, parsed)
 	if err == nil && credential.Authenticator.CloneWarning {
 		err = ErrCloned
 	}

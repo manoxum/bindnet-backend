@@ -59,7 +59,7 @@ func TestBootRetryPreservesCertificatesSitesAndDNSSettings(t *testing.T) {
 	if err := provision(context.Background(), root, db, worker, ensure); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range sites {
+	for _, s := range sites() {
 		if issued[s.name] != 1 {
 			t.Fatalf("certificado duplicado: %s", s.name)
 		}

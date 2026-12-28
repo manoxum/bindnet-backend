@@ -2,6 +2,7 @@ package localservices
 
 import (
 	"bindnet/backend/internal/platform/config"
+	"bindnet/backend/internal/platform/domain"
 	"fmt"
 	"strings"
 )
@@ -14,11 +15,13 @@ type site struct {
 
 var panelUpstream = config.Getenv("PANEL_UPSTREAM", "http://gateway:80")
 
-var sites = []site{
-	{"bindnet.local.com", panelUpstream, []string{"bindnet.local.com", "admin.bindnet.local.com"}, false},
-	// Gestao do nginx: o gateway entrega este Host ao painel do Bindnet
-	// (pagina Nginx), que substituiu a UI do antigo nginx-ui.
-	{"nginx.local.com", panelUpstream, []string{"nginx.local.com"}, true},
+func sites() []site {
+	return []site{
+		{domain.Portal(), panelUpstream, []string{domain.Portal(), domain.Admin()}, false},
+		// Gestao do nginx: o gateway entrega este Host ao painel do Bindnet
+		// (pagina Nginx), que substituiu a UI do antigo nginx-ui.
+		{domain.Nginx(), panelUpstream, []string{domain.Nginx()}, true},
+	}
 }
 
 // legacySites sao versoes antigas geradas por este pacote que precisam

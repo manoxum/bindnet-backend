@@ -73,7 +73,9 @@ infraestrutura e segredos de arranque:
 | Variáveis | Para quê |
 | --- | --- |
 | `BACKEND_PORT` | porta da API (8090) |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | administrador inicial |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | opcionais: administrador sem o assistente do primeiro arranque (`internal/firstrun`) |
+| `BASE_DOMAIN` | domínio base quando o administrador vem do ambiente (`local.com`) |
+| `SETUP_PORT`, `SETUP_LISTEN` | porta (`8532`) e endereço do assistente; a porta só se publica em `127.0.0.1` |
 | `POSTGRES_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_DB` | base de dados |
 | `WORKER_SOCKET` | socket do `worker` |
 | `NGINX_CONFIG_PATH`, `BLOB_DIR`, `CLOVER_DIR`, `HOST_FILES_DIR` | pastas montadas |

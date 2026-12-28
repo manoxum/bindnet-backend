@@ -1,14 +1,15 @@
 package apps
 
 import (
+	"bindnet/backend/internal/platform/domain"
 	"context"
 	"strings"
 
 	"bindnet/backend/internal/dns"
 )
 
-// PrimaryZone escolhe a zona local dos dominios das aplicacoes: local.com
-// quando configurada (padrao), senao o primeiro TLD local com ponto, senao
+// PrimaryZone escolhe a zona local dos dominios das aplicacoes: o dominio base
+// quando configurado (padrao), senao o primeiro TLD local com ponto, senao
 // o primeiro TLD.
 func (s *Service) PrimaryZone(ctx context.Context) (string, error) {
 	config, err := dns.HostDNSConfig(ctx, s.db)
@@ -25,7 +26,7 @@ func pickZone(raw string) string {
 		if zone == "" {
 			continue
 		}
-		if zone == "local.com" {
+		if zone == domain.Base() {
 			return zone
 		}
 		if first == "" {
@@ -41,5 +42,5 @@ func pickZone(raw string) string {
 	case first != "":
 		return first
 	}
-	return "local.com"
+	return domain.Base()
 }

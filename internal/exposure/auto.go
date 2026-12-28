@@ -1,8 +1,10 @@
 package exposure
 
 import (
+	"bindnet/backend/internal/platform/domain"
 	"context"
 	"log"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,8 +16,7 @@ import (
 
 // Exposicao automatica: com MESH_AUTO_EXPOSE=true, cada servico local sob um
 // TLD local ganha o nome <subdominio>.<zona da malha> (admin.drcae.local.com
-// -> admin.drcae.xcosta.bnet.com). Servicos internos (painel, nginx-ui,
-// MinIO) ficam de fora; nomes que ja tem dono no nginx tambem.
+// -> admin.drcae.xcosta.bnet.com). Os nomes do proprio Bindnet ficam de fora; nomes que ja tem dono no nginx tambem.
 
 // ReconcileResult resume o que uma reconciliacao mudou.
 type ReconcileResult struct {
@@ -31,7 +32,7 @@ func desiredAuto(hosts []string, localTLDs, zones []string) map[string]string {
 		return desired
 	}
 	for _, host := range hosts {
-		if internalServices[host] || naming.InZone(host, zones) {
+		if slices.Contains(domain.Reserved(), host) || naming.InZone(host, zones) {
 			continue
 		}
 		name, ok := naming.AutoName(host, localTLDs)
@@ -139,11 +140,4 @@ func (s *Service) StartAutoLoop(ctx context.Context, interval time.Duration) {
 			log.Printf("[backend] exposicao automatica falhou: %v", err)
 		}
 	}
-}
-
-// internalServices nunca entram na exposicao automatica: painel, nginx-ui
-// so e exposto se o operador pedir explicitamente.
-var internalServices = map[string]bool{
-	"bindnet.local.com": true, "admin.bindnet.local.com": true,
-	"nginx.local.com": true,
 }

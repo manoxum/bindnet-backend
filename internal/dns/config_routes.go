@@ -1,6 +1,7 @@
 package dns
 
 import (
+	"bindnet/backend/internal/platform/domain"
 	"database/sql"
 	"encoding/json"
 	"net/http"
@@ -124,6 +125,8 @@ func registerConfigRoutes(mux *http.ServeMux, admin *auth.Administrator, audit *
 		// em vez de recusar o PATCH inteiro, para um payload antigo do
 		// frontend nao quebrar o salvamento das outras chaves.
 		delete(cfg, "DISCOVER_PORT")
+		// O dominio base escolhe-se so no primeiro arranque.
+		delete(cfg, domain.Key)
 		if len(cfg) > 0 {
 			if err := dnsconfig.Save(r.Context(), db, cfg); err != nil {
 				http.Error(w, err.Error(), http.StatusBadRequest)

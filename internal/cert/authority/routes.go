@@ -34,10 +34,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, ca *LocalCA, 
 	mux.HandleFunc("GET /api/certificates/ca", auth.RequireSession(admin, func(w http.ResponseWriter, _ *http.Request) {
 		ServeCertificate(w, ca.CertificatePEM, "bindnet-local-ca.crt")
 	}))
-	mux.HandleFunc("GET /api/mesh/ca", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		ServeCertificate(w, ca.CertificatePEM, "bindnet-local-ca.crt")
-	})
+	RegisterPublic(mux, ca.CertificatePEM)
 	mux.HandleFunc("GET /api/mesh/ca.mobileconfig", func(w http.ResponseWriter, _ *http.Request) {
 		serveMobileconfig(w, ca.CertificatePEM, ca.Cert.Subject.CommonName)
 	})
@@ -58,6 +55,15 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, ca *LocalCA, 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(response)
 	}))
+}
+
+// RegisterPublic entrega a CA sem sessao: e a parte publica, que cada aparelho
+// precisa de instalar (tambem durante o primeiro arranque).
+func RegisterPublic(mux *http.ServeMux, certificatePEM string) {
+	mux.HandleFunc("GET /api/mesh/ca", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		ServeCertificate(w, certificatePEM, "bindnet-local-ca.crt")
+	})
 }
 
 func ServeCertificate(w http.ResponseWriter, pemContent, filename string) {

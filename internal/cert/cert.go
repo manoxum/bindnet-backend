@@ -51,6 +51,11 @@ func RegisterCertificateRoutes(mux *http.ServeMux, admin *auth.Administrator, db
 	peerca.RegisterRoute(mux, db)
 }
 
+// RegisterPublicCA expoe so a parte publica da CA.
+func RegisterPublicCA(mux *http.ServeMux, certificatePEM string) {
+	authority.RegisterPublic(mux, certificatePEM)
+}
+
 // RegisterIntegrationRoutes fornece uma chave limitada a emissao de certificados.
 func RegisterIntegrationRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, ca *authority.LocalCA, aud *audit.Client) {
 	integrations.RegisterIntegrationRoutes(mux, admin, db, ca, aud)

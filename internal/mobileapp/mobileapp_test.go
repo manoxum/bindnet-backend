@@ -35,7 +35,7 @@ func TestInfoAndDownload(t *testing.T) {
 	if err != nil || !info.Available || info.Size != 8 || info.Version != "1.2.3.4" {
 		t.Fatalf("info = %+v, %v", info, err)
 	}
-	want := []string{"https://g.example/_bindnet/app/bindnet.apk", "http://192.168.1.5/_bindnet/app/bindnet.apk", portalURL}
+	want := []string{"https://g.example/_bindnet/app/bindnet.apk", "http://192.168.1.5/_bindnet/app/bindnet.apk", portalURL()}
 	if len(info.Channels) != len(want) {
 		t.Fatalf("canais = %+v", info.Channels)
 	}

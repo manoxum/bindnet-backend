@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -57,13 +58,23 @@ func TestLoadOrCreateAdminUsesPersistedWhenEnvIsAbsent(t *testing.T) {
 	}
 }
 
+func TestCreateOnlyTheFirstAdministrator(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "admin.json")
+	if admin, err := createAt(path, "ana", "senha-comprida"); err != nil || !admin.validPassword("senha-comprida") {
+		t.Fatal(err)
+	}
+	if _, err := createAt(path, "outro", "outra-senha-longa"); err == nil {
+		t.Fatal("o segundo administrador devia ser recusado")
+	}
+}
+
 func TestLoadOrCreateAdminRequiresEnvOnFirstBoot(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "admin.json")
 	t.Setenv("ADMIN_USERNAME", "")
 	t.Setenv("ADMIN_PASSWORD", "")
 
-	if _, err := loadOrCreateAdminAt(path); err == nil {
-		t.Fatal("primeiro boot sem credenciais deveria falhar")
+	if _, err := loadOrCreateAdminAt(path); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("primeiro boot sem credenciais = %v", err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("admin.json nao deveria ser criado: %v", err)

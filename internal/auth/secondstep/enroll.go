@@ -99,7 +99,7 @@ func (s *Service) confirmPasskey(ctx context.Context, who Who, id string, respon
 	credential, err := started.challenge.Registered(response)
 	if err != nil {
 		log.Printf("[backend] registo de chave de acesso recusado: %q", reason(err))
-		return nil, &Refusal{Status: http.StatusUnprocessableEntity, Message: "A chave de acesso não foi aceite. Abra o painel em " + passkey.Origin + " e tente de novo."}
+		return nil, &Refusal{Status: http.StatusUnprocessableEntity, Message: "A chave de acesso não foi aceite. Abra o painel em " + passkey.Origin() + " e tente de novo."}
 	}
 	codes, digests, err := recovery.New()
 	if err != nil {

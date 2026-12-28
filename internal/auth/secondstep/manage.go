@@ -47,7 +47,7 @@ type view struct {
 
 func (s *Service) view(ctx context.Context) (view, error) {
 	state, err := s.vault.State(ctx)
-	shown := view{state.Enabled(), state.CodeSince, []keyView{}, state.Recovery, passkey.Origin}
+	shown := view{state.Enabled(), state.CodeSince, []keyView{}, state.Recovery, passkey.Origin()}
 	for _, key := range state.Passkeys {
 		shown.Passkeys = append(shown.Passkeys, keyView{key.ID, key.Name, key.CreatedAt, key.LastUsedAt})
 	}
