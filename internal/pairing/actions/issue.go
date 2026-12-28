@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"strings"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
@@ -75,11 +78,28 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 		_ = s.CallPeer(ctx, p, "POST", "/"+p.ID+"/cancel", nil, nil)
 		return model.Pairing{}, model.ErrOldPeer
 	}
-	p.PeerFingerprint, p.PeerName = peer.Fingerprint, model.CleanName(peer.NodeName)
+	p.PeerFingerprint, p.PeerName = peer.Fingerprint, pendingName(peer.NodeName, channel)
 	if err := store.SupersedePending(ctx, s.DB, p.PeerFingerprint); err != nil {
 		return model.Pairing{}, err
 	}
 	now := time.Now()
 	p.LastContactAt = &now
 	return p, store.Save(ctx, s.DB, p)
+}
+
+// pendingName e o nome do outro ate a aceitacao, que traz o verdadeiro. Um no
+// com a localizacao desligada nao o diz antes: mostra-se o endereco escrito.
+// Um anuncio (ver behind) nao e um endereco: fica vazio.
+func pendingName(said, channel string) string {
+	if name := model.CleanName(said); name != "" || reverse.IsChannel(channel) {
+		return name
+	}
+	if address, err := url.Parse(channel); err == nil && address.Scheme == "https" {
+		return address.Hostname()
+	}
+	host, _, err := net.SplitHostPort(channel)
+	if err != nil {
+		return ""
+	}
+	return model.CleanName(host)
 }

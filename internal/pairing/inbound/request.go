@@ -74,5 +74,7 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 		s.Wishes.Keep(p.ID, *m.Wish)
 	}
 	s.Emit("🤝 Pedido de emparelhamento", p.PeerName+" quer emparelhar com este Bindnet. Aceite ou recuse em Bindnets.", true)
-	return protocol.IdentityMessage{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Protocol: signing.ProtocolVersion}, http.StatusOK, nil
+	answer := me.Public() // o nome de um no escondido so segue na aceitacao
+	answer.Protocol = signing.ProtocolVersion
+	return answer, http.StatusOK, nil
 }

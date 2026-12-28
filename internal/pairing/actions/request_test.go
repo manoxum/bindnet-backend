@@ -29,3 +29,16 @@ func TestRequestCarriesOnlyOneReturnPath(t *testing.T) {
 		t.Fatalf("pedido pelo gateway leva %v e gateway %q; devia levar so o gateway proprio", viaGateway.Channels, viaGateway.Gateway)
 	}
 }
+
+func TestPendingName(t *testing.T) {
+	for _, c := range []struct{ said, channel, want string }{
+		{" Casa ", "192.0.2.7:8531", "Casa"},
+		{"", "192.0.2.7:8531", "192.0.2.7"},
+		{"", "[2001:db8::7]:8531", "2001:db8::7"},
+		{"", "https://bindnet.exemplo.com", "bindnet.exemplo.com"},
+	} {
+		if got := pendingName(c.said, c.channel); got != c.want {
+			t.Errorf("pendingName(%q, %q) = %q, esperava %q", c.said, c.channel, got, c.want)
+		}
+	}
+}

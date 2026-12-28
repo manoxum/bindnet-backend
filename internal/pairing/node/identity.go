@@ -38,8 +38,8 @@ func (s *Node) Identity(ctx context.Context) (protocol.Identity, error) {
 
 // PublicIdentity responde so com o que ja e publico na descoberta (nome e
 // fingerprint): serve ao outro lado para confirmar quem esta num canal antes
-// de dar um emparelhamento por terminado.
+// de dar um emparelhamento por terminado (para isso basta o fingerprint).
 func (s *Node) PublicIdentity(ctx context.Context) (protocol.IdentityMessage, bool) {
 	me, err := s.Identity(ctx)
-	return protocol.IdentityMessage{Fingerprint: me.Fingerprint, NodeName: me.NodeName}, err == nil
+	return me.Public(), err == nil
 }

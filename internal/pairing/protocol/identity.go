@@ -21,6 +21,16 @@ type Identity struct {
 	Visible bool
 }
 
+// Public e o que se diz a quem ainda nao esta emparelhado: o fingerprint e,
+// so com a localizacao ligada, o nome (que ate pode ser o da maquina).
+func (me Identity) Public() IdentityMessage {
+	public := IdentityMessage{Fingerprint: me.Fingerprint}
+	if me.Visible {
+		public.NodeName = me.NodeName
+	}
+	return public
+}
+
 // announcedChannels sao os canais que este no anuncia ao outro depois de
 // aceite: os IPv4 do computador com a porta da descoberta; nenhum com a
 // localizacao desligada.

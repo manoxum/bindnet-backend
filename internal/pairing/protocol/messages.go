@@ -67,7 +67,7 @@ type WatchMessage struct {
 // identityMessage identifica o recetor na resposta ao pedido.
 type IdentityMessage struct {
 	Fingerprint string `json:"fingerprint"`
-	NodeName    string `json:"nodeName"`
+	NodeName    string `json:"nodeName,omitempty"`
 	Protocol    int    `json:"protocol,omitempty"`
 }
 

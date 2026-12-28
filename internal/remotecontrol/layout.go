@@ -32,6 +32,8 @@ type Layout struct {
 	X         int    `json:"x"`
 	Y         int    `json:"y"`
 	Clipboard bool   `json:"clipboard"`
+	// ClipboardFiles: copiar e colar ficheiros, a parte do texto; ausente = desligado.
+	ClipboardFiles bool `json:"clipboardFiles"`
 	// W e H sao as celulas que o ladrilho ocupa para a direita e para baixo de
 	// X,Y (0 = 1): entra-se nele a partir de qualquer ecra ao lado delas.
 	W int `json:"w"`
