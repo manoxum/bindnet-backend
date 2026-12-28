@@ -69,3 +69,27 @@ func TestRelayWatchAsksOwnerOnceInAWhile(t *testing.T) {
 		t.Errorf("pedido inesperado: %+v, por ler %d", ev, len(ch))
 	}
 }
+
+func TestRelayRefuseFailsFastAndLetsAnotherTabTakeOver(t *testing.T) {
+	h := newTestHub()
+	s, _ := h.Register("client-hhhh", "p", "folder", []Entry{{Path: "p/a", Size: 1}})
+	ch, _ := h.Attach("client-hhhh")
+	tr, err := h.Pull(s.ID, Entry{Path: "p/a", Size: 1}, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-ch
+	if h.Refuse("client-iiii", s.ID, tr.id, true) {
+		t.Error("so a dona pode recusar")
+	}
+	if !h.Refuse("client-hhhh", s.ID, tr.id, true) || h.Online(s.ID) {
+		t.Error("a partilha devia ficar offline")
+	}
+	if _, err := h.Stream(t.Context(), tr, nil, nil); !errors.Is(err, ErrOffline) {
+		t.Errorf("a descarga devia falhar logo: %v", err)
+	}
+	h.Attach("client-jjjj")
+	if _, err := h.RegisterRestore("client-jjjj", s.ID, s.Token, "p", "folder", []Entry{{Path: "p/a", Size: 1}}); err != nil || !h.Online(s.ID) {
+		t.Errorf("outra aba devia poder retomar: %v", err)
+	}
+}

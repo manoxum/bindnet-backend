@@ -44,6 +44,10 @@ func (h *Hub) Stream(ctx context.Context, t *Transfer, w io.Writer, begin func()
 			timer.Stop()
 			return written, ErrOffline
 		case <-timer.C:
+			// Sem um unico byte, a aba nao esta a ouvir: nao a dar por ligada.
+			if written == 0 {
+				h.drop(t.shareID)
+			}
 			return written, ErrTimeout
 		}
 	}

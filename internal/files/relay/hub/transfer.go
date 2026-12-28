@@ -53,7 +53,7 @@ func (h *Hub) Pull(shareID string, entry Entry, start, end int64) (*Transfer, er
 		return nil, errors.New("o ficheiro mudou ou ja nao esta na pasta")
 	}
 	c := h.clients[s.ClientID]
-	if c == nil || c.ch == nil {
+	if c == nil || c.ch == nil || s.released {
 		return nil, ErrOffline
 	}
 	t := &Transfer{id: naming.NewToken()[:24], shareID: shareID, total: end - start, next: start, in: make(chan relayChunk), cancelled: make(chan struct{})}

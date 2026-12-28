@@ -62,6 +62,9 @@ type Share struct {
 	Rev int64 `json:"rev"`
 	// asked: ultimo pedido a aba dona para voltar a percorrer a pasta.
 	asked time.Time
+	// released: a aba dona disse que nao consegue servir a partilha; fica offline
+	// ate uma aba a retomar.
+	released bool
 }
 
 // cleanRelPath normaliza um caminho relativo dentro de uma pasta partilhada.

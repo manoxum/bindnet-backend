@@ -52,10 +52,10 @@ func (h *Hub) RegisterRestore(clientID, restoreID, restoreToken, name, kind stri
 			if existing.Token != restoreToken {
 				return nil, errors.New("o link desta partilha nao corresponde")
 			}
-			if c := h.clients[existing.ClientID]; existing.ClientID != clientID && c != nil && c.ch != nil {
+			if c := h.clients[existing.ClientID]; existing.ClientID != clientID && c != nil && c.ch != nil && !existing.released {
 				return nil, ErrClaimed
 			}
-			existing.ClientID = clientID
+			existing.ClientID, existing.released = clientID, false
 			if h.clients[clientID] == nil {
 				h.clients[clientID] = &relayClient{id: clientID, lastSeen: time.Now()}
 			}

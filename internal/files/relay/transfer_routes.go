@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -15,6 +16,25 @@ import (
 func registerTransferRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http.HandlerFunc, svc *Service) {
 	mux.HandleFunc("GET /api/files/relay/events", session(func(w http.ResponseWriter, r *http.Request) {
 		relayEvents(w, r, svc)
+	}))
+	// A aba dona nao consegue responder: fica registado o porque.
+	mux.HandleFunc("POST /api/files/relay/shares/{id}/refuse", session(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ClientID string `json:"clientId"`
+			Transfer string `json:"transfer"`
+			Release  bool   `json:"release"`
+			Reason   string `json:"reason"`
+		}
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048)).Decode(&req) != nil {
+			http.Error(w, "corpo invalido", http.StatusBadRequest)
+			return
+		}
+		if !svc.relay.Refuse(req.ClientID, r.PathValue("id"), req.Transfer, req.Release) {
+			http.Error(w, "partilha de outra aba ou inexistente", http.StatusGone)
+			return
+		}
+		log.Printf("[backend] ficheiros: a aba dona nao respondeu a partilha %q: %.200q", r.PathValue("id"), req.Reason)
+		w.WriteHeader(http.StatusNoContent)
 	}))
 	mux.HandleFunc("PUT /api/files/relay/transfers/{id}", session(func(w http.ResponseWriter, r *http.Request) {
 		t := svc.relay.Transfer(r.PathValue("id"))

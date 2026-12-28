@@ -23,7 +23,7 @@ func (h *Hub) Remove(shareID string) bool {
 
 func (h *Hub) snapshotLocked(s *Share) Share {
 	cp := *s
-	if c := h.clients[s.ClientID]; c != nil && c.ch != nil {
+	if c := h.clients[s.ClientID]; c != nil && c.ch != nil && !s.released {
 		cp.Online = true
 	}
 	for _, t := range h.transfers {
@@ -64,7 +64,7 @@ func (h *Hub) Online(shareID string) bool {
 		return false
 	}
 	c := h.clients[s.ClientID]
-	return c != nil && c.ch != nil
+	return c != nil && c.ch != nil && !s.released
 }
 
 // SetPublic liga ou desliga a disponibilizacao pelo link do gateway.
