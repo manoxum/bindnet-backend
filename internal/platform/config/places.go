@@ -11,3 +11,6 @@ func NginxRoot() string { return Getenv("NGINX_ROOT", "/etc/nginx") }
 
 // DataDir e a pasta privada do backend (credenciais do administrador).
 func DataDir() string { return Getenv("DATA_DIR", "/data") }
+
+// EdgeAddress e a porta HTTPS do nginx de borda vista do backend.
+func EdgeAddress() string { return Getenv("NGINX_EDGE_ADDRESS", "nginx:443") }

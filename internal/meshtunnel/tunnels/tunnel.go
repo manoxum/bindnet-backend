@@ -21,7 +21,9 @@ type Tunnel struct {
 	// nenhum canal direto responde, ou sempre, quando nao ha canal direto.
 	Gateway string `json:"gateway,omitempty"`
 	// Direct: os dois nos aceitam os servicos pela internet direta.
-	Direct bool     `json:"-"`
+	Direct bool `json:"-"`
+	// Opened: chega-se ao dono pelas ligacoes que ele abre ate este no.
+	Opened bool     `json:"-"`
 	Names  []string `json:"names,omitempty"`
 	// Pairing e o emparelhamento com o dono (ou com o par que repassa) e Token o
 	// segredo com que o nginx pede ao backend que leve o pedido. So serve dentro
@@ -39,7 +41,7 @@ type Tunnel struct {
 }
 
 // Leads diz se ha algum caminho ate ao dono.
-func (t Tunnel) Leads() bool { return len(t.Hops) > 0 || t.Direct || t.Gateway != "" }
+func (t Tunnel) Leads() bool { return len(t.Hops) > 0 || t.Direct || t.Opened || t.Gateway != "" }
 
 type RemoteRoute struct {
 	Domain   string
@@ -50,6 +52,8 @@ type RemoteRoute struct {
 	Gateway  string
 	Source   string
 	State    string
+	// Opened: ver Tunnel.
+	Opened bool
 }
 
 // CertificateDomains devolve nome e *.nome de cada nome coberto.

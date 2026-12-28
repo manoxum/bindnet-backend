@@ -37,7 +37,7 @@ func (s *Actions) ProbeChannels(ctx context.Context, id string) ([]ChannelStatus
 	if p.State != model.StateActive {
 		return nil, model.ErrConflict
 	}
-	channels := netaddr.Ordered(p)
+	channels := s.Ways.Channels(p)
 	result := make([]ChannelStatus, len(channels))
 	var wait sync.WaitGroup
 	for i, channel := range channels {

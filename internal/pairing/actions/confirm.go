@@ -54,6 +54,10 @@ func (s *Actions) Confirm(ctx context.Context, id string) (model.Pairing, error)
 	}
 	call, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	_ = s.CallPeer(call, p, "POST", "/"+p.ID+"/confirm", nil, nil)
+	// O outro no pode ainda so ter o anuncio por onde se lhe chegue (ver behind), que
+	// acaba com o emparelhamento ativo.
+	notice := p
+	notice.State = model.StateConfirming
+	_ = s.CallPeer(call, notice, "POST", "/"+p.ID+"/confirm", nil, nil)
 	return p, nil
 }

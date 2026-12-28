@@ -48,9 +48,9 @@ const headerOriginalPort = "X-Original-Port"
 
 // tunnelled: o pedido veio por dentro de um fio que o outro no abriu pelo gateway
 // (ver ways.Tunnels). Sem isto passava por internet direta quando ela existe.
-// from e o endereco de onde o nginx a viu chegar.
-func (s *Gate) tunnelled(r *http.Request, from string) bool {
-	return s.Tunnels.Has(from, r.Header.Get(headerOriginalPort))
+// from e o endereco de onde o nginx a viu chegar. Devolve o meio do fio, ou "".
+func (s *Gate) tunnelled(r *http.Request, from string) string {
+	return s.Tunnels.Medium(from, r.Header.Get(headerOriginalPort))
 }
 
 // O nginx pergunta aqui (auth_request) se um pedido a um servico exposto
@@ -86,7 +86,9 @@ func (s *Gate) Admit(ctx context.Context, r *http.Request) (Held, bool) {
 	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	if r.Header.Get(headerViaGateway) == "" && fromThisComputer(r) && !openedForPairedNodes(r) {
+	// O que chega por dentro de um fio traz o endereco deste computador, mas e de outro no.
+	inside := s.tunnelled(r, r.Header.Get(headerOriginalIP)) != ""
+	if r.Header.Get(headerViaGateway) == "" && fromThisComputer(r) && !inside && !openedForPairedNodes(r) {
 		return Held{}, true
 	}
 	// Malha sem envio (so a receber, ou desligada): os outros Bindnets

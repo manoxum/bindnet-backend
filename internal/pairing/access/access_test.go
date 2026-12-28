@@ -49,7 +49,7 @@ func TestTheChannelOfPairedNodesIsNeverLocal(t *testing.T) {
 	r := httptest.NewRequest("GET", "/api/mesh/pairing/authorize", nil)
 	r.Header.Set(headerOriginalHost, "loja.a.bnet.com")
 	r.Header.Set(headerOriginalIP, "10.91.0.1")
-	if !(&Gate{}).Authorize(context.Background(), r) {
+	if !(&Gate{Node: &node.Node{}}).Authorize(context.Background(), r) {
 		t.Fatal("o browser deste computador tem de passar")
 	}
 }

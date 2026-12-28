@@ -85,6 +85,9 @@ type StatusMessage struct {
 	OfferReshare  []string   `json:"offerReshare,omitempty"`
 	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
 	Gateway       string     `json:"gateway,omitempty"`
+	// Seen e o endereco de onde o pedido chegou, visto daqui: se nao for dele, quem
+	// pergunta esta atras de um NAT e abre ligacoes ate este no (ver behind).
+	Seen string `json:"seen,omitempty"`
 	// OfferMedia: por que meios este no aceita quem usa os seus servicos.
 	OfferMedia []string `json:"offerMedia,omitempty"`
 	// Relay so segue em respostas assinadas; ausente num Bindnet antigo.

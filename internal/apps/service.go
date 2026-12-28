@@ -22,11 +22,12 @@ import (
 	"time"
 
 	"bindnet/backend/internal/nginxsites"
+	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/workerapi"
 )
 
 // edgeAddress e o nginx de borda na rede "proxy" (servico Compose).
-const edgeAddress = "nginx:443"
+var edgeAddress = config.EdgeAddress()
 
 var (
 	ErrInvalid  = errors.New("pedido inválido")

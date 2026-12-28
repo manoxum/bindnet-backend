@@ -11,6 +11,7 @@ import (
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/sealed"
 	"bindnet/backend/internal/pairing/ways"
 )
@@ -103,4 +104,31 @@ func Refusing(w http.ResponseWriter, r *http.Request, p Pairing) http.ResponseWr
 // (/api/mesh/pairing/{id}/...), para o comparar com os meios aceites.
 func (s *Service) RequestMedium(ctx context.Context, r *http.Request, p Pairing) string {
 	return s.e.Gate.PeerMedium(ctx, r, p)
+}
+
+// StartBehind mostra este no aos Bindnets que upstream encontrar acima dele, e mantem
+// ligacoes abertas nos que nao conseguem ligar para ca (ver behind).
+func (s *Service) StartBehind(ctx context.Context, upstream Locator, version, minCompatible string) {
+	s.e.Behind.Upstream, s.e.Behind.Version, s.e.Behind.MinCompatible = upstream, version, minCompatible
+	go s.e.Behind.Run(ctx)
+}
+
+// Announced sao os nos por emparelhar que se anunciaram a este.
+func (s *Service) Announced() []Announcement {
+	found := []Announcement{}
+	for _, link := range s.e.Node.Ways.Reverse.Links() {
+		found = append(found, Announcement{Address: reverse.Channel(link.Fingerprint), Hello: link.Hello})
+	}
+	return found
+}
+
+// Announcement e o canal e o que um no disse de si, sem prova nenhuma.
+type Announcement struct {
+	Address string
+	reverse.Hello
+}
+
+// ReversedFor diz se se chegou ha pouco a este no pelas ligacoes que ele abre.
+func (s *Service) ReversedFor(id string) bool {
+	return s.e.Node.Ways.Reverse.Within(id, time.Minute)
 }

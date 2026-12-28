@@ -61,3 +61,16 @@ func TestDesiredTunnelsKeepsExposedNameWithoutParentZone(t *testing.T) {
 		t.Fatalf("nome sem zona-mae deve ter tunel proprio: %+v", got)
 	}
 }
+
+// Um dono sem endereco nem gateway, mas que abre ligacoes ate este no, tem tunel.
+func TestAnOwnerThatOpensTheWayHasATunnel(t *testing.T) {
+	route := RemoteRoute{Domain: "app.b.bnet.com", OwnerFP: "b", State: "ok"}
+	scope := zones.New([]string{"a.bnet.com"}, nil)
+	if got := Desired([]RemoteRoute{route}, scope); len(got) != 0 {
+		t.Fatal(got)
+	}
+	route.Opened = true
+	if got := Desired([]RemoteRoute{route}, scope); len(got) != 1 || !got[0].Leads() {
+		t.Fatal(got)
+	}
+}

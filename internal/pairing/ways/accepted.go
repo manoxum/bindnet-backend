@@ -2,10 +2,12 @@ package ways
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/sealed"
 )
 
 // acceptedTTL poupa uma leitura a base por pedido; uma mudanca esquece-a logo.
@@ -49,4 +51,18 @@ func (w *Ways) accepts(ctx context.Context, id string) (func(string) bool, error
 		}
 		return slices.Contains(list, medium)
 	}, nil
+}
+
+// watched avisa quando o caminho serviu.
+type watched struct {
+	*sealed.Line
+	worked func()
+}
+
+func (w watched) RoundTrip(r *http.Request) (*http.Response, error) {
+	response, err := w.Line.RoundTrip(r)
+	if err == nil {
+		w.worked()
+	}
+	return response, err
 }

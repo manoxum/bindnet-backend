@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
 )
@@ -20,7 +22,7 @@ func (s *Reconciler) syncPairing(ctx context.Context, p model.Pairing) bool {
 	switch {
 	case p.ConfirmExpired(time.Now()):
 		return s.expireConfirm(ctx, p, channels)
-	case len(channels) == 0: // um celular nao se consulta: e ele que pergunta
+	case len(channels) == 0 && len(s.Ways.Channels(p)) == 0: // um celular nao se consulta: e ele que pergunta
 		return false
 	case strings.HasPrefix(p.LastError, model.NoticePending):
 		return s.retryNotice(ctx, p, channels)
@@ -60,6 +62,7 @@ func (s *Reconciler) syncActive(ctx context.Context, p model.Pairing, channels [
 	if err != nil {
 		return false
 	}
+	s.Reach.Seen(p.ID, remote.Seen)
 	switch remote.State {
 	case model.StateRevokedLocal, model.StateRevokedRemote, model.StateCancelledLocal, model.StateCancelledRemote:
 		_ = store.SetState(ctx, s.DB, p.ID, model.StateRevokedRemote, "")
@@ -88,7 +91,7 @@ func (s *Reconciler) syncActive(ctx context.Context, p model.Pairing, channels [
 	}
 	gateway := netaddr.NormalizeGateway(remote.Gateway)
 	// Os canais anunciados substituem os guardados (os IPs mudam).
-	channelsNow, caNow := p.Channels, p.PeerCA
+	channelsNow, caNow := slices.DeleteFunc(slices.Clone(p.Channels), reverse.IsChannel), p.PeerCA
 	if announced := netaddr.WithoutOwn(netaddr.Clean(remote.Channels)); len(announced) > 0 {
 		channelsNow = announced
 	}

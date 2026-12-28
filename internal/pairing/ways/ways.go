@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"iter"
 	"net"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -18,6 +17,7 @@ import (
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/reach"
+	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/sealed"
 )
 
@@ -28,49 +28,16 @@ type Ways struct {
 	Internet func(ctx context.Context, p model.Pairing) (net.Conn, error)
 	// SealedPort e a porta TLS do canal direto; vazia, a do nginx. So os testes a mudam.
 	SealedPort string
-	Lines      sealed.Lines
-	LAN        reach.Memory
+	// Reverse sao as ligacoes que os outros nos abriram ate este (ver reverse).
+	Reverse reverse.Hub
+	Lines   sealed.Lines
+	LAN     reach.Memory
 
 	mu       sync.Mutex
 	accepted map[string][]string
 	readAt   time.Time
 	usedAt   time.Time // ultimo pedido a um servico (ver Watch)
 	network  string
-}
-
-// Path e um caminho ate a API e aos servicos do outro no.
-type Path struct {
-	Base   string
-	Medium string
-	Over   http.RoundTripper
-	line   *sealed.Line
-	missed func()
-}
-
-// Missed lembra que por aqui nao houve resposta: por um bocado, fica para o fim.
-func (p Path) Missed() {
-	if p.missed != nil {
-		p.missed()
-	}
-}
-
-// Dial abre uma ligacao so para quem a pede.
-func (p Path) Dial(ctx context.Context) (net.Conn, error) { return p.line.Dial(ctx) }
-
-const base = "https://" + netaddr.DirectDomain + "/_bindnet/pairing"
-
-// watched avisa quando o caminho serviu.
-type watched struct {
-	*sealed.Line
-	worked func()
-}
-
-func (w watched) RoundTrip(r *http.Request) (*http.Response, error) {
-	response, err := w.Line.RoundTrip(r)
-	if err == nil {
-		w.worked()
-	}
-	return response, err
 }
 
 // Paths da os caminhos a medida que sao precisos; allow escolhe os meios (nil,
@@ -88,9 +55,10 @@ func (w *Ways) Paths(ctx context.Context, p model.Pairing, allow func(medium str
 		}
 		var lan, gateways []string
 		for _, channel := range netaddr.Ordered(p) {
-			if strings.HasPrefix(channel, "https://") {
+			switch {
+			case strings.HasPrefix(channel, "https://"):
 				gateways = append(gateways, channel)
-			} else {
+			case !reverse.IsChannel(channel):
 				lan = append(lan, channel)
 			}
 		}
@@ -108,13 +76,31 @@ func (w *Ways) Paths(ctx context.Context, p model.Pairing, allow func(medium str
 			return true
 		}
 		nothing := func() {}
+		// O que o outro abriu ate aqui por cada meio vai a frente do que este abriria: se o
+		// fez, foi por nao se chegar la deste lado.
+		opened := func(medium string) bool {
+			if !ok(medium) || !w.Reverse.Has(p.ID, medium) {
+				return true
+			}
+			line, err := w.reversed(p, medium)
+			return err != nil || yield(Path{Base: base, Medium: medium, Over: watched{line, nothing}, line: line, Opened: true})
+		}
+		if !opened(media.Network) {
+			return
+		}
 		if !local(fresh) {
+			return
+		}
+		if !opened(media.P2P) {
 			return
 		}
 		if ok(media.P2P) {
 			if line, err := w.internet(p); !give(line, err, media.P2P, nothing, nothing) {
 				return
 			}
+		}
+		if !opened(media.Gateway) {
+			return
 		}
 		for _, channel := range gateways {
 			if !ok(media.Gateway) {

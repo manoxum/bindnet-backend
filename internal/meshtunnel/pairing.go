@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"bindnet/backend/internal/meshtunnel/reversed"
 	"bindnet/backend/internal/meshtunnel/tunnels"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
@@ -14,6 +15,18 @@ import (
 func (s *Service) SetPairings(p *pairing.Service) {
 	s.pairings = p
 	p.SetCatalog(s.Catalog)
+}
+
+// withReversed junta as rotas dos nos atras de um NAT (ver reversed).
+func (s *Service) withReversed(ctx context.Context, routes []tunnels.RemoteRoute) ([]tunnels.RemoteRoute, error) {
+	if s.pairings == nil {
+		return routes, nil
+	}
+	live, err := s.pairings.Live(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return reversed.Join(routes, live, s.pairings.ReversedFor), nil
 }
 
 // withPairings filtra os tuneis pelos emparelhamentos ativos e junta a cada um o

@@ -2,14 +2,18 @@ package access
 
 import (
 	"context"
+	"database/sql"
 	"net"
 	"net/http"
 	"testing"
 
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/ways"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
 // carried faz de agente: diz por que meio traz o celular.
@@ -100,5 +104,43 @@ func TestWhatComesInsideTheGatewayIsTheGateway(t *testing.T) {
 	after := gate.Medium(context.Background(), from("10.91.0.1"), p)
 	if service != media.Gateway || peer != media.Gateway || after != media.P2P {
 		t.Fatal(service, peer)
+	}
+}
+
+// Por um fio que este no abriu a um par atras de um NAT vem-se da rede local, mas nunca
+// como se fosse deste computador: com outro nome no TLS, o par passava sem token.
+func TestWhatComesInsideATunnelIsNeverLocal(t *testing.T) {
+	ownAddress(t)
+	netaddr.IsHostOwn = func(net.IP) bool { return true }
+	nginx, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer nginx.Close()
+	edge := ways.Edge
+	ways.Edge = nginx.Addr().String()
+	defer func() { ways.Edge = edge }()
+	db, err := sql.Open("pgx", "postgres://ninguem@127.0.0.1:1/nada") // so para nao ser nil
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	gate, p := &Gate{Node: &node.Node{DB: db}}, model.Pairing{ID: "computador"}
+	conn, err := gate.Tunnels.JoinBy(context.Background(), p.ID, media.Network)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Tunnels.Drop(conn)
+	address, port, _ := net.SplitHostPort(conn.LocalAddr().String())
+	r := asking(address, headerOriginalPort, port, headerOriginalHost, "app.b.bnet.com", headerTLSName, "app.b.bnet.com")
+	if gate.Medium(context.Background(), r, p) != media.Network {
+		t.Error("nao contou como rede local")
+	}
+	if gate.Authorize(context.Background(), r) {
+		t.Error("um par passou sem token, como se fosse este computador")
+	}
+	r.Header.Set(headerOriginalPort, "1")
+	if !gate.Authorize(context.Background(), r) {
+		t.Error("o browser deste computador deixou de passar")
 	}
 }

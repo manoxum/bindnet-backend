@@ -7,6 +7,7 @@ import (
 
 	"bindnet/backend/internal/pairing/access"
 	"bindnet/backend/internal/pairing/actions"
+	"bindnet/backend/internal/pairing/behind"
 	"bindnet/backend/internal/pairing/inbound"
 	"bindnet/backend/internal/pairing/meshssh"
 	"bindnet/backend/internal/pairing/mobile"
@@ -25,6 +26,7 @@ type Engine struct {
 	Inbound    *inbound.Inbound
 	Relay      *relay.Relay
 	SSH        *meshssh.SSH
+	Behind     *behind.Behind
 }
 
 // New monta o emparelhamento deste no (ver node.New).
@@ -33,11 +35,16 @@ func New(db *sql.DB, caPEM string, onChange func()) *Engine {
 	relays := &relay.Relay{Node: n}
 	n.AfterChange(func() { relays.Announce(context.Background()) })
 	reconciler := &reconcile.Reconciler{Node: n, Relay: relays}
+	gate := &access.Gate{Node: n, Relay: relays}
 	return &Engine{Node: n, Actions: &actions.Actions{Node: n}, Reconciler: reconciler, Phones: &mobile.Phones{Node: n}, Relay: relays,
-		Gate: &access.Gate{Node: n, Relay: relays}, Inbound: &inbound.Inbound{Node: n, Sync: reconciler, Relay: relays}, SSH: &meshssh.SSH{Node: n}}
+		Gate: gate, Behind: &behind.Behind{Node: n, Gate: gate}, Inbound: &inbound.Inbound{Node: n, Sync: reconciler, Relay: relays}, SSH: &meshssh.SSH{Node: n}}
 }
 
 // RegisterPeerRoutes regista a API publica entre nos.
 func (e *Engine) RegisterPeerRoutes(mux *http.ServeMux) {
 	inbound.RegisterPeerRoutes(mux, e.Inbound, e.Phones, e.Gate)
+	if e.Behind == nil { // um motor vazio tambem regista as rotas
+		e.Behind = new(behind.Behind)
+	}
+	e.Behind.RegisterPeerRoutes(mux)
 }

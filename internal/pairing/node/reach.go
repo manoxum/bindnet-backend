@@ -1,8 +1,12 @@
 package node
 
 import (
+	"context"
+	"net"
 	"sync"
 	"time"
+
+	"bindnet/backend/internal/pairing/netaddr"
 )
 
 // locateCooldown evita varrer a rede a cada ciclo.
@@ -11,6 +15,8 @@ const locateCooldown = 5 * time.Minute
 type Reach struct {
 	mu       sync.Mutex
 	failing  map[string]bool
+	behind   map[string]bool
+	heard    map[string]time.Time
 	lastScan time.Time
 }
 
@@ -34,6 +40,58 @@ func (r *Reach) IsFailing(id string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.failing[id]
+}
+
+// Seen guarda com que endereco o outro no ve este. Se nao for deste computador, ha um
+// NAT pelo meio e o outro nao consegue ligar para ca. Sem endereco nada se aprende.
+func (r *Reach) Seen(id, address string) {
+	ip := net.ParseIP(address)
+	if ip == nil {
+		return
+	}
+	own := netaddr.IsHostOwn(ip)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.behind == nil {
+		r.behind = map[string]bool{}
+	}
+	r.behind[id] = !own
+}
+
+// Behind diz se este computador esta atras de um NAT para esse no.
+func (r *Reach) Behind(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.behind[id]
+}
+
+// heardFor: o outro no pergunta por este de poucos em poucos segundos.
+const heardFor = time.Minute
+
+// Heard guarda que o outro no ligou para ca sem usar as ligacoes que este lhe abre.
+func (r *Reach) Heard(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.heard == nil {
+		r.heard = map[string]time.Time{}
+	}
+	r.heard[id] = time.Now()
+}
+
+type opened struct{}
+
+// ByOpened marca o que o outro no pede por uma ligacao que foi este a abrir: nao prova
+// que ele chegue ca sozinho.
+func ByOpened(ctx context.Context) context.Context { return context.WithValue(ctx, opened{}, true) }
+
+// IsByOpened diz se o pedido traz essa marca.
+func IsByOpened(ctx context.Context) bool { return ctx.Value(opened{}) != nil }
+
+// HeardLately diz se isso aconteceu ha pouco.
+func (r *Reach) HeardLately(id string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return time.Since(r.heard[id]) < heardFor
 }
 
 // Due diz se ja pode varrer a rede de novo, e marca a varredura.

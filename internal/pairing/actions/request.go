@@ -46,7 +46,7 @@ func (s *Actions) sendRequest(ctx context.Context, p model.Pairing, me protocol.
 	}
 	var failures []string
 	for _, channel := range channels {
-		err := protocol.CallChannel(ctx, channel, s.PanelPort, "POST", "/inbox", requestFor(ctx, p, me, terms, channel), p, &peer)
+		err := s.Ways.CallAt(ctx, p, channel, s.PanelPort, "POST", "/inbox", requestFor(ctx, p, me, terms, channel), &peer)
 		if err == nil {
 			return peer, nil
 		}

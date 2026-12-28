@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"time"
 
+	"bindnet/backend/internal/dns/peers"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/workerapi"
@@ -33,5 +34,18 @@ func wirePairingHost(pairings *pairing.Service, worker *workerapi.Client) {
 	}
 	pairings.SetLocator(scan(config.Getenv("DISCOVER_PORT", "8531")))
 	pairings.SetPhoneLocator(scan(pairing.PhonePort))
+	port := config.Getenv("DISCOVER_PORT", "8531")
+	pairings.StartBehind(context.Background(), func(ctx context.Context) ([]pairing.Found, error) {
+		var found []pairing.Found
+		err := worker.Call(ctx, http.MethodPost, "/network/upstream-peers", map[string]string{"port": port}, &found)
+		return found, err
+	}, config.Getenv("BINDNET_VERSION", ""), config.Getenv("BINDNET_MIN_COMPATIBLE", ""))
+	peers.Announced = func() []peers.Announcement {
+		var found []peers.Announcement
+		for _, one := range pairings.Announced() {
+			found = append(found, peers.Announcement{Address: one.Address, NodeName: one.NodeName, Fingerprint: one.Fingerprint, Version: one.Version, MinCompatible: one.MinCompatible})
+		}
+		return found
+	}
 	go pairings.WatchNetwork(context.Background(), 2*time.Second)
 }

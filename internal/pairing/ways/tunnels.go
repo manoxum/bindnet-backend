@@ -1,6 +1,7 @@
 package ways
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"net"
@@ -8,6 +9,9 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/platform/config"
 )
 
 const (
@@ -19,31 +23,41 @@ const (
 )
 
 // Edge e o nginx deste no visto do backend. Variavel so para os testes.
-var Edge = "nginx:443"
+var Edge = config.EdgeAddress()
 
 type tunnel struct {
-	id    string
-	check chan struct{}
+	id     string
+	medium string
+	check  chan struct{}
 }
 
-// Tunnels sao os fios de bytes que outros nos abriram ate este pelo gateway. O
+// Tunnels sao os fios de bytes que outros nos abriram ate este pelo gateway, ou que
+// este lhes abriu por estar atras de um NAT (ver behind). O
 // nginx ve o pedido de dentro chegar deste backend: e o endereco e a porta de onde
 // saiu que dizem por onde entrou, e nada no pedido os pode mudar.
 type Tunnels struct {
+	// Edge troca o nginx so deste no; vazio, o de todos. So os testes o mudam.
+	Edge string
 	mu   sync.Mutex
 	open map[string]*tunnel // por endereco e porta de saida
 }
 
 // Has diz se a ligacao que o nginx viu chegar daqui e um destes fios. A porta sozinha
 // nao chega: um aparelho da rede pode sair pela mesma.
-func (t *Tunnels) Has(address, port string) bool {
+func (t *Tunnels) Has(address, port string) bool { return t.Medium(address, port) != "" }
+
+// Medium e o meio por onde o fio chegou; "" se a ligacao nao for um destes fios.
+func (t *Tunnels) Medium(address, port string) string {
 	ip, err := netip.ParseAddr(strings.TrimSpace(address))
 	if err != nil {
-		return false
+		return ""
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.open[net.JoinHostPort(ip.Unmap().String(), port)] != nil
+	if one := t.open[net.JoinHostPort(ip.Unmap().String(), port)]; one != nil {
+		return one.medium
+	}
+	return ""
 }
 
 func leaving(edge net.Conn) string { return edge.LocalAddr().String() }
@@ -62,6 +76,11 @@ func (t *Tunnels) Recheck() {
 
 // Join liga ao nginx deste no; nil quando o no id ja tem ligacoes a mais.
 func (t *Tunnels) Join(ctx context.Context, id string) (net.Conn, error) {
+	return t.JoinBy(ctx, id, media.Gateway)
+}
+
+// JoinBy faz o mesmo para um fio que chega por outro meio.
+func (t *Tunnels) JoinBy(ctx context.Context, id, medium string) (net.Conn, error) {
 	t.mu.Lock()
 	mine := 0
 	for _, one := range t.open {
@@ -73,7 +92,7 @@ func (t *Tunnels) Join(ctx context.Context, id string) (net.Conn, error) {
 	if mine >= maxTunnels {
 		return nil, nil
 	}
-	conn, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", Edge)
+	conn, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "tcp", cmp.Or(t.Edge, Edge))
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +101,7 @@ func (t *Tunnels) Join(ctx context.Context, id string) (net.Conn, error) {
 	if t.open == nil {
 		t.open = map[string]*tunnel{}
 	}
-	t.open[leaving(conn)] = &tunnel{id: id, check: make(chan struct{}, 1)}
+	t.open[leaving(conn)] = &tunnel{id: id, medium: medium, check: make(chan struct{}, 1)}
 	return conn, nil
 }
 

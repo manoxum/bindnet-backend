@@ -68,7 +68,8 @@ server {
         proxy_set_header X-Original-Port $remote_port;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
-    location ~ ^/_bindnet/pairing/[0-9a-f-]+/(ssh|vpn|folder/[0-9a-f]+)$ {
+    # announce: um no atras de um NAT mostra-se; reverse: ligacoes que ele deixa em espera.
+    location ~ ^/_bindnet/pairing/(announce|[0-9a-f-]+/(ssh|vpn|reverse|announce|folder/[0-9a-f]+))$ {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";

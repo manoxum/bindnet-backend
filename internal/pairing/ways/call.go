@@ -10,6 +10,7 @@ import (
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/sealed"
 	"bindnet/backend/internal/pairing/signing"
 )
@@ -20,7 +21,7 @@ import (
 // (pedido, recusa) nao ha com que o cifrar. Sem
 // chave nao assina.
 func (w *Ways) Call(ctx context.Context, p model.Pairing, panelPort, method, suffix string, body, out any) error {
-	channels := netaddr.Ordered(p)
+	channels := w.Channels(p)
 	if len(channels) == 0 {
 		return errors.New("nenhum canal conhecido para o outro Bindnet")
 	}
@@ -53,14 +54,25 @@ func (w *Ways) Call(ctx context.Context, p model.Pairing, panelPort, method, suf
 
 // CallAt faz o mesmo por um so canal, que pode ainda nao estar guardado.
 func (w *Ways) CallAt(ctx context.Context, p model.Pairing, channel, panelPort, method, suffix string, body, out any) error {
+	var over http.RoundTripper = bare{p.ID, p.SharedKey, http.DefaultTransport}
+	announced := reverse.IsChannel(channel)
+	if announced && p.State != model.StateActive {
+		link := w.Reverse.At(channel)
+		if link == nil {
+			return reverse.ErrNone
+		}
+		over = bare{p.ID, p.SharedKey, link}
+	}
 	plain := func() error {
 		target := netaddr.Base(channel, panelPort)
 		if target == "" {
 			return fmt.Errorf("canal inválido: %s", channel)
 		}
-		return protocol.CallBase(ctx, bare{p.ID, p.SharedKey}, target, method, suffix, body, p, out)
+		return protocol.CallBase(ctx, over, target, method, suffix, body, p, out)
 	}
-	if p.SharedKey == "" || p.PeerCA == "" {
+	// Um anuncio so da para a API de emparelhamento, em claro, como o primeiro pedido:
+	// ate as pessoas confirmarem o codigo nao se sabe quem la esta.
+	if p.SharedKey == "" || p.PeerCA == "" || announced && p.State != model.StateActive {
 		return plain()
 	}
 	gateway := strings.HasPrefix(channel, "https://")
@@ -68,8 +80,11 @@ func (w *Ways) CallAt(ctx context.Context, p model.Pairing, channel, panelPort, 
 		return plain() // o outro no so conhece a chave depois de ler esta mensagem
 	}
 	open := w.lan
-	if gateway {
+	switch {
+	case gateway:
 		open = w.gateway
+	case announced:
+		open = func(p model.Pairing, _ string) (*sealed.Line, error) { return w.reversed(p, w.reversedBy(p.ID)) }
 	}
 	line, err := open(p, channel)
 	if err != nil {
@@ -93,12 +108,15 @@ func ended(err error) bool {
 
 // bare leva um pedido sem o TLS dos dois nos, mas nunca acredita numa recusa
 // final que nao venha provada.
-type bare struct{ id, key string }
+type bare struct {
+	id, key string
+	over    http.RoundTripper
+}
 
 func (b bare) RoundTrip(r *http.Request) (*http.Response, error) {
 	out := r.Clone(r.Context())
 	out.Header.Set(signing.HeaderChallenge, signing.NewChallenge())
-	response, err := http.DefaultTransport.RoundTrip(out)
+	response, err := b.over.RoundTrip(out)
 	if err == nil {
 		signing.SettleRefusal(response, out.Header, b.id, b.key)
 	}

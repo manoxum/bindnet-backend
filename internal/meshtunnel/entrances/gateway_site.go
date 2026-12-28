@@ -76,7 +76,7 @@ func RenderGateway(publicURL string, names, plain []Name, discoverPort, backendP
         proxy_set_header X-Bindnet-Channel gateway;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
-    location ~ ^/_bindnet/pairing/[0-9a-f-]+/(ssh|vpn|agent|services|sealed|folder/[0-9a-f]+)$ {
+    location ~ ^/_bindnet/pairing/[0-9a-f-]+/(ssh|vpn|agent|services|sealed|announce|folder/[0-9a-f]+)$ {
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";

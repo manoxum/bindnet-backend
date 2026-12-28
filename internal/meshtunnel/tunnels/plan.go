@@ -54,10 +54,10 @@ func Desired(routes []RemoteRoute, allowed zones.Scope) []Tunnel {
 		}
 		hops := hopIPs(route)
 		gateway := RouteGateway(route, allowed)
-		if len(hops) == 0 && gateway == "" {
+		if len(hops) == 0 && gateway == "" && !route.Opened {
 			continue
 		}
-		candidates[domain] = Tunnel{Domain: domain, Owner: route.Owner, Hops: hops, Gateway: gateway}
+		candidates[domain] = Tunnel{Domain: domain, Owner: route.Owner, Hops: hops, Gateway: gateway, Opened: route.Opened}
 	}
 	// Cada nome fica com a zona remota mais larga que o contem.
 	parentOf := func(domain string) string {

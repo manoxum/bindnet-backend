@@ -2,10 +2,13 @@ package inbound
 
 import (
 	"context"
+	"net"
 	"net/http"
 
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/respond"
 	"bindnet/backend/internal/pairing/signing"
@@ -26,6 +29,10 @@ func (s *Inbound) Status(ctx context.Context, r *http.Request, id string) (proto
 		return message, p, false, http.StatusOK
 	}
 	message.Protocol, message.Role, message.Confirmed = signing.ProtocolVersion, p.OwnRole(), p.Handshake.Here
+	message.Seen = seenFrom(r)
+	if !node.IsByOpened(r.Context()) && s.Tunnels.Medium(protocol.RequestSource(r), r.Header.Get("X-Original-Port")) == "" {
+		s.Reach.Heard(p.ID)
+	}
 	if r.Header.Get(signing.HeaderProof) != "" && p.SignatureVersion < signing.ProtocolVersion {
 		_ = store.PinSignature(ctx, s.DB, p.ID, signing.ProtocolVersion) // falhar deixa para o proximo
 	}
@@ -54,6 +61,16 @@ func (s *Inbound) Status(ctx context.Context, r *http.Request, id string) (proto
 		message.Channels, message.CA = protocol.AnnouncedChannels(ctx, me), me.CA
 	}
 	return message, p, true, http.StatusOK
+}
+
+// seenFrom e o endereco de quem pergunta; "" quando o que se ve e deste computador ou
+// de uma ponte dos contentores, que nada dizem dele.
+func seenFrom(r *http.Request) string {
+	source := protocol.RequestSource(r)
+	if ip := net.ParseIP(source); ip == nil || netaddr.IsHostOwn(ip) || media.Bridge(source) {
+		return ""
+	}
+	return source
 }
 
 // writeSignedStatus responde ao status, assinado quando o pedido tambem veio.

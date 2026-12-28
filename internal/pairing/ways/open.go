@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
@@ -12,12 +14,63 @@ import (
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/reach"
+	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/sealed"
 )
 
 // ErrOld: pelo gateway, um no antigo so aceita que o servidor abra o TLS e leia
 // tudo. Nao se desce a isso sem se dizer: o pedido nao segue.
 var ErrOld = errors.New("o outro Bindnet é antigo e, pelo gateway, o servidor leria o conteúdo; atualize-o, ou use a rede local")
+
+// Channels sao os canais ate p por ordem, com o que ele abriu ate aqui a frente.
+func (w *Ways) Channels(p model.Pairing) []string {
+	others := slices.DeleteFunc(netaddr.Ordered(p), reverse.IsChannel)
+	if p.State != model.StateActive {
+		if name := w.Reverse.For(p); name != "" {
+			return append([]string{name}, others...)
+		}
+		return others
+	}
+	switch w.reversedBy(p.ID) {
+	case "":
+		return others
+	case media.Network:
+		return append([]string{reverse.Channel(p.PeerFingerprint)}, others...)
+	}
+	// O que veio pela internet nao passa a frente da rede local.
+	return slices.Insert(others, lanCount(others), reverse.Channel(p.PeerFingerprint))
+}
+
+// lanCount: os diretos vem antes dos gateways (netaddr.Ordered).
+func lanCount(channels []string) int {
+	for i, channel := range channels {
+		if strings.HasPrefix(channel, "https://") {
+			return i
+		}
+	}
+	return len(channels)
+}
+
+// reversedBy e o melhor meio por onde p abriu ligacoes ate aqui; "" sem nenhuma.
+func (w *Ways) reversedBy(id string) string {
+	for _, medium := range []string{media.Network, media.P2P, media.Gateway} {
+		if w.Reverse.Has(id, medium) {
+			return medium
+		}
+	}
+	return ""
+}
+
+// reversed usa uma das ligacoes que p abriu ate aqui.
+func (w *Ways) reversed(p model.Pairing, medium string) (*sealed.Line, error) {
+	return w.Lines.To(p, "reverse "+medium, func(ctx context.Context) (net.Conn, error) {
+		stream, err := w.Reverse.Dial(ctx, p.ID, medium)
+		if err != nil {
+			return nil, err
+		}
+		return sealed.Stream(stream), nil
+	})
+}
 
 const (
 	sealedPort = "443"

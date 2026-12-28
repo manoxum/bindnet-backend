@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"time"
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
@@ -27,6 +28,22 @@ type discoveredPeer struct {
 	Gateway       string   `json:"gateway,omitempty"`
 	Version       string   `json:"version,omitempty"`
 	MinCompatible string   `json:"minCompatible,omitempty"`
+}
+
+// Announced da os Bindnets atras de um NAT que se anunciaram a este (ligado no
+// arranque): a busca nao lhes chega.
+var Announced = func() []Announcement { return nil }
+
+// Announcement e o que um deles disse de si, e o canal por onde se lhe responde.
+type Announcement struct{ Address, NodeName, Fingerprint, Version, MinCompatible string }
+
+func announced() []discoveredPeer {
+	var found []discoveredPeer
+	for _, one := range Announced() {
+		found = append(found, discoveredPeer{Address: one.Address, NodeName: one.NodeName, Fingerprint: one.Fingerprint, Version: one.Version, MinCompatible: one.MinCompatible,
+			Source: "announced", LastSeenAt: time.Now().Format(time.RFC3339)})
+	}
+	return found
 }
 
 func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, worker *workerapi.Client, audit *audit.Client) {
@@ -64,6 +81,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, w
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+		peers = append(peers, announced()...)
 		if err := replaceDiscoveredPeers(r.Context(), db, peers); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

@@ -34,6 +34,11 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		// saem do nginx e do DNS neste ciclo).
 		routes = nil
 	}
+	if receiving {
+		if routes, err = s.withReversed(ctx, routes); err != nil {
+			return err
+		}
+	}
 	existing, err := tunnels.List(ctx, s.db)
 	if err != nil {
 		return err

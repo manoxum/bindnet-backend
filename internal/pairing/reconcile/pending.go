@@ -51,6 +51,7 @@ func (s *Reconciler) syncConfirming(ctx context.Context, p model.Pairing, channe
 	if err != nil || remote.Fingerprint != p.PeerFingerprint {
 		return false // ate ao prazo, volta-se a tentar
 	}
+	s.Reach.Seen(p.ID, remote.Seen)
 	if slices.Contains([]string{model.StateCancelledLocal, model.StateCancelledRemote, model.StateRevokedLocal, model.StateRevokedRemote}, remote.State) {
 		return s.end(ctx, p, model.StateCancelledRemote, "")
 	}

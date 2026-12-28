@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"time"
 
@@ -112,3 +113,26 @@ func (w *Ways) Modern(ctx context.Context, p model.Pairing) (bool, error) {
 	}
 	return false, last
 }
+
+// Path e um caminho ate a API e aos servicos do outro no.
+type Path struct {
+	Base   string
+	Medium string
+	Over   http.RoundTripper
+	// Opened: por uma ligacao que o outro no abriu ate este.
+	Opened bool
+	line   *sealed.Line
+	missed func()
+}
+
+// Missed lembra que por aqui nao houve resposta: por um bocado, fica para o fim.
+func (p Path) Missed() {
+	if p.missed != nil {
+		p.missed()
+	}
+}
+
+// Dial abre uma ligacao so para quem a pede.
+func (p Path) Dial(ctx context.Context) (net.Conn, error) { return p.line.Dial(ctx) }
+
+const base = "https://" + netaddr.DirectDomain + "/_bindnet/pairing"

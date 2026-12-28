@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -21,6 +22,9 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
 	channel := netaddr.NormalizeChannel(address)
+	if netaddr.P2PAddress(channel) {
+		return model.Pairing{}, netaddr.ErrInternetAddress
+	}
 	if channel == "" {
 		return model.Pairing{}, errors.New("use host:porta (rede) ou o endereço do gateway Pangolin (https://dominio)")
 	}
@@ -61,6 +65,9 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 	p.Handshake.Commitment = signing.Commitment(p.ID, mine)
 	peer, err := s.sendRequest(ctx, p, me, terms)
 	if err != nil {
+		if netaddr.OnInternet(channel) && protocol.PeerStatus(err) == 0 {
+			return model.Pairing{}, fmt.Errorf("%w (%v)", netaddr.ErrInternetAddress, err)
+		}
 		return model.Pairing{}, err
 	}
 	if !protocol.FingerprintPattern.MatchString(peer.Fingerprint) {

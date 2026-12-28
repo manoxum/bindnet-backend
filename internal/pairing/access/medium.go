@@ -50,8 +50,8 @@ func mediumFrom(address string) string {
 // (""); de um computador so traz a internet direta, e e a ele que se pergunta
 // se o esta a fazer. Nenhum cabecalho do pedido o pode dizer.
 func (s *Gate) Medium(ctx context.Context, r *http.Request, p model.Pairing) string {
-	if s.tunnelled(r, r.Header.Get(headerOriginalIP)) {
-		return media.Gateway
+	if medium := s.tunnelled(r, r.Header.Get(headerOriginalIP)); medium != "" {
+		return medium
 	}
 	return s.arrivedBy(ctx, p, mediumOf(r))
 }
@@ -82,8 +82,8 @@ func (s *Gate) arrivedBy(ctx context.Context, p model.Pairing, seen string) stri
 // por quem provou ter um emparelhamento; sem token valido, o pedido vai ser
 // recusado de qualquer maneira.
 func (s *Gate) mediumFor(ctx context.Context, r *http.Request, shown credential) string {
-	if s.tunnelled(r, r.Header.Get(headerOriginalIP)) {
-		return media.Gateway
+	if medium := s.tunnelled(r, r.Header.Get(headerOriginalIP)); medium != "" {
+		return medium
 	}
 	medium := mediumOf(r)
 	if medium != "" && medium != bridged {
@@ -113,10 +113,11 @@ const headerChannel = "X-Bindnet-Channel"
 // gateway, por isso de um celular trazido pelo agente quer-se o meio certo: sem o
 // agente responder e "", que quem chama recusa.
 func (s *Gate) PeerMedium(ctx context.Context, r *http.Request, p model.Pairing) string {
+	if medium := s.tunnelled(r, protocol.RequestSource(r)); medium != "" {
+		return medium
+	}
 	ip := net.ParseIP(protocol.RequestSource(r))
 	switch {
-	case s.tunnelled(r, protocol.RequestSource(r)):
-		return media.Gateway
 	case ip == nil || r.Header.Get(headerChannel) != "direct":
 		return media.Gateway // tambem quando o nginx nao disse por onde entrou
 	case netaddr.IsHostOwn(ip) || media.Bridge(ip.String()):
