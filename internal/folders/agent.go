@@ -39,6 +39,8 @@ type AgentView struct {
 	Folders []AgentFolder `json:"folders"`
 	Calls   []Call        `json:"calls"`
 	Choose  int64         `json:"choose"`
+	// ChooseFor: a escolha e de onde aparece a pasta desta partilha.
+	ChooseFor string `json:"chooseFor,omitempty"`
 }
 
 func (s *Service) agentView(ctx context.Context) (AgentView, error) {
@@ -58,7 +60,7 @@ func (s *Service) agentView(ctx context.Context) (AgentView, error) {
 		view.Calls = append(view.Calls, Call{folder, ticket})
 	}
 	s.mu.Lock()
-	view.Choose = s.choose
+	view.Choose, view.ChooseFor = s.choose, s.chooseFor
 	s.mu.Unlock()
 	sort.Slice(view.Calls, func(i, j int) bool { return view.Calls[i].Ticket < view.Calls[j].Ticket })
 	raw, err := json.Marshal(view)
@@ -122,12 +124,12 @@ func (s *Service) Status() json.RawMessage {
 
 // Choose pede ao programa que abra a escolha de uma pasta: so no computador se
 // ve o disco.
-func (s *Service) Choose() bool {
+func (s *Service) Choose(share string) bool {
 	if !s.present() {
 		return false
 	}
 	s.mu.Lock()
-	s.choose = time.Now().UnixMilli()
+	s.choose, s.chooseFor = time.Now().UnixMilli(), share
 	s.mu.Unlock()
 	s.wake()
 	return true

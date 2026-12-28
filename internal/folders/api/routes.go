@@ -83,7 +83,12 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *folders.Se
 		reply(w, f, err)
 	})
 	session("POST /api/folders/choose", func(w http.ResponseWriter, r *http.Request) {
-		if !s.Choose() {
+		share := r.URL.Query().Get("place")
+		if len(share) > 64 {
+			http.Error(w, "partilha inválida", http.StatusBadRequest)
+			return
+		}
+		if !s.Choose(share) {
 			http.Error(w, "abra o programa Bindnet neste computador e entre na sessão", http.StatusConflict)
 			return
 		}

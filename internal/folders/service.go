@@ -41,6 +41,8 @@ type Service struct {
 	polls   int       // pedidos do programa a espera agora
 	pollAt  time.Time // fim do ultimo
 	choose  int64     // o painel pediu para se escolher uma pasta no computador
+	// chooseFor: a partilha cujo sitio se escolhe; vazio e partilhar uma pasta nova.
+	chooseFor string
 }
 
 // NewService monta as pastas partilhadas.
