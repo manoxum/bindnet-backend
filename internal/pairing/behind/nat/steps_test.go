@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/store"
 )
@@ -72,4 +73,46 @@ func agree(t *testing.T, from, to *side, address, offered, wanted string) string
 		t.Fatalf("%s e %s", mine.State, theirs.State)
 	}
 	return issued.ID
+}
+
+func pairOver(t *testing.T, a, b *side, id string) {
+	t.Helper()
+	ctx := context.Background()
+	if a.Meet.Up(id) || b.Meet.Up(id) {
+		t.Fatal("ligou-se antes de as pessoas confirmarem")
+	}
+	if _, err := b.Actions.Accept(ctx, id, terms("app.b.bnet.com")); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "a nao soube da aceitacao", func() bool { return state(t, a, id).State == model.StateConfirming })
+	if code := state(t, a, id).Handshake.Code; code == "" || code != state(t, b, id).Handshake.Code {
+		t.Fatal("codigos diferentes")
+	}
+	for _, s := range []*side{a, b} {
+		if _, err := s.Actions.Confirm(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked(t, a, b, id)
+}
+
+func linked(t *testing.T, a, b *side, id string) {
+	t.Helper()
+	ctx := context.Background()
+	until(t, "a ligacao direta nao ficou pronta", func() bool { return a.Meet.Up(id) && b.Meet.Up(id) })
+	pa, pb := state(t, a, id), state(t, b, id)
+	if status := ask(t, a, pa, "app.b.bnet.com"); status != http.StatusOK || b.medium != media.P2P {
+		t.Fatal("a nao usa o servico de b", status, b.medium)
+	}
+	if status := ask(t, b, pb, "flowcore.a.bnet.com"); status != http.StatusOK || a.medium != media.P2P {
+		t.Fatal("b nao usa o servico de a", status, a.medium)
+	}
+	if status := ask(t, a, pa, "outro.b.bnet.com"); status != http.StatusForbidden {
+		t.Fatal("a usou um servico que b nao ofereceu", status)
+	}
+	a.Reconciler.SyncOnce(ctx)
+	b.Reconciler.SyncOnce(ctx)
+	if failed := state(t, a, id).LastError + state(t, b, id).LastError; failed != "" {
+		t.Fatal(failed)
+	}
 }

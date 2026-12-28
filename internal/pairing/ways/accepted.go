@@ -42,8 +42,8 @@ func (w *Ways) accepts(ctx context.Context, id string) (func(string) bool, error
 		known = all
 	}
 	list, said := known[id]
-	return func(medium string) bool {
-		if !said || medium == media.P2P { // na direta decide quem a abre: tem de a aceitar os dois
+	return func(medium string) bool { // na direta quem a abre confere tambem o que este aceita
+		if !said {
 			return true
 		}
 		if medium == media.Network {

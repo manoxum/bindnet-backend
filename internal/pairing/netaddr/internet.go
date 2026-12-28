@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// ErrInternetAddress: o «Endereço P2P» parece-se com o da rede, mas por ele so se encontram
-// dois agentes ja apresentados; a API de emparelhamento nunca la responde.
-var ErrInternetAddress = errors.New("este é um endereço de internet (como o «Endereço P2P»), e por ele não se pode pedir o emparelhamento. " +
-	"Escreva o endereço https:// do gateway do outro Bindnet, que ele mostra em Bindnets, na sua própria página; na mesma rede, escreva o IP local e a porta dele, por exemplo 192.168.1.20:8531")
+// ErrInternetAddress: num IP publico so atende um servidor aberto de proposito; o «Endereço
+// P2P» procura-se de outra maneira (ver meet).
+var ErrInternetAddress = errors.New("nesse endereço de internet não responde nenhum Bindnet. " +
+	"Se o outro computador mostrar um «Endereço P2P», copie-o tal como lá está, com a porta; também serve o endereço https:// do gateway dele ou, na mesma rede, o IP local e a porta, por exemplo 192.168.1.20:8531")
 
 // usualPort e a porta da descoberta de um Bindnet. Com ela, um IP publico pode ser o de
 // um servidor que a pessoa abriu de proposito; com outra, e o endereco P2P.
@@ -33,7 +33,7 @@ func OnInternet(channel string) bool {
 	return ip.IsGlobalUnicast() && !ip.IsPrivate() && !carrier.Contains(ip)
 }
 
-// P2PAddress: o canal e o endereco que um agente mostra a internet, e nao o de um Bindnet.
+// P2PAddress: o canal e o endereco que um computador mostra a internet (o do STUN), e nao o de um Bindnet.
 func P2PAddress(channel string) bool {
 	return OnInternet(channel) && !strings.HasSuffix(channel, ":"+usualPort)
 }

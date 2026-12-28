@@ -1,6 +1,7 @@
 package stun
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"net/http"
@@ -13,8 +14,11 @@ type setting struct {
 	Server string `json:"server"`
 }
 
+// Address diz por que endereco e porta a internet ve este computador ("" desligado).
+type Address func(context.Context) (string, error)
+
 // RegisterRoutes liga a escolha do painel (so com sessao); changed acorda o agente.
-func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, aud *audit.Client, changed func()) {
+func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, aud *audit.Client, address Address, changed func()) {
 	const path = "/api/remote-control/stun"
 	reply := func(w http.ResponseWriter, server string, err error) {
 		if err != nil {
@@ -29,14 +33,8 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, a
 		server, err := Load(r.Context(), db)
 		reply(w, server, err)
 	}))
-	finder := &Finder{}
 	mux.HandleFunc("GET "+path+"/address", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
-		server, err := Load(r.Context(), db)
-		if err != nil {
-			reply(w, "", err)
-			return
-		}
-		address, err := finder.Find(r.Context(), server)
+		address, err := address(r.Context())
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return

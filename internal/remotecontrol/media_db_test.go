@@ -46,6 +46,8 @@ func TestMediaPerSession(t *testing.T) {
 
 type pipeDialer struct{ far chan net.Conn }
 
+func (d pipeDialer) Linked(string) bool { return false }
+
 func (d pipeDialer) DialPeer(context.Context, pairing.Pairing, string, string) (io.ReadWriteCloser, error) {
 	near, far := net.Pipe()
 	d.far <- far
@@ -76,7 +78,7 @@ func TestGatewayCarriesTheAgent(t *testing.T) {
 	dialer := pipeDialer{make(chan net.Conn, 1)}
 
 	a.SetStatus(json.RawMessage(`{"nodes":{"` + pairID + `":{"connected":true}}}`))
-	if len(a.unreached(ctx, map[string]attempt{})) != 0 {
+	if len(a.unreached(ctx, pipeDialer{}, map[string]attempt{})) != 0 {
 		t.Fatal("com canal direto não se usa a internet")
 	}
 	a.SetStatus(json.RawMessage(`{"nodes":{"` + pairID + `":{"connected":false}}}`))
@@ -96,7 +98,7 @@ func TestGatewayCarriesTheAgent(t *testing.T) {
 	if _, err := io.ReadFull(far, got); err != nil || string(got) != "ola" {
 		t.Fatalf("%q %v", got, err)
 	}
-	if len(a.unreached(ctx, map[string]attempt{})) != 0 {
+	if len(a.unreached(ctx, pipeDialer{}, map[string]attempt{})) != 0 {
 		t.Fatal("já há uma ligação aberta")
 	}
 	rules.Control = []string{"network"}

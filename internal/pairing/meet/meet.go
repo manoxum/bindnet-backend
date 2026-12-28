@@ -1,0 +1,132 @@
+// Package meet emparelha dois Bindnets que so tem o «Endereço P2P» um do outro, e mantem
+// a ligacao direta entre eles depois disso, sem gateway nenhum.
+//
+// Uma pessoa cola o endereco do outro (meetings.go) e punch abre o caminho; se o NAT do
+// outro lado nao deixar entrar, a outra pessoa cola tambem o deste. Ja ligados, cada um diz
+// quem e, sem o provar (link.go), e por ali so passam os passos de um emparelhamento
+// (serve.go): o pedido aceita-se e o codigo compara-se como em qualquer outro. Emparelhados,
+// a ligacao so se usa depois de o TLS dos dois nos provar quem la esta (bind.go), e o
+// endereco fica guardado para a voltar a abrir (kept.go).
+//
+// Com a «Internet direta» desligada nada disto existe: nem o socket se abre.
+package meet
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+
+	"bindnet/backend/internal/pairing/behind"
+	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/node"
+	"bindnet/backend/internal/pairing/punch"
+)
+
+const (
+	// shownFor: sem ninguem a ver o endereco deixa-se de atender quem nao se espera.
+	shownFor = 90 * time.Second
+	// refresh segura no NAT a porta que se mostrou.
+	refresh  = 20 * time.Second
+	lookEach = time.Second
+	serverAt = 5 * time.Second
+)
+
+// ErrOff: a internet direta esta desligada neste computador.
+var ErrOff = errors.New("a «Internet direta» está desligada neste computador; ligue-a nas definições para usar o endereço P2P")
+
+// Service encontra outros nos pela internet direta.
+type Service struct {
+	*node.Node
+	Behind *behind.Behind
+	// Issue envia o pedido pelo canal address.
+	Issue func(ctx context.Context, address string, extra []string, terms model.Terms) (model.Pairing, error)
+	// Server e o servidor STUN em uso; "" com a internet direta desligada.
+	Server func(context.Context) (string, error)
+	// Listen abre o socket, se puder na porta port, e Resolve da os enderecos do
+	// servidor. So os testes os mudam.
+	Listen  func(port int) (net.PacketConn, error)
+	Resolve func(ctx context.Context, server string) ([]netip.AddrPort, error)
+
+	opening sync.Mutex // um socket de cada vez
+
+	mu       sync.Mutex
+	socket   *punch.Socket
+	server   string
+	own      netip.AddrPort
+	shown    time.Time
+	ready    sync.Once
+	meetings map[string]*meeting
+	links    map[*link]bool
+	kept     kept
+	seeking  map[string]context.CancelFunc // emparelhamentos a voltar a ligar
+	arrivals pace
+}
+
+func listen(port int) (net.PacketConn, error) {
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
+	if err != nil && port != 0 {
+		conn, err = net.ListenUDP("udp4", nil)
+	}
+	return conn, err
+}
+
+// open da o socket, abrindo-o se for preciso, e o servidor em uso.
+func (s *Service) open(ctx context.Context) (*punch.Socket, string, error) {
+	s.defaults()
+	s.opening.Lock()
+	defer s.opening.Unlock()
+	server, err := s.Server(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	if server == "" {
+		return nil, "", ErrOff
+	}
+	s.mu.Lock()
+	socket, port := s.socket, s.kept.Port
+	s.server = server
+	s.mu.Unlock()
+	if socket != nil {
+		return socket, server, nil
+	}
+	conn, err := s.Listen(port)
+	if err != nil {
+		return nil, "", err
+	}
+	socket = &punch.Socket{Listening: s.listening, Known: s.known, Accepted: s.accepted}
+	if err := socket.Start(conn); err != nil {
+		conn.Close()
+		return nil, "", err
+	}
+	s.mu.Lock()
+	s.socket = socket
+	s.mu.Unlock()
+	return socket, server, nil
+}
+
+func (s *Service) show() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.shown = time.Now()
+}
+
+func (s *Service) look(ctx context.Context) (netip.AddrPort, error) {
+	socket, server, err := s.open(ctx)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	servers, err := s.Resolve(ctx, server)
+	if err != nil {
+		return netip.AddrPort{}, err
+	}
+	own, err := socket.Address(ctx, servers[0])
+	if err == nil {
+		s.mu.Lock()
+		s.own = own
+		s.mu.Unlock()
+	}
+	return own, err
+}

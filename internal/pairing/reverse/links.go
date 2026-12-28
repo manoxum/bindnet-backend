@@ -28,8 +28,10 @@ type Link struct {
 	Hello
 	Source string // endereco de onde veio, visto pelo nginx
 	// asked e o emparelhamento por concluir a que serve; vazio num anuncio.
-	asked  string
-	stream io.ReadWriteCloser
+	asked string
+	// met e o nome de uma ligacao pela internet direta (ver met.go).
+	met    string
+	stream io.Closer
 	used   atomic.Bool
 	over   *http.Transport
 	done   chan struct{}
@@ -71,6 +73,9 @@ func (h *Hub) Answer(asked string, hello Hello, stream net.Conn) *Link {
 
 // Name e o nome do canal desta ligacao.
 func (l *Link) Name() string {
+	if l.met != "" {
+		return l.met
+	}
 	if l.asked != "" {
 		return Channel(l.asked)
 	}
@@ -90,7 +95,7 @@ func (h *Hub) keep(l *Link, stream net.Conn) (*Link, bool) {
 	defer h.mu.Unlock()
 	old, same, shown := h.links[name], 0, 0
 	for _, one := range h.links {
-		if one.asked != "" {
+		if one.asked != "" || one.met != "" {
 			continue
 		}
 		if shown++; one.Source == l.Source {
@@ -131,7 +136,7 @@ func (h *Hub) Links() []*Link {
 	defer h.mu.Unlock()
 	found := make([]*Link, 0, len(h.links))
 	for _, l := range h.links {
-		if l.asked == "" {
+		if l.asked == "" && l.met == "" {
 			found = append(found, l)
 		}
 	}

@@ -9,11 +9,13 @@ import (
 	"bindnet/backend/internal/pairing/actions"
 	"bindnet/backend/internal/pairing/behind"
 	"bindnet/backend/internal/pairing/inbound"
+	"bindnet/backend/internal/pairing/meet"
 	"bindnet/backend/internal/pairing/meshssh"
 	"bindnet/backend/internal/pairing/mobile"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/reconcile"
 	"bindnet/backend/internal/pairing/relay"
+	"bindnet/backend/internal/remotecontrol/stun"
 )
 
 // Engine liga os subdominios do emparelhamento sobre o mesmo no.
@@ -27,6 +29,7 @@ type Engine struct {
 	Relay      *relay.Relay
 	SSH        *meshssh.SSH
 	Behind     *behind.Behind
+	Meet       *meet.Service
 }
 
 // New monta o emparelhamento deste no (ver node.New).
@@ -36,8 +39,10 @@ func New(db *sql.DB, caPEM string, onChange func()) *Engine {
 	n.AfterChange(func() { relays.Announce(context.Background()) })
 	reconciler := &reconcile.Reconciler{Node: n, Relay: relays}
 	gate := &access.Gate{Node: n, Relay: relays}
-	return &Engine{Node: n, Actions: &actions.Actions{Node: n}, Reconciler: reconciler, Phones: &mobile.Phones{Node: n}, Relay: relays,
-		Gate: gate, Behind: &behind.Behind{Node: n, Gate: gate}, Inbound: &inbound.Inbound{Node: n, Sync: reconciler, Relay: relays}, SSH: &meshssh.SSH{Node: n}}
+	act, back := &actions.Actions{Node: n}, &behind.Behind{Node: n, Gate: gate}
+	direct := &meet.Service{Node: n, Behind: back, Issue: act.Issue, Server: func(ctx context.Context) (string, error) { return stun.Load(ctx, db) }}
+	return &Engine{Node: n, Actions: act, Meet: direct, Reconciler: reconciler, Phones: &mobile.Phones{Node: n}, Relay: relays,
+		Gate: gate, Behind: back, Inbound: &inbound.Inbound{Node: n, Sync: reconciler, Relay: relays}, SSH: &meshssh.SSH{Node: n}}
 }
 
 // RegisterPeerRoutes regista a API publica entre nos.

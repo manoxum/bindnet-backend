@@ -57,24 +57,24 @@ func (h *Hub) Has(id, medium string) bool {
 }
 
 func (h *Hub) within(at lane, age time.Duration) bool {
-	return len(h.parked[at]) > 0 || time.Since(h.seen[at]) < age
+	return h.wires[at] != nil || len(h.parked[at]) > 0 || time.Since(h.seen[at]) < age
 }
 
 // Within diz se houve ligacoes em espera ha menos de age, por qualquer meio.
 func (h *Hub) Within(id string, age time.Duration) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	for at := range h.wires {
+		if at.id == id {
+			return true
+		}
+	}
 	for at := range h.seen {
 		if at.id == id && h.within(at, age) {
 			return true
 		}
 	}
 	return false
-}
-
-// Keep fecha as que esperam de quem ja nao tem emparelhamento.
-func (h *Hub) Keep(live func(id string) bool) {
-	h.end(func(at lane) bool { return !live(at.id) })
 }
 
 func (h *Hub) end(which func(lane) bool) {
@@ -94,6 +94,9 @@ func (h *Hub) end(which func(lane) bool) {
 // Dial usa uma das ligacoes em espera; sem nenhuma, da um instante a seguinte.
 func (h *Hub) Dial(ctx context.Context, id, medium string) (io.ReadWriteCloser, error) {
 	at := lane{id, medium}
+	if w := h.wire(at); w != nil {
+		return w.Open(ctx)
+	}
 	limit := time.NewTimer(refill)
 	defer limit.Stop()
 	for {

@@ -117,7 +117,14 @@ func (s *Service) StartBehind(ctx context.Context, upstream Locator, version, mi
 	s.e.Behind.Upstream, s.e.Behind.Version, s.e.Behind.MinCompatible = upstream, version, minCompatible
 	s.e.Node.AfterChange(func() { s.e.Behind.Prune(ctx) })
 	go s.e.Behind.Run(ctx)
+	go s.e.Meet.Run(ctx)
 }
+
+// PublicAddress e o «Endereço P2P» deste computador ("" com a internet direta desligada).
+func (s *Service) PublicAddress(ctx context.Context) (string, error) { return s.e.Meet.Address(ctx) }
+
+// Linked diz se ha uma ligacao direta aberta a este no, sem gateway nem agente (ver meet).
+func (s *Service) Linked(id string) bool { return s.e.Meet.Up(id) }
 
 // Announced sao os nos por emparelhar que se anunciaram a este.
 func (s *Service) Announced() []Announcement {

@@ -1,0 +1,123 @@
+// Package punch liga dois computadores pela internet sem ninguem pelo meio, quando cada
+// um sabe o endereco e a porta por onde a internet ve o outro. E um so socket UDP: pergunta
+// ao servidor STUN por onde o veem (o endereco que se mostra), bate a porta do outro para o
+// NAT deste deixar entrar o que de la vier, e leva o QUIC. Se fossem sockets diferentes o
+// NAT dava-lhes portas diferentes, e o endereco mostrado nao servia.
+//
+// Nao sabe nada de emparelhamentos: quem decide o que passa pela ligacao e meet.
+package punch
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"sync"
+	"time"
+
+	"bindnet/backend/internal/remotecontrol/stun"
+
+	"github.com/quic-go/quic-go"
+)
+
+// maxReplies por segundo a quem nao se espera.
+const maxReplies = 20
+
+// Socket atende e procura outros nos. Preenche-se antes de Start.
+type Socket struct {
+	// Listening: agora atende-se tambem quem nao se espera (o endereco esta a vista).
+	Listening func() bool
+	// Known: ja ha emparelhamento com quem esta neste endereco.
+	Known func(netip.AddrPort) bool
+	// Accepted recebe as ligacoes que os outros abrem.
+	Accepted func(*Conn)
+
+	quic   *quic.Transport
+	ctx    context.Context
+	cancel context.CancelFunc
+
+	mu      sync.Mutex
+	targets map[netip.AddrPort]*target
+	asked   map[[stun.IDSize]byte]chan netip.AddrPort
+	replies pace // so o le o ciclo de read
+}
+
+// Start poe o socket a trabalhar sobre conn, que passa a ser dele.
+func (s *Socket) Start(conn net.PacketConn) error {
+	certificate, err := server()
+	if err != nil {
+		return err
+	}
+	s.targets, s.asked, s.replies.burst = map[netip.AddrPort]*target{}, map[[stun.IDSize]byte]chan netip.AddrPort{}, maxReplies
+	s.ctx, s.cancel = context.WithCancel(context.Background())
+	// A quem nao se espera pede-se primeiro que prove o endereco: um falso nao gasta nada.
+	s.quic = &quic.Transport{Conn: conn, VerifySourceAddress: func(from net.Addr) bool { return !s.expected(addrPort(from)) }}
+	listener, err := s.quic.Listen(certificate, config())
+	if err != nil {
+		s.cancel()
+		return err
+	}
+	go s.read()
+	go func() {
+		for {
+			conn, err := listener.Accept(s.ctx)
+			if err != nil {
+				return
+			}
+			if one := (&Conn{conn}); s.expected(one.Remote()) || s.Listening() {
+				go s.Accepted(one)
+			} else {
+				one.Close()
+			}
+		}
+	}()
+	return nil
+}
+
+// Close acaba tudo.
+func (s *Socket) Close() {
+	s.cancel()
+	_ = s.quic.Close()
+	_ = s.quic.Conn.Close()
+}
+
+// Port e a porta deste computador.
+func (s *Socket) Port() int { return int(addrPort(s.quic.Conn.LocalAddr()).Port()) }
+
+func (s *Socket) expected(from netip.AddrPort) bool {
+	s.mu.Lock()
+	seeking := s.targets[from] != nil
+	s.mu.Unlock()
+	return seeking || s.Known(from)
+}
+
+func (s *Socket) read() {
+	packet := make([]byte, 1500)
+	for {
+		size, from, err := s.quic.ReadNonQUICPacket(s.ctx, packet)
+		if err != nil {
+			if s.ctx.Err() != nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+			continue
+		}
+		if k, ok := readKnock(packet[:size]); ok {
+			s.knocked(addrPort(from), k)
+		} else if id, ok := stun.AnswerID(packet[:size]); ok {
+			s.answered(id, packet[:size])
+		}
+	}
+}
+
+func (s *Socket) send(packet []byte, to netip.AddrPort) {
+	_, _ = s.quic.WriteTo(packet, net.UDPAddrFromAddrPort(to))
+}
+
+func addrPort(address net.Addr) netip.AddrPort {
+	udp, ok := address.(*net.UDPAddr)
+	if !ok {
+		return netip.AddrPort{}
+	}
+	at := udp.AddrPort()
+	return netip.AddrPortFrom(at.Addr().Unmap(), at.Port())
+}

@@ -26,6 +26,7 @@ type Pairings interface {
 	SignedLive(r *http.Request, id string, body []byte) (pairing.Pairing, error)
 	RefuseEnded(w http.ResponseWriter, r *http.Request, id string, status int)
 	DialPeer(ctx context.Context, p pairing.Pairing, suffix, name string) (io.ReadWriteCloser, error)
+	Linked(id string) bool
 	DirectServices(ctx context.Context) (map[string]bool, error)
 	Carry(p pairing.Pairing, host string, r *http.Request) (*http.Response, error)
 	Tunnels() *pairing.Tunnels

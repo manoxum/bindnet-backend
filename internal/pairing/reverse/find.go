@@ -21,6 +21,11 @@ func (h *Hub) For(p model.Pairing) string {
 	if asked := Channel(p.ID); h.At(asked) != nil {
 		return asked
 	}
+	for _, channel := range p.Channels {
+		if l := h.At(channel); l != nil && l.met != "" {
+			return channel
+		}
+	}
 	if p.PeerFingerprint == "" {
 		return ""
 	}

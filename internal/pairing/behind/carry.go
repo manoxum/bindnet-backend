@@ -8,9 +8,9 @@ import (
 	"bindnet/backend/internal/pairing/model"
 )
 
-// carry leva a ligacao ao canal direto deste no. O nginx pede la o token como a qualquer
+// Carry leva a ligacao ao canal direto deste no. O nginx pede la o token como a qualquer
 // outra, e ela conta pelo meio por onde se abriu. Retirado um servico, fecha-se e abre-se outra.
-func (s *Behind) carry(ctx context.Context, p model.Pairing, stream io.ReadWriteCloser, medium string) {
+func (s *Behind) Carry(ctx context.Context, p model.Pairing, stream io.ReadWriteCloser, medium string) {
 	edge, err := s.Tunnels.JoinBy(ctx, p.ID, medium)
 	if err != nil || edge == nil {
 		stream.Close()

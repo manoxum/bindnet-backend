@@ -1,0 +1,136 @@
+package meet
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+
+	"bindnet/backend/internal/agentlink"
+	"bindnet/backend/internal/pairing/behind"
+	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/sealed"
+)
+
+const (
+	prefix  = "/_bindnet/pairing"
+	maxBody = 64 << 10
+	// maxAtOnce pedidos de quem ainda nao provou nada.
+	maxAtOnce = 6
+)
+
+// introductions apresentam os agentes dos dois computadores, com pedidos assinados.
+var introductions = regexp.MustCompile(`^/[0-9a-f-]{36}/(agent|services)$`)
+
+// serve atende os fios que o outro lado abre.
+func (s *Service) serve(l *link) {
+	handler, turns := s.handler(l), make(chan struct{}, maxAtOnce)
+	for {
+		stream, err := l.conn.Accept(context.Background())
+		if err != nil {
+			return
+		}
+		s.mu.Lock()
+		proved := l.wire != nil
+		s.mu.Unlock()
+		if !proved {
+			select {
+			case turns <- struct{}{}:
+			default:
+				stream.Close()
+				continue
+			}
+		}
+		go func() {
+			if !proved {
+				defer func() { <-turns }()
+			}
+			behind.Serve(context.Background(), stream, handler)
+		}()
+	}
+}
+
+func (s *Service) handler(l *link) http.Handler {
+	steps := s.Behind.Steps("", "")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, _ := strings.CutPrefix(r.URL.Path, prefix)
+		switch {
+		case r.Method == http.MethodPost && path == "/inbox":
+			s.inbox(l, steps, w, r)
+		case r.Method == http.MethodGet && strings.HasSuffix(path, sealed.Suffix):
+			s.wired(l, w, r, path)
+		case r.Method == http.MethodGet && introductions.MatchString(path):
+			s.Behind.Forward(w, r, path, "")
+		default:
+			steps.ServeHTTP(w, r)
+		}
+	})
+}
+
+// inbox entrega um pedido de emparelhamento e lembra-se de que a resposta vai por aqui.
+func (s *Service) inbox(l *link, steps http.Handler, w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	var request struct {
+		ID          string `json:"id"`
+		Fingerprint string `json:"fingerprint"`
+	}
+	if err != nil || json.Unmarshal(body, &request) != nil || request.Fingerprint != l.peer.Fingerprint {
+		http.Error(w, "pedido inválido", http.StatusBadRequest)
+		return
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	said := &status{ResponseWriter: w}
+	steps.ServeHTTP(said, r)
+	if said.code != 0 && said.code != http.StatusOK {
+		return
+	}
+	s.Ways.Reverse.Asked(request.ID, l.over)
+	at := l.conn.Remote().Addr()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, m := range s.meetings {
+		if m.at.Addr() == at && (m.State == Seeking || m.State == Received) {
+			m.PeerName, m.PairingID = l.peer.NodeName, request.ID
+			m.end(Received, "")
+		}
+	}
+}
+
+type status struct {
+	http.ResponseWriter
+	code int
+}
+
+func (s *status) WriteHeader(code int) {
+	s.code = code
+	s.ResponseWriter.WriteHeader(code)
+}
+
+// wired leva um fio de um no emparelhado ao canal direto deste, onde tudo pede o token. O
+// pedido vem assinado, e conta como internet direta.
+func (s *Service) wired(l *link, w http.ResponseWriter, r *http.Request, path string) {
+	inner := r.Clone(r.Context())
+	inner.URL.Path = "/api/mesh/pairing" + path
+	id := strings.Trim(strings.TrimSuffix(path, sealed.Suffix), "/")
+	p, err := s.SignedLive(inner, id, nil)
+	switch {
+	case err != nil:
+		s.RefuseEnded(w, inner, id, http.StatusUnauthorized)
+		http.Error(w, "pedido não autorizado", http.StatusUnauthorized)
+		return
+	case p.Mobile || p.PeerFingerprint != l.peer.Fingerprint || !strings.EqualFold(r.Header.Get("Upgrade"), sealed.Upgrade):
+		http.Error(w, "pedido inválido", http.StatusBadRequest)
+		return
+	case !s.allowed(r.Context(), p.ID):
+		http.Error(w, "este computador não aceita a internet direta", http.StatusForbidden)
+		return
+	}
+	stream, err := agentlink.SwitchTo(w, sealed.Upgrade)
+	if err != nil {
+		return
+	}
+	s.Behind.Carry(context.Background(), p, stream, media.P2P)
+}

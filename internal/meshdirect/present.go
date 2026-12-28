@@ -13,7 +13,7 @@ import (
 )
 
 // Os dois agentes so se encontram depois de apresentados, e quem os apresenta e
-// o gateway de um deles: uma ligacao curta, que os agentes nao deixam levar
+// o gateway de um deles, ou a ligacao que os dois backends ja tenham (pairing/meet): uma ligacao curta, que os agentes nao deixam levar
 // servicos. Fecha-se quando ja ha canal direto.
 
 // introduce e a rota da apresentacao; um no antigo responde 404.
@@ -114,7 +114,7 @@ func (s *Service) look(ctx context.Context, tries map[string]attempt) {
 		s.mu.Lock()
 		wanted := time.Since(s.wanted[p.ID]) < wantedFor
 		s.mu.Unlock()
-		if p.PeerGateway == "" || callable && !wanted || !s.usable(ctx, p) || s.bridges.Has(p.ID+"in") || s.bridges.Has(p.ID+"out") || !tries[p.ID].due(time.Now()) {
+		if p.PeerGateway == "" && !s.pairings.Linked(p.ID) || callable && !wanted || !s.usable(ctx, p) || s.bridges.Has(p.ID+"in") || s.bridges.Has(p.ID+"out") || !tries[p.ID].due(time.Now()) {
 			continue
 		}
 		tries[p.ID] = attempt{time.Now(), tries[p.ID].misses + 1}

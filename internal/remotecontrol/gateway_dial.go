@@ -21,9 +21,10 @@ const (
 	maxBackoff  = 3
 )
 
-// Dialer abre uma ligacao de bytes ao outro no pelo gateway dele.
+// Dialer abre uma ligacao de bytes ao outro no pelo gateway dele, ou pela ligacao direta.
 type Dialer interface {
 	DialPeer(ctx context.Context, p pairing.Pairing, suffix, name string) (io.ReadWriteCloser, error)
+	Linked(id string) bool
 }
 
 // RunGateway procura pela internet os computadores que nenhum canal
@@ -32,7 +33,7 @@ type Dialer interface {
 func (s *Service) RunGateway(ctx context.Context, dialer Dialer, interval time.Duration) {
 	pace := map[string]attempt{}
 	for {
-		for _, c := range s.unreached(ctx, pace) {
+		for _, c := range s.unreached(ctx, dialer, pace) {
 			if due(pace, c, time.Now()) {
 				go s.reach(ctx, dialer, c.pairing)
 			}
@@ -71,7 +72,7 @@ func due(pace map[string]attempt, c candidate, now time.Time) bool {
 // unreached lista os computadores que o gateway pode apresentar, com gateway
 // conhecido e sem nenhum canal, segundo o agente. Quem ja tem um canal que nao
 // e o do gateway volta a contar do zero.
-func (s *Service) unreached(ctx context.Context, pace map[string]attempt) []candidate {
+func (s *Service) unreached(ctx context.Context, dialer Dialer, pace map[string]attempt) []candidate {
 	var seen struct {
 		Nodes map[string]struct {
 			Connected bool `json:"connected"`
@@ -97,7 +98,7 @@ func (s *Service) unreached(ctx context.Context, pace map[string]attempt) []cand
 			}
 		}
 		open := s.bridges.Has(id+"in") || s.bridges.Has(id+"out")
-		if !known || status.Connected || open || e.pairing.Mobile || e.pairing.PeerGateway == "" {
+		if !known || status.Connected || open || e.pairing.Mobile || e.pairing.PeerGateway == "" && !dialer.Linked(id) {
 			continue
 		}
 		if level := s.presentation(ctx, id); level.open {

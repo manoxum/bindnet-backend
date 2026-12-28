@@ -79,7 +79,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 	registerGuests(mux, admin, s, aud)
 	registerMedia(mux, admin, s, pairings, aud)
 	registerGateway(mux, s, pairings)
-	stun.RegisterRoutes(mux, admin, s.db, aud, s.wake)
+	stun.RegisterRoutes(mux, admin, s.db, aud, pairings.PublicAddress, s.wake)
 	registerEndAll(mux, admin, s, aud)
 	history.RegisterRoutes(mux, admin, s.history, aud)
 	registerAgent(mux, admin, s)

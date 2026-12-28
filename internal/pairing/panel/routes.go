@@ -24,6 +24,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, e *engine.Eng
 	mobile.RegisterRoutes(mux, admin, e.Phones)
 	mobile.RegisterSearchRoutes(mux, admin, e.Phones, aud)
 	registerPairingRoutes(mux, admin, e, record)
+	registerMeetingRoutes(mux, admin, e)
 	registerChannelRoutes(mux, admin, e, record)
 	registerEndRoutes(mux, admin, e, record)
 	e.RegisterPeerRoutes(mux)

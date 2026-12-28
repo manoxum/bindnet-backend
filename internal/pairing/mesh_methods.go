@@ -54,8 +54,11 @@ func (s *Service) MediaChanged(p Pairing) {
 	}
 }
 
-// DialPeer abre uma ligacao de bytes ao outro no pelo gateway dele.
+// DialPeer abre uma ligacao de bytes ao outro no pela ligacao direta, ou pelo gateway dele.
 func (s *Service) DialPeer(ctx context.Context, p Pairing, suffix, name string) (io.ReadWriteCloser, error) {
+	if s.Linked(p.ID) || p.PeerGateway == "" {
+		return s.e.Meet.Dial(ctx, p, suffix, name)
+	}
 	return protocol.Upgrade(ctx, p.PeerGateway, s.e.Node.PanelPort, p, suffix, name, 15*time.Second)
 }
 

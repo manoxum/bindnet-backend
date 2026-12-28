@@ -2,13 +2,11 @@ package actions
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
-	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/protocol"
 )
 
@@ -29,12 +27,5 @@ func TestRequestCarriesOnlyOneReturnPath(t *testing.T) {
 	viaGateway := requestFor(context.Background(), p, me, model.Terms{Consume: true}, "https://b.exemplo.com")
 	if len(viaGateway.Channels) != 0 || viaGateway.Gateway != me.Gateway {
 		t.Fatalf("pedido pelo gateway leva %v e gateway %q; devia levar so o gateway proprio", viaGateway.Channels, viaGateway.Gateway)
-	}
-}
-
-// O endereco P2P e recusado antes de se ligar a alguem, e diz-se o que escrever.
-func TestTheP2PAddressIsNotForPairing(t *testing.T) {
-	if _, err := (&Actions{Node: &node.Node{}}).Issue(context.Background(), "203.0.113.7:41822", nil, model.Terms{}); !errors.Is(err, netaddr.ErrInternetAddress) {
-		t.Fatal(err)
 	}
 }

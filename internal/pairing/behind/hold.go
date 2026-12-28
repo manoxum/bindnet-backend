@@ -89,7 +89,7 @@ func (s *Behind) hold(ctx context.Context, p model.Pairing) {
 		return
 	}
 	s.fill(ctx, p) // a seguinte abre-se ja, sem esperar pelo ciclo
-	s.carry(ctx, p, stream, medium)
+	s.Carry(ctx, p, stream, medium)
 }
 
 // open liga ao outro no pelo melhor caminho (rede local, internet direta, gateway) e por
