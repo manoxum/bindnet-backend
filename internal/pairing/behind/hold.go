@@ -5,23 +5,29 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/store"
 	"bindnet/backend/internal/pairing/ways"
 )
 
-var errNoWay = errors.New("nenhum caminho até ao outro Bindnet responde")
+var (
+	errNoWay = errors.New("nenhum caminho até ao outro Bindnet responde")
+	errEarly = errors.New("à espera de ver se o outro Bindnet liga para cá")
+)
 
 // keep mantem ligacoes em espera nos nos que nao conseguem ligar para ca.
 func (s *Behind) keep(ctx context.Context) {
 	for {
 		if all, err := store.List(ctx, s.DB); err == nil {
+			s.prune(all)
 			for _, p := range all {
 				if p.Live(time.Now()) {
 					s.fill(ctx, p)
@@ -95,22 +101,42 @@ func (s *Behind) open(ctx context.Context, p model.Pairing) (io.ReadWriteCloser,
 		if path.Opened {
 			continue // e o outro que nos abriu esse
 		}
-		stream, err := s.through(ctx, p, path)
+		if path.Medium == media.Network && !s.Reach.Behind(p.ID) && !node.Settled() {
+			return nil, "", errEarly // na mesma rede ele costuma chegar ca sozinho
+		}
+		stream, remote, err := s.through(ctx, p, path)
 		if err == nil {
-			return stream, path.Medium, nil
+			return stream, mediumOf(path.Medium, remote), nil
 		}
 		last = err
 	}
 	return nil, "", last
 }
 
-func (s *Behind) through(ctx context.Context, p model.Pairing, path ways.Path) (io.ReadWriteCloser, error) {
+func (s *Behind) through(ctx context.Context, p model.Pairing, path ways.Path) (io.ReadWriteCloser, string, error) {
 	dialing, cancel := context.WithTimeout(ctx, openWait)
 	defer cancel()
 	conn, err := path.Dial(dialing)
 	if err != nil {
 		path.Missed()
-		return nil, err
+		return nil, "", err
 	}
-	return protocol.UpgradeOver(ctx, conn, p, reversePath, reverseName, openWait)
+	remote := ""
+	if address := conn.RemoteAddr(); address != nil {
+		remote, _, _ = net.SplitHostPort(address.String())
+	}
+	stream, err := protocol.UpgradeOver(ctx, conn, p, reversePath, reverseName, openWait)
+	return stream, remote, err
+}
+
+// mediumOf: um endereco publico (um router com portas abertas) nao e rede local, e conta
+// como o meio mais aberto.
+func mediumOf(medium, remote string) string {
+	switch {
+	case medium == media.P2P || medium == media.Gateway:
+		return medium
+	case media.Local(remote):
+		return media.Network // um cabo tambem e rede local
+	}
+	return media.Gateway
 }

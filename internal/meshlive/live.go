@@ -1,9 +1,8 @@
 // Package meshlive leva a um servico deste no os pedidos que ficam abertos
 // (WebSocket, eventos) de um no ou celular emparelhado, e corta-os mal o acesso acaba.
 //
-// Os outros pedidos vao direitos do nginx ao servico. Estes passam por aqui porque o
-// nginx nao fecha uma ligacao aberta quando se retira o servico, o meio ou o
-// emparelhamento.
+// Os outros pedidos vao direitos do nginx ao servico. Estes passam por aqui porque o nginx
+// nao fecha uma ligacao aberta quando se retira o servico, o meio ou o emparelhamento.
 package meshlive
 
 import (
@@ -21,13 +20,13 @@ import (
 
 	"bindnet/backend/internal/meshtunnel/entrances"
 	"bindnet/backend/internal/pairing"
-	"bindnet/backend/internal/pairing/ways"
+	"bindnet/backend/internal/platform/config"
 )
 
-// maxPerPeer limita as ligacoes abertas de um par.
-const maxPerPeer = 256
+// Edge e o nginx deste no, com todos os sites. Variavel so para os testes.
+var Edge = config.EdgeAddress()
 
-// Pairings e o que se pergunta aos emparelhamentos.
+const maxPerPeer = 256 // ligacoes abertas de um par
 type Pairings interface {
 	Admit(ctx context.Context, r *http.Request) (pairing.Held, bool)
 	Holds(ctx context.Context, h pairing.Held) (bool, error)
@@ -67,7 +66,7 @@ func toEdge() *http.Transport {
 	return &http.Transport{
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			_, port, _ := net.SplitHostPort(address)
-			host, tlsPort, _ := net.SplitHostPort(ways.Edge)
+			host, tlsPort, _ := net.SplitHostPort(Edge)
 			if port == "443" {
 				port = tlsPort
 			}

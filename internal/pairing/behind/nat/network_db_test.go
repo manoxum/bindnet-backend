@@ -51,6 +51,7 @@ func TestTwoNodesWithANATBetweenThem(t *testing.T) {
 			if _, err := a.Actions.End(ctx, id); err != nil {
 				t.Fatal(err)
 			}
+			until(t, "as ligacoes de quem foi revogado ficaram", func() bool { return !a.Node.Ways.Reverse.Within(id, time.Hour) })
 			if got := state(t, b, id).State; got != model.StateRevokedRemote {
 				t.Fatal("b nao soube da revogacao", got)
 			}

@@ -106,10 +106,16 @@ func (s *Service) RequestMedium(ctx context.Context, r *http.Request, p Pairing)
 	return s.e.Gate.PeerMedium(ctx, r, p)
 }
 
+// Tunnelled diz se um pedido a API entre nos chegou por dentro de um fio (ver ways.Tunnels).
+func (s *Service) Tunnelled(r *http.Request) bool {
+	return s.e.Node.Tunnels.Medium(protocol.RequestSource(r), r.Header.Get("X-Original-Port")) != ""
+}
+
 // StartBehind mostra este no aos Bindnets que upstream encontrar acima dele, e mantem
 // ligacoes abertas nos que nao conseguem ligar para ca (ver behind).
 func (s *Service) StartBehind(ctx context.Context, upstream Locator, version, minCompatible string) {
 	s.e.Behind.Upstream, s.e.Behind.Version, s.e.Behind.MinCompatible = upstream, version, minCompatible
+	s.e.Node.AfterChange(func() { s.e.Behind.Prune(ctx) })
 	go s.e.Behind.Run(ctx)
 }
 

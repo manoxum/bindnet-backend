@@ -14,8 +14,7 @@ import (
 )
 
 const (
-	// Wait e o tempo que a rede local tem, no total, para responder. Passa de um
-	// segundo para sobreviver a perda do primeiro pacote (repete-se ao fim de 1 s).
+	// Wait e o tempo da rede local para responder: sobrevive a perda do primeiro pacote.
 	Wait = 1300 * time.Millisecond
 	// quarantine: um endereco que falhou fica este tempo para o fim da lista.
 	quarantine = 30 * time.Second
@@ -41,6 +40,12 @@ func (m *Memory) Worked(channel string) {
 		m.worked = map[string]time.Time{}
 	}
 	m.worked[channel] = time.Now()
+}
+
+// Warm diz se algum destes canais serviu ha pouco.
+func (m *Memory) Warm(channels []string) bool {
+	known, _ := m.warmFirst(channels)
+	return known != ""
 }
 
 func (m *Memory) warmFirst(channels []string) (known string, rest []string) {

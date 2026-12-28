@@ -24,6 +24,7 @@ import (
 	"bindnet/backend/internal/meshtunnel/tunnels"
 	"bindnet/backend/internal/meshtunnel/tunnels/neighbours"
 	"bindnet/backend/internal/pairing"
+	projects "bindnet/backend/internal/projects/site"
 )
 
 const (
@@ -38,6 +39,7 @@ const (
 	ipB     = "127.0.1.2"
 	ipC     = "127.0.1.3"
 	refused = "127.0.1.9"
+	project = "ensaio.c.dev" // um projeto em desenvolvimento, nunca oferecido
 )
 
 func root(t *testing.T) string {
@@ -95,7 +97,7 @@ func shown() tls.Certificate {
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: private}
 }
 
-var listenPattern = regexp.MustCompile(`listen (443 ssl|80);`)
+var listenPattern = regexp.MustCompile(`listen (443 ssl|8534 ssl|80);`)
 
 // site adapta so os enderecos: cada nginx fica no seu IP, e o backend neste
 // processo. Tudo o resto e o que o Bindnet grava.
@@ -125,6 +127,8 @@ func TestPrepare(t *testing.T) {
 	site(t, b, ipB, "direct", entrances.RenderDirect(nil, nil, "8090"))
 	caB.issue(t, b, entrances.GatewayCertificateName, entrances.GatewayDomain)
 	site(t, b, ipB, "gateway", entrances.RenderGateway("https://b.example.org", nil, nil, "8531", "8090"))
+	caC.issue(t, c, "projeto", project)
+	site(t, c, ipC, "projeto", projects.Render(projects.Spec{Name: "ensaio", Domain: project, CertPath: "/etc/nginx/ssl/projeto/server.crt", KeyPath: "/etc/nginx/ssl/projeto/server.key", Bridge: ipC, Port: 5173, RelayPort: 9}))
 	caC.issue(t, c, entrances.DirectCertificateName, pairing.DirectDomain)
 	own := []entrances.Name{{Name: service}, {Name: direct}}
 	site(t, c, ipC, "direct", entrances.RenderDirect(own, nil, "8090"))

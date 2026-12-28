@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"bindnet/backend/internal/pairing/netaddr"
@@ -65,6 +66,17 @@ func (r *Reach) Behind(id string) bool {
 	return r.behind[id]
 }
 
+// started: acabado de arrancar, ainda nao se sabe quem liga para ca.
+var started atomic.Int64
+
+func init() { Restarted(0) }
+
+// Settled diz se ja passou tempo que chegasse para o outro no ter ligado.
+func Settled() bool { return time.Since(time.Unix(0, started.Load())) > heardFor }
+
+// Restarted poe este no como acabado de arrancar ha age. So para os testes.
+func Restarted(age time.Duration) { started.Store(time.Now().Add(-age).UnixNano()) }
+
 // heardFor: o outro no pergunta por este de poucos em poucos segundos.
 const heardFor = time.Minute
 
@@ -86,6 +98,14 @@ func ByOpened(ctx context.Context) context.Context { return context.WithValue(ct
 
 // IsByOpened diz se o pedido traz essa marca.
 func IsByOpened(ctx context.Context) bool { return ctx.Value(opened{}) != nil }
+
+// Forget poe o que se sabia deste no como ao arrancar. So para os testes.
+func (r *Reach) Forget(id string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.heard, id)
+	delete(r.behind, id)
+}
 
 // HeardLately diz se isso aconteceu ha pouco.
 func (r *Reach) HeardLately(id string) bool {

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"bindnet/backend/internal/agentlink"
-	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/reverse"
@@ -106,10 +105,7 @@ func (s *Behind) park(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "só por dentro do TLS deste Bindnet", http.StatusForbidden)
 		return
 	}
-	medium := s.Gate.PeerMedium(r.Context(), r, p)
-	if medium != media.P2P && medium != media.Gateway {
-		medium = media.Network // um cabo tambem e rede local
-	}
+	medium := mediumOf(s.Gate.PeerMedium(r.Context(), r, p), protocol.RequestSource(r))
 	stream, err := agentlink.SwitchTo(w, reverseName)
 	if err != nil {
 		return

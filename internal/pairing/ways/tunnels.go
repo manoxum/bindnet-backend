@@ -22,8 +22,9 @@ const (
 	recheckTunnel = 1500 * time.Millisecond
 )
 
-// Edge e o nginx deste no visto do backend. Variavel so para os testes.
-var Edge = config.EdgeAddress()
+// Edge e a porta do nginx deste no para os fios: la so ha o canal direto, que pede o token
+// para tudo. Pela 443 escolhia-se outro site pelo nome. Variavel so para os testes.
+var Edge = config.TunnelAddress()
 
 type tunnel struct {
 	id     string

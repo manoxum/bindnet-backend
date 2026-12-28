@@ -35,6 +35,9 @@ func (w *Ways) Channels(p model.Pairing) []string {
 	case "":
 		return others
 	case media.Network:
+		if w.direct(p, others[:lanCount(others)]) {
+			break
+		}
 		return append([]string{reverse.Channel(p.PeerFingerprint)}, others...)
 	}
 	// O que veio pela internet nao passa a frente da rede local.

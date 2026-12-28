@@ -1,8 +1,12 @@
 package behind
 
 import (
+	"context"
 	"sync"
 	"time"
+
+	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/store"
 )
 
 const (
@@ -65,4 +69,20 @@ func (k *keeper) worked(id string) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	delete(k.rests, id)
+}
+
+// Prune fecha as ligacoes em espera de quem ja nao tem emparelhamento: revogado, apagado ou
+// fora do prazo. Chama-se a cada mudanca, e de segundo a segundo pelos prazos.
+func (s *Behind) Prune(ctx context.Context) {
+	if all, err := store.List(ctx, s.DB); err == nil {
+		s.prune(all)
+	}
+}
+
+func (s *Behind) prune(all []model.Pairing) {
+	live := map[string]bool{}
+	for _, p := range all {
+		live[p.ID] = p.Live(time.Now())
+	}
+	s.Ways.Reverse.Keep(func(id string) bool { return live[id] })
 }

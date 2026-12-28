@@ -103,6 +103,7 @@ func apart(t *testing.T, announces bool) (a, b *side) {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
+	go a.Behind.Run(ctx)
 	go func() { b.Behind.Run(ctx); close(done) }()
 	t.Cleanup(func() {
 		stop()

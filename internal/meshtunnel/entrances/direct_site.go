@@ -6,6 +6,7 @@ import (
 	"bindnet/backend/internal/exposure"
 	"bindnet/backend/internal/meshtunnel/sites"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/platform/config"
 )
 
 // DirectSiteName e o ficheiro do site do canal direto no nginx.
@@ -37,6 +38,8 @@ server {
     listen [::]:80;
     listen 443 ssl;
     listen [::]:443 ssl;
+    # So para os fios que outros nos abrem: nesta porta nao ha mais nenhum site.
+    listen %[10]s ssl;
     ssl_certificate %[4]s;
     ssl_certificate_key %[5]s;
     ssl_protocols TLSv1.3;
@@ -93,5 +96,5 @@ server {
     server_name "~^\d{1,3}(?:\.\d{1,3}){3}$";
 %[8]s    location / { return 404; }
 }
-`, pairing.DirectDomain, hostFromNginx, backendPort, certificate, key, exposure.AuthorizeLocation("$http_x_bindnet_host", "direct"), serviceLocation("direct", names, plain, backendPort), appLocation(backendPort), relayLocation("direct", backendPort))
+`, pairing.DirectDomain, hostFromNginx, backendPort, certificate, key, exposure.AuthorizeLocation("$http_x_bindnet_host", "direct"), serviceLocation("direct", names, plain, backendPort), appLocation(backendPort), relayLocation("direct", backendPort), config.TunnelListen())
 }

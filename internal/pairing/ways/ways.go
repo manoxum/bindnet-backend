@@ -36,6 +36,7 @@ type Ways struct {
 	mu       sync.Mutex
 	accepted map[string][]string
 	readAt   time.Time
+	probed   map[string]time.Time
 	usedAt   time.Time // ultimo pedido a um servico (ver Watch)
 	network  string
 }
@@ -85,10 +86,8 @@ func (w *Ways) Paths(ctx context.Context, p model.Pairing, allow func(medium str
 			line, err := w.reversed(p, medium)
 			return err != nil || yield(Path{Base: base, Medium: medium, Over: watched{line, nothing}, line: line, Opened: true})
 		}
-		if !opened(media.Network) {
-			return
-		}
-		if !local(fresh) {
+		// Mas a rede local que responde vai a frente de tudo: poupa a volta do outro.
+		if near := w.direct(p, lan); near && !local(fresh) || !opened(media.Network) || !near && !local(fresh) {
 			return
 		}
 		if !opened(media.P2P) {

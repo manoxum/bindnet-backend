@@ -72,9 +72,9 @@ func (h *Hub) Within(id string, age time.Duration) bool {
 	return false
 }
 
-// End fecha as que esperam: o emparelhamento acabou.
-func (h *Hub) End(id string) {
-	h.end(func(at lane) bool { return at.id == id })
+// Keep fecha as que esperam de quem ja nao tem emparelhamento.
+func (h *Hub) Keep(live func(id string) bool) {
+	h.end(func(at lane) bool { return !live(at.id) })
 }
 
 func (h *Hub) end(which func(lane) bool) {

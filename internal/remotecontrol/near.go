@@ -6,7 +6,6 @@ package remotecontrol
 import (
 	"context"
 	"net/http"
-	"net/netip"
 	"slices"
 
 	"bindnet/backend/internal/pairing"
@@ -23,15 +22,18 @@ func validPIN(pin string) bool {
 	return len(pin) >= minPIN && len(pin) <= maxPIN && !slices.ContainsFunc([]byte(pin), func(c byte) bool { return c < '0' || c > '9' })
 }
 
+// arrival diz como chegou um pedido (pairing.Service).
+type arrival interface {
+	RequestMedium(context.Context, *http.Request, pairing.Pairing) string
+	Tunnelled(*http.Request) bool
+}
+
 // arrivedNear: o pedido veio da mesma casa. Na duvida, nao.
-func arrivedNear(ctx context.Context, r *http.Request, p pairing.Pairing, pairings *pairing.Service) bool {
-	source, err := netip.ParseAddr(protocol.RequestSource(r))
-	if err != nil {
+func arrivedNear(ctx context.Context, r *http.Request, p pairing.Pairing, pairings arrival) bool {
+	// A rede local de um router com portas abertas mostra enderecos publicos; e um fio que
+	// este no abriu para fora mostra o dele proprio, venha quem vier do outro lado.
+	if !media.Local(protocol.RequestSource(r)) || pairings.Tunnelled(r) {
 		return false
-	}
-	source = source.Unmap()
-	if !source.IsPrivate() && !source.IsLoopback() && !source.IsLinkLocalUnicast() {
-		return false // a rede local de um router com portas abertas mostra enderecos publicos
 	}
 	return slices.Contains([]string{media.Network, media.USB, media.Bluetooth}, pairings.RequestMedium(ctx, r, p))
 }

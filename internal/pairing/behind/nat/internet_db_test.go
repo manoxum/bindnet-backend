@@ -2,8 +2,6 @@ package nat
 
 import (
 	"context"
-	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -53,23 +51,15 @@ func entrance(t *testing.T, s *side) {
 		t.Fatal(err)
 	}
 	t.Setenv("SSL_CERT_FILE", roots)
-	before := reach.Dial
-	reach.Dial = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address != "example.com:443" {
-			return nil, errors.New("ninguem em " + address)
-		}
-		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
-	}
+	wire(t, "example.com:443", server.Listener.Addr().String())
 	// O pedido, sem chave, vai pelo transporte de todos: tambem ele nao sai daqui.
 	plain := http.DefaultTransport
 	inside := plain.(*http.Transport).Clone()
 	inside.Proxy, inside.DialContext = nil, reach.Dial
 	http.DefaultTransport = inside
-	t.Cleanup(func() { reach.Dial, http.DefaultTransport = before, plain })
-	for query, value := range map[string]string{`INSERT INTO mesh_gateway (id, public_url) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET public_url = $1`: "https://example.com"} {
-		if _, err := s.Node.DB.Exec(query, value); err != nil {
-			t.Fatal(err)
-		}
+	t.Cleanup(func() { http.DefaultTransport = plain })
+	if _, err := s.Node.DB.Exec(`INSERT INTO mesh_gateway (id, public_url) VALUES (1, 'https://example.com') ON CONFLICT (id) DO UPDATE SET public_url = EXCLUDED.public_url`); err != nil {
+		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = s.Node.DB.Exec(`DELETE FROM mesh_gateway`) })
 }

@@ -64,3 +64,13 @@ func Of(address string) string {
 	}
 	return Network
 }
+
+// Local diz se o endereco e da rede de casa (ou deste computador), e nao da internet.
+func Local(address string) bool {
+	ip, err := netip.ParseAddr(address)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
+}

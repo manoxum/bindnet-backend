@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
-	"bindnet/backend/internal/pairing/ways"
 )
 
 type consent struct {
@@ -54,12 +53,12 @@ func start(t *testing.T) (*consent, *Live, string, *http.Header) {
 		_, _ = io.WriteString(conn, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
 		_, _ = io.Copy(conn, buffer)
 	}))
-	edge := ways.Edge
-	ways.Edge = nginx.Listener.Addr().String()
+	edge := Edge
+	Edge = nginx.Listener.Addr().String()
 	c := &consent{}
 	live := New(c)
 	backend := httptest.NewServer(live.Wrap(http.NotFoundHandler()))
-	t.Cleanup(func() { backend.Close(); nginx.CloseClientConnections(); nginx.Close(); ways.Edge = edge })
+	t.Cleanup(func() { backend.Close(); nginx.CloseClientConnections(); nginx.Close(); Edge = edge })
 	return c, live, backend.Listener.Addr().String(), &seen
 }
 

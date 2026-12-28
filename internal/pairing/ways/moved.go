@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 )
 
@@ -53,5 +55,50 @@ func (w *Ways) saw(addresses []string) {
 	if before != "" && before != now {
 		w.LAN.Forget()
 		w.Lines.Rest()
+	}
+}
+
+const (
+	// probeEvery: de quanto em quanto tempo se ve se ja se chega sozinho a quem abriu
+	// ligacoes ate aqui.
+	probeEvery = 10 * time.Second
+	probeWait  = 5 * time.Second
+)
+
+// direct diz se a rede local ate p respondeu ha pouco. Enquanto ele abre as ligacoes,
+// pergunta-se a parte, para nenhum pedido esperar por um endereco que nao responde.
+func (w *Ways) direct(p model.Pairing, lan []string) bool {
+	if len(lan) == 0 || !w.Reverse.Has(p.ID, media.Network) {
+		return true // sem ligacoes dele vale a ordem de sempre
+	}
+	w.mu.Lock()
+	due := time.Since(w.probed[p.ID]) > probeEvery
+	if due {
+		if w.probed == nil {
+			w.probed = map[string]time.Time{}
+		}
+		w.probed[p.ID] = time.Now()
+	}
+	w.mu.Unlock()
+	if due {
+		go w.probe(p, lan)
+	}
+	return w.LAN.Warm(lan)
+}
+
+// probe liga e confere o certificado: outro aparelho pode ter agora o mesmo endereco.
+func (w *Ways) probe(p model.Pairing, lan []string) {
+	ctx, cancel := context.WithTimeout(context.Background(), probeWait)
+	defer cancel()
+	for _, channel := range lan {
+		line, err := w.lan(p, channel)
+		if err != nil {
+			continue
+		}
+		if conn, err := line.Dial(ctx); err == nil {
+			conn.Close()
+			w.LAN.Worked(channel)
+			return
+		}
 	}
 }

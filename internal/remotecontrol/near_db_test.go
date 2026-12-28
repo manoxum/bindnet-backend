@@ -2,9 +2,12 @@ package remotecontrol
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
+	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
 )
 
@@ -58,5 +61,35 @@ func TestNearbyNeverMeansEverything(t *testing.T) {
 	}
 	if got := nearby([]string{media.USB, media.P2P}); !slices.Equal(got, []string{media.USB}) {
 		t.Fatal(got)
+	}
+}
+
+type arriving struct {
+	medium string
+	inside bool
+}
+
+func (a arriving) RequestMedium(context.Context, *http.Request, pairing.Pairing) string {
+	return a.medium
+}
+func (a arriving) Tunnelled(*http.Request) bool { return a.inside }
+
+// Um fio que este no abriu para fora traz o endereco dele proprio, e nao prova que o outro
+// esteja em casa.
+func TestATunnelIsNeverNear(t *testing.T) {
+	for _, c := range []struct {
+		source string
+		how    arriving
+		near   bool
+	}{
+		{"192.168.1.9", arriving{medium: media.Network}, true}, {"192.168.1.9", arriving{medium: media.Network, inside: true}, false},
+		{"203.0.113.7", arriving{medium: media.Network}, false}, {"192.168.1.9", arriving{medium: media.Gateway}, false},
+	} {
+		r := httptest.NewRequest("POST", "/", nil)
+		r.Header.Set("X-Bindnet-Channel", "direct")
+		r.Header.Set("X-Forwarded-For", c.source)
+		if arrivedNear(context.Background(), r, pairing.Pairing{}, c.how) != c.near {
+			t.Errorf("%+v", c)
+		}
 	}
 }

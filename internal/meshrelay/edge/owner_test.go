@@ -2,8 +2,11 @@ package edge
 
 import (
 	"context"
+	"crypto/tls"
 	"io"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -11,7 +14,6 @@ import (
 
 	"bindnet/backend/internal/meshlive"
 	"bindnet/backend/internal/pairing"
-	"bindnet/backend/internal/pairing/ways"
 )
 
 // owner faz de emparelhamentos de C para as ligacoes que ficam abertas.
@@ -32,9 +34,9 @@ func (o *owner) Holds(context.Context, pairing.Held) (bool, error) { return !o.w
 
 // asC monta a parte de C que as segue, a frente de next.
 func asC(t *testing.T, next http.Handler) (*owner, http.Handler) {
-	edge := ways.Edge
-	ways.Edge = ipC + ":443"
-	t.Cleanup(func() { ways.Edge = edge })
+	edge := meshlive.Edge
+	meshlive.Edge = ipC + ":443"
+	t.Cleanup(func() { meshlive.Edge = edge })
 	o := &owner{}
 	live := meshlive.New(o)
 	go live.Run(t.Context(), time.Second)
@@ -62,5 +64,29 @@ func TestEdgeOwnerCutsOpenSocket(t *testing.T) {
 	t.Logf("cortada em %s", time.Since(cut))
 	if response, _ := r.get(t, r.client, "GET", "https://"+direct+"/_bindnet_open/x", nil); response.StatusCode != 404 && r.path != "/_bindnet_open/x" {
 		t.Errorf("a porta interna abriu de fora: %d %s", response.StatusCode, r.path)
+	}
+}
+
+// Um fio de outro no so chega ao canal direto: peca o nome que pedir, no TLS ou por dentro,
+// um projeto que so se abre na rede local fica fora do alcance dele.
+func TestEdgeTunnelsReachOnlyTheDirectChannel(t *testing.T) {
+	start(t)
+	for _, c := range []struct {
+		port, name, host string
+		opens            bool
+	}{{"443", project, project, true}, {"8534", project, project, false}, {"8534", pairing.DirectDomain, project, false}} {
+		client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: c.name}, DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+			return (&net.Dialer{}).DialContext(ctx, network, ipC+":"+c.port)
+		}}}
+		request, _ := http.NewRequest("GET", "https://"+c.host+"/", nil)
+		response, err := client.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if opened := strings.Contains(string(body), "ensaio"); opened != c.opens || !c.opens && response.StatusCode < 400 {
+			t.Errorf("porta %s, TLS %s, Host %s: %d, chegou ao projeto: %v", c.port, c.name, c.host, response.StatusCode, opened)
+		}
 	}
 }
