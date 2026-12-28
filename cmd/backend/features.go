@@ -95,6 +95,7 @@ func registerFeatures(deps featureDeps) {
 		notify.Publish(context.Background(), deps.db, kind, title, message, link, external)
 	})
 	files.RegisterRoutes(deps.mux, deps.admin, fileService, deps.audit)
+	go fileService.RunHostShares(ctx)
 	peerFiles := files.NewPeers(fileService, deps.pairings)
 	peerFiles.NoticeHint = noticeHint // a lista de ficheiros diz ao celular o que falta nos avisos
 	peerFiles.RegisterPeerRoutes(deps.mux)

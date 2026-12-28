@@ -51,6 +51,12 @@ func registerShareRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http
 			http.NotFound(w, r)
 			return
 		}
+		if svc.Published != nil {
+			if err := svc.Published(r.Context(), r.PathValue("id"), req.Enabled); err != nil {
+				reply.JSON(w, nil, err)
+				return
+			}
+		}
 		username, _ := auth.SessionUser(r, admin)
 		aud.Record(r.Context(), "file_relay_public_link_set", username, map[string]any{"id": r.PathValue("id"), "enabled": req.Enabled})
 		reply.JSON(w, map[string]bool{"enabled": req.Enabled}, nil)
@@ -106,6 +112,13 @@ func registerShareRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http
 		reply.JSONStatus(w, share, err, status)
 	}))
 	mux.HandleFunc("DELETE /api/files/relay/shares/{id}", session(func(w http.ResponseWriter, r *http.Request) {
+		// Primeiro o que esta guardado: senao voltava no proximo arranque.
+		if svc.Removed != nil {
+			if err := svc.Removed(r.Context(), r.PathValue("id")); err != nil {
+				reply.JSON(w, nil, err)
+				return
+			}
+		}
 		if !svc.relay.Remove(r.PathValue("id")) {
 			http.NotFound(w, r)
 			return

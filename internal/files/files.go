@@ -8,7 +8,9 @@
 package files
 
 import (
+	"context"
 	"database/sql"
+	"log"
 	"net/http"
 
 	"bindnet/backend/internal/audit"
@@ -19,6 +21,7 @@ import (
 	"bindnet/backend/internal/files/library"
 	"bindnet/backend/internal/files/peers"
 	"bindnet/backend/internal/files/relay"
+	"bindnet/backend/internal/files/relay/hostshare"
 	"bindnet/backend/internal/files/storage"
 	"bindnet/backend/internal/pairing"
 )
@@ -34,16 +37,31 @@ type Service struct {
 	store *storage.Service
 	boxes *boxes.Service
 	relay *relay.Service
+	// host partilha por link ficheiros da pasta do servidor.
+	host *hostshare.Service
+	db   *sql.DB
 }
 
 // NewService monta a partilha de ficheiros sobre o Postgres e o disco.
 func NewService(db *sql.DB, blobs *blobstore.Store) *Service {
 	store := storage.NewService(db, blobs)
-	return &Service{store: store, boxes: boxes.NewService(store), relay: relay.NewService(store)}
+	return &Service{db: db, store: store, boxes: boxes.NewService(store), relay: relay.NewService(store)}
 }
 
 // UseHostDir liga a pasta do host para onde as caixas de rececao copiam.
-func (s *Service) UseHostDir(h HostDir) { s.boxes.UseHostDir(h) }
+func (s *Service) UseHostDir(h HostDir) {
+	s.boxes.UseHostDir(h)
+	s.host = hostshare.New(s.db, h, s.relay.Hub())
+	s.relay.Removed, s.relay.Published = s.host.Forget, s.host.Publish
+}
+
+// RunHostShares repoe e serve as partilhas da pasta do servidor, depois de UseHostDir.
+func (s *Service) RunHostShares(ctx context.Context) {
+	if err := s.host.Restore(ctx); err != nil {
+		log.Printf("[backend] ficheiros: falha a repor as partilhas do servidor: %v", err)
+	}
+	s.host.Run(ctx)
+}
 
 // SetNotifier liga as notificacoes (feito no arranque).
 func (s *Service) SetNotifier(n Notifier) { s.store.SetNotifier(n) }
@@ -56,6 +74,13 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, svc *Service,
 	boxes.RegisterRoutes(mux, session, svc.boxes)
 	relay.RegisterRoutes(mux, session, svc.relay, aud, admin)
 	storage.RegisterHistoryRoutes(mux, session, svc.store)
+	if svc.host != nil {
+		gateway := func(r *http.Request) bool { return svc.store.GatewayURL(r.Context()) != "" }
+		svc.host.RegisterRoutes(mux, session, gateway, func(r *http.Request, details map[string]any) {
+			username, _ := auth.SessionUser(r, admin)
+			aud.Record(r.Context(), "file_host_shared", username, details)
+		})
+	}
 }
 
 // NewPeers liga a troca de ficheiros aos emparelhamentos.
