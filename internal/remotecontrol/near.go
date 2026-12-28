@@ -96,9 +96,9 @@ func (h restoreHost) Secret(ctx context.Context, id string) (has, locked bool, e
 }
 
 // Check e a verificacao de sempre, com as mesmas tentativas erradas e o mesmo bloqueio. So se
-// chega aqui de perto, por isso o PIN vale.
-func (h restoreHost) Check(ctx context.Context, p pairing.Pairing, subject, proof string) error {
-	_, _, err := h.s.checkPassword(ctx, p, message{GrantID: subject, Proof: proof, near: true})
+// chega aqui ao alcance; o PIN so vale quando a propria ligacao o mostra.
+func (h restoreHost) Check(ctx context.Context, p pairing.Pairing, subject, proof string, pin bool) error {
+	_, _, err := h.s.checkPassword(ctx, p, message{GrantID: subject, Proof: proof, near: pin})
 	return err
 }
 

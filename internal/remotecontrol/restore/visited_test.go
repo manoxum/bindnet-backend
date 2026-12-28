@@ -18,7 +18,7 @@ type fakeHost struct {
 
 func (h *fakeHost) Secret(context.Context, string) (bool, bool, error) { return h.has, h.locked, nil }
 func (h *fakeHost) Active(context.Context, string) (bool, error)       { return !h.idle, nil }
-func (h *fakeHost) Check(_ context.Context, _ pairing.Pairing, subject, proof string) error {
+func (h *fakeHost) Check(_ context.Context, _ pairing.Pairing, subject, proof string, _ bool) error {
 	h.checked = append(h.checked, subject)
 	if proof != "certa" {
 		return errors.New("senha ou PIN errado")
@@ -49,7 +49,7 @@ func TestNothingIsRestoredWithoutTheSecret(t *testing.T) {
 		if name == "sem PIN nem senha definidos" {
 			c.ask.Proof = "outra"
 		}
-		got, err := answer(context.Background(), &host, pairing.Pairing{Mobile: c.mobile}, c.near, c.ask)
+		got, err := answer(context.Background(), &host, pairing.Pairing{Mobile: c.mobile}, c.near, c.near, c.ask)
 		if got.State == stateApproved {
 			t.Errorf("%s: aprovou (%v)", name, err)
 		}
@@ -58,7 +58,7 @@ func TestNothingIsRestoredWithoutTheSecret(t *testing.T) {
 		}
 	}
 	host := &fakeHost{has: true}
-	got, err := answer(context.Background(), host, pairing.Pairing{}, true, ask)
+	got, err := answer(context.Background(), host, pairing.Pairing{}, true, true, ask)
 	if err != nil || got.State != stateApproved || len(host.checked) != 1 || host.checked[0] != "restore:"+subject {
 		t.Fatalf("com a prova certa: %+v %v %v", got, err, host.checked)
 	}
@@ -75,7 +75,7 @@ func TestWithoutProofItOnlySaysWhatIsMissing(t *testing.T) {
 		stateReady:    {host: fakeHost{has: true}, near: true},
 	} {
 		host := c.host
-		got, err := answer(context.Background(), &host, pairing.Pairing{}, c.near, request{})
+		got, err := answer(context.Background(), &host, pairing.Pairing{}, c.near, c.near, request{})
 		if err != nil || got.State != want || len(host.checked) > 0 {
 			t.Errorf("%s: %+v %v", want, got, err)
 		}
@@ -108,7 +108,7 @@ func TestTheSamePublicAddressCountsAsTheSameNetwork(t *testing.T) {
 // keyed confere a prova como o checkPassword: a chave guardada do PIN e o assunto do pedido.
 type keyed struct{ *fakeHost }
 
-func (keyed) Check(_ context.Context, p pairing.Pairing, subject, sent string) error {
+func (keyed) Check(_ context.Context, p pairing.Pairing, subject, sent string, _ bool) error {
 	want, err := proof.Of(proof.Key("4821", p.ID), p.SharedKey, subject)
 	if err != nil || want != sent {
 		return errors.New("senha ou PIN errado")
@@ -120,7 +120,7 @@ func (keyed) Check(_ context.Context, p pairing.Pairing, subject, sent string) e
 type visited struct{ fakePeer }
 
 func (v *visited) CallPeer(ctx context.Context, p pairing.Pairing, _, _ string, body, out any) error {
-	got, err := answer(ctx, keyed{&fakeHost{has: true}}, p, true, body.(request))
+	got, err := answer(ctx, keyed{&fakeHost{has: true}}, p, true, true, body.(request))
 	*out.(*reply) = got
 	return err
 }

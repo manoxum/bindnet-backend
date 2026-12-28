@@ -34,15 +34,16 @@ func RegisterPeer(mux *http.ServeMux, host Host, own *PublicIP) {
 			http.Error(w, "corpo inválido", http.StatusBadRequest)
 			return
 		}
-		near := host.Near(r, p)
-		if !near {
-			observed := ""
-			if !host.Tunnelled(r) {
-				observed = pairing.RequestSource(r)
-			}
-			near = samePublic(observed, ask.PublicAddress, own.Address(r.Context()))
+		pin := host.Near(r, p)
+		observed := ""
+		if !pin && !host.Tunnelled(r) {
+			observed = pairing.RequestSource(r)
+			pin = samePublic(observed, "", own.Address(r.Context()))
 		}
-		got, err := answer(r.Context(), host, p, near, ask)
+		// O IP que o outro declara so abre com a senha: um no comprometido pode mentir, e um
+		// PIN curto caia por tentativas.
+		near := pin || observed == "" && samePublic("", ask.PublicAddress, own.Address(r.Context()))
+		got, err := answer(r.Context(), host, p, near, pin, ask)
 		if err != nil {
 			status := http.StatusInternalServerError
 			var said interface{ HTTPStatus() int }

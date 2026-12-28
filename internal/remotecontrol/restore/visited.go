@@ -48,7 +48,7 @@ type Host interface {
 	// Secret diz se este no tem PIN ou senha definidos e se esta bloqueado.
 	Secret(ctx context.Context, id string) (has, locked bool, err error)
 	// Check confere a prova como a de um pedido de sessao, contando as erradas.
-	Check(ctx context.Context, p pairing.Pairing, subject, proof string) error
+	Check(ctx context.Context, p pairing.Pairing, subject, proof string, pin bool) error
 	// Active: ha alguma sessao valida com este no.
 	Active(ctx context.Context, id string) (bool, error)
 	// Restored avisa quem esta aqui de que o no repos a sessao.
@@ -66,7 +66,7 @@ func (r refused) HTTPStatus() int { return r.status }
 
 // answer decide. De longe o segredo nem se experimenta: dizer que estava certo ajudava a
 // adivinha-lo.
-func answer(ctx context.Context, host Host, p pairing.Pairing, near bool, ask request) (reply, error) {
+func answer(ctx context.Context, host Host, p pairing.Pairing, near, pin bool, ask request) (reply, error) {
 	if p.Mobile {
 		return reply{}, refused{http.StatusForbidden, "só se repõe a sessão entre computadores"}
 	}
@@ -98,7 +98,7 @@ func answer(ctx context.Context, host Host, p pairing.Pairing, near bool, ask re
 	if !active {
 		return reply{}, refused{http.StatusConflict, "já não há uma sessão ativa com este computador"}
 	}
-	if err := host.Check(ctx, p, subjectPrefix+ask.Subject, ask.Proof); err != nil {
+	if err := host.Check(ctx, p, subjectPrefix+ask.Subject, ask.Proof, pin); err != nil {
 		return reply{}, err
 	}
 	return reply{stateApproved}, nil

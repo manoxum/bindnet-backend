@@ -38,7 +38,7 @@ func (v *Visitor) Observe(status json.RawMessage) {
 			entry = &waitingNode{}
 			v.nodes[id] = entry
 		}
-		if !entry.asking && entry.state != stateApproved && v.now().Sub(entry.asked) >= askAgain {
+		if !entry.asking && !entry.dismissed && entry.state != stateApproved && v.now().Sub(entry.asked) >= askAgain {
 			entry.asking, entry.asked = true, v.now()
 			due = append(due, id)
 		}
