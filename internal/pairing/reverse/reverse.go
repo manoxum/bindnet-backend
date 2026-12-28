@@ -40,4 +40,5 @@ type Hub struct {
 	seen   map[lane]time.Time // ultima ligacao em espera de cada emparelhamento
 	came   chan struct{}      // fecha-se quando chega outra
 	wires  map[lane]*Wire
+	rests  map[lane]time.Time // fios que falharam ha pouco
 }

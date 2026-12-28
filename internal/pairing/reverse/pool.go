@@ -95,7 +95,7 @@ func (h *Hub) end(which func(lane) bool) {
 func (h *Hub) Dial(ctx context.Context, id, medium string) (io.ReadWriteCloser, error) {
 	at := lane{id, medium}
 	if w := h.wire(at); w != nil {
-		return w.Open(ctx)
+		return h.through(ctx, at, w)
 	}
 	limit := time.NewTimer(refill)
 	defer limit.Stop()

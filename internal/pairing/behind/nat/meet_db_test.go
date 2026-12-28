@@ -14,6 +14,11 @@ import (
 	"bindnet/backend/internal/pairing/punch/punchtest"
 )
 
+// stops param o encontro de cada no.
+var stops = map[*side]func(){}
+
+func stopOf(s *side) func() { return stops[s] }
+
 var worlds = map[*side]*punchtest.Internet{}
 
 const stunA, stunB = "192.0.2.53:3478", "192.0.2.54:3478"
@@ -31,7 +36,6 @@ func far(t *testing.T, kindA, kindB punchtest.Kind) (a, b *side, restart func(*s
 	world := punchtest.New(stunA, stunB)
 	a, b = newSide(t, dsnA, front, "flowcore.a.bnet.com"), newSide(t, dsnB, back, "app.b.bnet.com")
 	worlds[a] = world
-	stops := map[*side]func(){}
 	run := func(s *side, public string, kind punchtest.Kind) {
 		s.Meet.Server = func(context.Context) (string, error) { return stunA, nil }
 		s.Meet.Resolve = func(context.Context, string) ([]netip.AddrPort, error) {
@@ -54,8 +58,9 @@ func far(t *testing.T, kindA, kindB punchtest.Kind) (a, b *side, restart func(*s
 		run(s, one.public, one.kind)
 	}
 	t.Cleanup(func() {
-		for _, stop := range stops {
+		for s, stop := range stops {
 			stop()
+			delete(stops, s)
 		}
 		time.Sleep(200 * time.Millisecond)
 	})

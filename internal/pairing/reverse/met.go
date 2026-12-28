@@ -2,6 +2,7 @@ package reverse
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -62,6 +63,7 @@ func (h *Hub) Bind(id, medium string, w *Wire) {
 		h.wires = map[lane]*Wire{}
 	}
 	h.wires[lane{id, medium}] = w
+	delete(h.rests, lane{id, medium})
 }
 
 // Unbind esquece w; false se ja la esta outra.
@@ -74,6 +76,45 @@ func (h *Hub) Unbind(id, medium string, w *Wire) bool {
 	}
 	delete(h.wires, at)
 	return true
+}
+
+// tired: um fio que nao abriu fica este tempo para o fim, em vez de cada pedido esperar
+// por ele. Uma ligacao morta demora a dar-se por isso.
+const tired = 30 * time.Second
+
+// Miss lembra que por aqui nao houve resposta.
+func (h *Hub) Miss(id, medium string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	at := lane{id, medium}
+	if h.wires[at] == nil {
+		return // as ligacoes em espera gastam-se: a seguinte pode servir
+	}
+	if h.rests == nil {
+		h.rests = map[lane]time.Time{}
+	}
+	h.rests[at] = time.Now()
+}
+
+// Resting diz se o fio falhou ha pouco: so se tenta quando nada mais servir.
+func (h *Hub) Resting(id, medium string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	at := lane{id, medium}
+	return h.wires[at] != nil && time.Since(h.rests[at]) < tired
+}
+
+func (h *Hub) through(ctx context.Context, at lane, w *Wire) (io.ReadWriteCloser, error) {
+	stream, err := w.Open(ctx)
+	switch {
+	case err == nil:
+		h.mu.Lock()
+		delete(h.rests, at)
+		h.mu.Unlock()
+	case ctx.Err() == nil || errors.Is(ctx.Err(), context.DeadlineExceeded):
+		h.Miss(at.id, at.medium)
+	}
+	return stream, err
 }
 
 func (h *Hub) wire(at lane) *Wire {
@@ -90,6 +131,7 @@ func (h *Hub) Keep(live func(id string) bool) {
 	for at, w := range h.wires {
 		if !live(at.id) {
 			delete(h.wires, at)
+			delete(h.rests, at)
 			go w.End()
 		}
 	}

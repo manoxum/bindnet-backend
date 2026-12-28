@@ -28,9 +28,10 @@ type Socket struct {
 	Listening func() bool
 	// Known: ja ha emparelhamento com quem esta neste endereco.
 	Known func(netip.AddrPort) bool
-	// Accepted recebe as ligacoes que os outros abrem.
+	// Accepted recebe as ligacoes que os outros abrem; volta depois de as apresentar.
 	Accepted func(*Conn)
 
+	door   door
 	quic   *quic.Transport
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -49,8 +50,8 @@ func (s *Socket) Start(conn net.PacketConn) error {
 	}
 	s.targets, s.asked, s.replies.burst = map[netip.AddrPort]*target{}, map[[stun.IDSize]byte]chan netip.AddrPort{}, maxReplies
 	s.ctx, s.cancel = context.WithCancel(context.Background())
-	// A quem nao se espera pede-se primeiro que prove o endereco: um falso nao gasta nada.
-	s.quic = &quic.Transport{Conn: conn, VerifySourceAddress: func(from net.Addr) bool { return !s.expected(addrPort(from)) }}
+	// Pede-se sempre primeiro que provem o endereco, sem guardar nada: um falso nao ocupa lugar.
+	s.quic = &quic.Transport{Conn: conn, VerifySourceAddress: func(net.Addr) bool { return true }, ConnContext: s.admit}
 	listener, err := s.quic.Listen(certificate, config())
 	if err != nil {
 		s.cancel()
@@ -63,11 +64,7 @@ func (s *Socket) Start(conn net.PacketConn) error {
 			if err != nil {
 				return
 			}
-			if one := (&Conn{conn}); s.expected(one.Remote()) || s.Listening() {
-				go s.Accepted(one)
-			} else {
-				one.Close()
-			}
+			go s.welcome(conn)
 		}
 	}()
 	return nil

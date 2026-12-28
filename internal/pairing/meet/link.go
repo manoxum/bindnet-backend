@@ -16,6 +16,7 @@ const (
 	// Quem chega sem ser esperado nao prova nada: ha pouco lugar e pouco tempo.
 	maxStrangers = 8
 	perAddress   = 2
+	perPeer      = 4  // por provar, do endereco de quem se espera
 	maxArrivals  = 20 // por minuto
 )
 
@@ -55,7 +56,7 @@ func (s *Service) accepted(conn *punch.Conn) {
 			}
 		}
 	}
-	ok := expected || strangers < maxStrangers && same < perAddress && s.arrivals.allow(time.Now(), maxArrivals)
+	ok := expected && same < perPeer || !expected && strangers < maxStrangers && same < perAddress && s.arrivals.allow(time.Now(), maxArrivals)
 	s.mu.Unlock()
 	if !ok {
 		conn.Close()

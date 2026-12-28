@@ -31,6 +31,7 @@ const (
 type side struct {
 	*engine.Engine
 	plain, tls *httptest.Server
+	routes     *http.ServeMux
 	medium     string // por onde o no viu chegar o ultimo pedido a um servico
 }
 
@@ -51,6 +52,7 @@ func newSide(t *testing.T, dsn, fingerprint, exposed string) *side {
 	authority := sealedtest.New(t)
 	s := &side{Engine: engine.New(db, authority.PEM, nil)}
 	mux := http.NewServeMux()
+	s.routes = mux
 	s.RegisterPeerRoutes(mux)
 	nginx := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, api := strings.CutPrefix(r.URL.Path, "/_bindnet/pairing")

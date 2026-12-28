@@ -63,6 +63,11 @@ func (s *Service) handler(l *link) http.Handler {
 		case r.Method == http.MethodGet && strings.HasSuffix(path, sealed.Suffix):
 			s.wired(l, w, r, path)
 		case r.Method == http.MethodGet && introductions.MatchString(path):
+			id, suffix, _ := strings.Cut(path[1:], "/")
+			if l != s.proved(id) || !s.presents(r.Context(), id, "/"+suffix) {
+				http.Error(w, "este computador não aceita esta sessão pela internet direta", http.StatusForbidden)
+				return
+			}
 			s.Behind.Forward(w, r, path, "")
 		default:
 			steps.ServeHTTP(w, r)

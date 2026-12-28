@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	upgradeWait = 6 * time.Second
+	upgradeWait = 3 * time.Second
 	proveEach   = 500 * time.Millisecond
 	checkEach   = 3 * time.Second
 	// maxMisses: tantas provas falhadas e quem la esta nao e o no emparelhado.

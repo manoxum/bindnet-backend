@@ -1,6 +1,7 @@
 package meet
 
 import (
+	"bindnet/backend/internal/pairing/store"
 	"context"
 	"encoding/json"
 	"maps"
@@ -76,7 +77,8 @@ func (s *Service) known(at netip.AddrPort) bool {
 }
 
 // reopen procura os nos guardados que agora nao tem ligacao, e esquece os que ja nao estao
-// emparelhados.
+// emparelhados. Um revogado so se esquece depois de o saber: sem gateway, este e o unico
+// caminho ate ele.
 func (s *Service) reopen(ctx context.Context) {
 	s.mu.Lock()
 	peers := maps.Clone(s.kept.Peers)
@@ -84,13 +86,15 @@ func (s *Service) reopen(ctx context.Context) {
 	if len(peers) == 0 {
 		return
 	}
-	live, err := s.Live(ctx)
+	all, err := store.List(ctx, s.DB)
 	if err != nil {
 		return
 	}
 	ids := map[string]bool{}
-	for _, p := range live {
-		ids[p.ID] = true
+	for _, p := range all {
+		if p.Live(time.Now()) || owes(p) {
+			ids[p.ID] = true
+		}
 	}
 	s.save(func(k *kept) bool {
 		before := len(k.Peers)
@@ -98,7 +102,7 @@ func (s *Service) reopen(ctx context.Context) {
 		return len(k.Peers) != before
 	})
 	for id, at := range peers {
-		wanted := ids[id] && s.allowed(ctx, id) && !s.Up(id)
+		wanted := ids[id] && s.allowed(ctx, id) && !s.Up(id) && !s.near(at)
 		s.mu.Lock()
 		stop := s.seeking[id]
 		switch {

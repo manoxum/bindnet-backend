@@ -84,13 +84,15 @@ func (w *Ways) Paths(ctx context.Context, p model.Pairing, allow func(medium str
 				return true
 			}
 			line, err := w.reversed(p, medium)
-			return err != nil || yield(Path{Base: base, Medium: medium, Over: watched{line, nothing}, line: line, Opened: true})
+			return err != nil || yield(Path{Base: base, Medium: medium, Over: watched{line, nothing}, line: line, Opened: true,
+				missed: func() { w.Reverse.Miss(p.ID, medium) }})
 		}
 		// Mas a rede local que responde vai a frente de tudo: poupa a volta do outro.
 		if near := w.direct(p, lan); near && !local(fresh) || !opened(media.Network) || !near && !local(fresh) {
 			return
 		}
-		if !opened(media.P2P) {
+		tired := w.Reverse.Resting(p.ID, media.P2P)
+		if !tired && !opened(media.P2P) {
 			return
 		}
 		if ok(media.P2P) {
@@ -108,6 +110,9 @@ func (w *Ways) Paths(ctx context.Context, p model.Pairing, allow func(medium str
 			if line, err := w.gateway(p, channel); !give(line, err, media.Gateway, nothing, nothing) {
 				return
 			}
+		}
+		if tired && !opened(media.P2P) {
+			return
 		}
 		local(resting)
 	}
