@@ -22,7 +22,7 @@ func TestNames(t *testing.T) {
 	if Admin() != "admin.bindnet.casa.lan" || Portal() != "bindnet.casa.lan" || Nginx() != "nginx.casa.lan" {
 		t.Fatal(Reserved())
 	}
-	if LocalTLDs("casa.lan") != "casa.lan,local,test,example" || LocalTLDs("local") != "local,test,example" {
+	if LocalTLDs("casa.lan") != "casa.lan" || LocalTLDs("local") != "local" {
 		t.Fatal("zonas por omissao erradas")
 	}
 }

@@ -39,18 +39,16 @@ func Save(ctx context.Context, db *sql.DB, value string) error {
 	}
 	// Uma tentativa anterior que ficou a meio deixou as zonas de outro dominio.
 	if previous != "" && previous != value {
-		if _, err := tx.ExecContext(ctx, `UPDATE dns_config SET value = $1 WHERE key = 'DNS_LOCAL_TLDS' AND value = $2`,
-			LocalTLDs(value), LocalTLDs(previous)); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE dns_config SET value = $1 WHERE key = 'DNS_LOCAL_TLDS' AND value IN ($2, $3)`,
+			LocalTLDs(value), LocalTLDs(previous), previous+",local,test,example"); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-// LocalTLDs sao as zonas locais por omissao de um dominio base.
+// LocalTLDs sao as zonas locais por omissao: so o dominio escolhido. Outras juntam-se
+// no assistente ou no painel.
 func LocalTLDs(value string) string {
-	if value == "local" || value == "test" || value == "example" {
-		return "local,test,example"
-	}
-	return value + ",local,test,example"
+	return value
 }
