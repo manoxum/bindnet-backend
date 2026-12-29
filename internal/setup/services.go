@@ -31,9 +31,9 @@ func RegisterDashboardRoutes(mux *http.ServeMux, worker *workerapi.Client, admin
 		result := make([]serviceStatus, 0, len(monitoredServices))
 		for _, item := range monitoredServices {
 			var status struct {
-				Running   bool   `json:"rodando"`
+				Running   bool   `json:"running"`
 				Status    string `json:"status"`
-				StartedAt string `json:"iniciadoEm"`
+				StartedAt string `json:"startedAt"`
 			}
 			if err := worker.Call(r.Context(), http.MethodGet, "/containers/"+item.Service+"/status", nil, &status); err != nil {
 				result = append(result, serviceStatus{Key: item.Key, Status: "indisponivel"})
