@@ -18,6 +18,7 @@ const (
 	ask       byte = 0
 	listening byte = 1 // resposta: quem bate que ligue
 	seeking   byte = 2 // resposta: tambem anda a tua procura
+	signed    byte = 3 // um telefone emparelhado: mine leva a hora, echo a assinatura (ver phone.go)
 )
 
 type nonce [nonceSize]byte
@@ -35,7 +36,7 @@ func (k knock) bytes() []byte {
 
 func readKnock(packet []byte) (k knock, ok bool) {
 	rest, ok := bytes.CutPrefix(packet, []byte(magic))
-	if !ok || len(packet) != knockSize || rest[0] > seeking {
+	if !ok || len(packet) != knockSize || rest[0] > signed {
 		return k, false
 	}
 	k.kind = rest[0]
@@ -51,6 +52,10 @@ type target struct {
 }
 
 func (s *Socket) knocked(from netip.AddrPort, k knock) {
+	if k.kind == signed {
+		s.signedKnock(from, k)
+		return
+	}
 	s.mu.Lock()
 	t := s.targets[from]
 	s.mu.Unlock()

@@ -22,8 +22,9 @@ const (
 	maxAtOnce = 6
 )
 
-// introductions apresentam os agentes dos dois computadores, com pedidos assinados.
+// introductions apresentam os agentes dos dois, com pedidos assinados.
 var introductions = regexp.MustCompile(`^/[0-9a-f-]{36}/(agent|services)$`)
+var acceptedRoute = regexp.MustCompile(`^/[0-9a-f-]{36}/accept$`)
 
 // serve atende os fios que o outro lado abre.
 func (s *Service) serve(l *link) {
@@ -34,7 +35,7 @@ func (s *Service) serve(l *link) {
 			return
 		}
 		s.mu.Lock()
-		proved := l.wire != nil
+		proved := l.wire != nil || l.phone != ""
 		s.mu.Unlock()
 		if !proved {
 			select {
@@ -60,6 +61,8 @@ func (s *Service) handler(l *link) http.Handler {
 		switch {
 		case r.Method == http.MethodPost && path == "/inbox":
 			s.inbox(l, steps, w, r)
+		case r.Method == http.MethodGet && l.peer.Phone && acceptedRoute.MatchString(path):
+			s.Behind.Forward(w, r, path, "")
 		case r.Method == http.MethodGet && strings.HasSuffix(path, sealed.Suffix):
 			s.wired(l, w, r, path)
 		case r.Method == http.MethodGet && introductions.MatchString(path):
@@ -93,6 +96,9 @@ func (s *Service) inbox(l *link, steps http.Handler, w http.ResponseWriter, r *h
 		return
 	}
 	s.Ways.Reverse.Asked(request.ID, l.over)
+	if l.peer.Phone {
+		s.PhoneAsked(request.ID)
+	}
 	at := l.conn.Remote().Addr()
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -126,12 +132,15 @@ func (s *Service) wired(l *link, w http.ResponseWriter, r *http.Request, path st
 		s.RefuseEnded(w, inner, id, http.StatusUnauthorized)
 		http.Error(w, "pedido não autorizado", http.StatusUnauthorized)
 		return
-	case p.Mobile || p.PeerFingerprint != l.peer.Fingerprint || !strings.EqualFold(r.Header.Get("Upgrade"), sealed.Upgrade):
+	case p.Mobile != l.peer.Phone || p.PeerFingerprint != l.peer.Fingerprint || !strings.EqualFold(r.Header.Get("Upgrade"), sealed.Upgrade):
 		http.Error(w, "pedido inválido", http.StatusBadRequest)
 		return
 	case !s.allowed(r.Context(), p.ID):
 		http.Error(w, "este computador não aceita a internet direta", http.StatusForbidden)
 		return
+	}
+	if p.Mobile {
+		s.phoneLink(l, p.ID)
 	}
 	stream, err := agentlink.SwitchTo(w, sealed.Upgrade)
 	if err != nil {

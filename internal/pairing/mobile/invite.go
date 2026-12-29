@@ -23,9 +23,19 @@ type Invite struct {
 	// CAKey (resumo da chave da CA) e Secret (uso unico, ate ExpiresAt) fazem o
 	// celular e o computador conferirem-se sem codigo. So existem no QR: nunca em
 	// registos, nem para quem nao tem sessao no painel.
-	CAKey     string    `json:"caKey"`
+	CAKey string `json:"caKey"`
+	// P2P e o endereco por onde a internet ve este computador, so enquanto o QR
+	// esta a mostra; vazio com a internet direta desligada.
+	P2P       string    `json:"p2p,omitempty"`
 	Secret    string    `json:"secret"`
 	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// DirectInvite e a internet direta vista pelo QR (ver meet).
+type DirectInvite interface {
+	Invite(context.Context) string
+	Show()
+	Hide()
 }
 
 // Invite devolve os dados de convite deste Bindnet. Os canais seguem mesmo
@@ -40,6 +50,9 @@ func (s *Phones) Invite(ctx context.Context) (Invite, error) {
 		return Invite{}, err
 	}
 	invite.Secret, invite.ExpiresAt = s.Invites.New(time.Now())
+	if s.Direct != nil {
+		invite.P2P = s.Direct.Invite(ctx)
+	}
 	return invite, nil
 }
 

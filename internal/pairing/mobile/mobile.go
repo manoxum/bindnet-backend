@@ -9,6 +9,8 @@ import (
 type Phones struct {
 	*node.Node
 	// locate procura celulares a espera de emparelhar.
-	locate   model.Locator
+	locate model.Locator
+	// Direct poe no QR o endereco P2P; nil sem internet direta.
+	Direct   DirectInvite
 	signLeaf LeafSigner
 }

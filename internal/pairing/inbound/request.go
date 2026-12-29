@@ -73,6 +73,9 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 	if m.Mobile && m.Wish.Valid() {
 		s.Wishes.Keep(p.ID, *m.Wish)
 	}
+	if m.Mobile && s.PhoneAsked != nil {
+		s.PhoneAsked(p.ID)
+	}
 	s.Emit("🤝 Pedido de emparelhamento", p.PeerName+" quer emparelhar com este Bindnet. Aceite ou recuse em Bindnets.", true)
 	answer := me.Public() // o nome de um no escondido so segue na aceitacao
 	answer.Protocol = signing.ProtocolVersion

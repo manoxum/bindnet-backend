@@ -28,6 +28,7 @@ type link struct {
 	over  *reverse.Link
 	wire  *reverse.Wire // depois de provado quem la esta
 	id    string        // o emparelhamento provado
+	phone string        // o do telefone que assinou a batida ou um pedido
 }
 
 type pace struct {
@@ -50,7 +51,7 @@ func (s *Service) accepted(conn *punch.Conn) {
 	s.mu.Lock()
 	strangers, same := 0, 0
 	for l := range s.links {
-		if l.wire == nil {
+		if l.wire == nil && l.phone == "" {
 			if strangers++; l.conn.Remote().Addr() == from.Addr() {
 				same++
 			}
@@ -75,7 +76,7 @@ func (s *Service) introduce(conn *punch.Conn, dialed bool) {
 		return
 	}
 	m := s.meetingAt(conn.Remote())
-	mine := hello{reverse.Hello{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Version: s.Behind.Version, MinCompatible: s.Behind.MinCompatible}, m != nil}
+	mine := hello{Hello: reverse.Hello{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Version: s.Behind.Version, MinCompatible: s.Behind.MinCompatible}, Wants: m != nil}
 	peer, err := exchange(ctx, conn, mine, dialed)
 	if err != nil || peer.Fingerprint == me.Fingerprint {
 		conn.Close()
@@ -90,8 +91,15 @@ func (s *Service) introduce(conn *punch.Conn, dialed bool) {
 	s.links[l] = true
 	s.mu.Unlock()
 	log.Printf("[backend] ligacao direta com %s em %s", peer.NodeName, conn.Remote())
+	if !dialed {
+		s.phoneLink(l, s.phones.At(conn.Remote()))
+	}
 	go s.serve(l)
 	go s.tend(l)
+	if peer.Phone && m != nil {
+		s.change(m, func() { m.PeerName, m.Message = peer.NodeName, phoneWaits })
+		return
+	}
 	if m == nil || s.paired(context.Background(), peer.Fingerprint) {
 		return // emparelhados: tend prova-o e diz como correu
 	}

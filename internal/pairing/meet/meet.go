@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/behind"
+	"bindnet/backend/internal/pairing/meet/phones"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/node"
 	"bindnet/backend/internal/pairing/punch"
@@ -63,6 +64,7 @@ type Service struct {
 	kept     kept
 	seeking  map[string]context.CancelFunc // emparelhamentos a voltar a ligar
 	arrivals pace
+	phones   phones.Book
 }
 
 func listen(port int) (net.PacketConn, error) {
@@ -96,7 +98,7 @@ func (s *Service) open(ctx context.Context) (*punch.Socket, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	socket = &punch.Socket{Listening: s.listening, Known: s.known, Accepted: s.accepted}
+	socket = &punch.Socket{Listening: s.listening, Known: s.known, Accepted: s.accepted, Phone: s.phones.Knock}
 	if err := socket.Start(conn); err != nil {
 		conn.Close()
 		return nil, "", err
@@ -130,3 +132,18 @@ func (s *Service) look(ctx context.Context) (netip.AddrPort, error) {
 	}
 	return own, err
 }
+
+// Invite abre a janela do QR e devolve o endereco a meter nele; "" sem internet direta.
+func (s *Service) Invite(ctx context.Context) string {
+	s.defaults()
+	s.phones.Open()
+	own, err := s.look(ctx)
+	if err != nil {
+		return ""
+	}
+	return own.String()
+}
+
+// Show segura a janela do QR aberta, e Hide fecha-a.
+func (s *Service) Show() { s.phones.Keep() }
+func (s *Service) Hide() { s.phones.Close() }

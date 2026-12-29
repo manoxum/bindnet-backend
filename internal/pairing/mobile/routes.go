@@ -26,6 +26,20 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Phones) {
 		}
 		respond.JSON(w, http.StatusOK, invite)
 	}))
+	// Enquanto a janela do QR esta aberta, o painel da sinal; ao fecha-la, o
+	// computador deixa logo de atender desconhecidos.
+	mux.HandleFunc("POST /api/mesh/mobile-invite/shown", auth.RequireSession(admin, func(w http.ResponseWriter, _ *http.Request) {
+		if s.Direct != nil {
+			s.Direct.Show()
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("DELETE /api/mesh/mobile-invite", auth.RequireSession(admin, func(w http.ResponseWriter, _ *http.Request) {
+		if s.Direct != nil {
+			s.Direct.Hide()
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
 }
 
 // RegisterPeerRoutes regista o que o celular chama sem sessao.

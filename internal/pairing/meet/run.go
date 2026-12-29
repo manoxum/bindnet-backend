@@ -29,8 +29,12 @@ func (s *Service) Run(ctx context.Context) {
 	s.defaults()
 	s.restore(ctx)
 	defer s.stop()
-	var asked, refreshed time.Time
+	var asked, refreshed, loaded, poked time.Time
 	for {
+		if time.Since(loaded) > reload {
+			loaded = time.Now()
+			s.loadPhones(ctx)
+		}
 		if s.needed() {
 			if time.Since(asked) > serverAt {
 				asked = time.Now()
@@ -39,6 +43,10 @@ func (s *Service) Run(ctx context.Context) {
 				}
 			}
 			s.reopen(ctx)
+			if time.Since(poked) > pokeEach {
+				poked = time.Now()
+				s.pokePhones()
+			}
 			if time.Since(refreshed) > refresh {
 				refreshed = time.Now()
 				go func() { _, _ = s.look(ctx) }()
@@ -57,7 +65,7 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) needed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return time.Since(s.shown) < shownFor || s.waiting() || len(s.links) > 0 || len(s.kept.Peers) > 0
+	return time.Since(s.shown) < shownFor || s.waiting() || len(s.links) > 0 || len(s.kept.Peers) > 0 || s.phones.Showing() || s.phones.Any()
 }
 
 // rest fecha o socket, se entretanto ninguem o voltou a querer.
@@ -117,7 +125,7 @@ func (s *Service) Address(ctx context.Context) (string, error) {
 func (s *Service) listening() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return time.Since(s.shown) < shownFor || s.waiting()
+	return time.Since(s.shown) < shownFor || s.waiting() || s.phones.Showing()
 }
 
 // waiting: alguem espera por um encontro; com s.mu.

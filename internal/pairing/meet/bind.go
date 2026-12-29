@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/meet/phones"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/sealed"
@@ -27,6 +28,10 @@ const (
 // usa-la; sem emparelhamento nem pedido por concluir, fecha-a.
 func (s *Service) tend(l *link) {
 	defer s.drop(l)
+	if l.peer.Phone {
+		s.tendPhone(l)
+		return
+	}
 	misses := 0
 	for {
 		wait := checkEach
@@ -116,5 +121,25 @@ func (s *Service) drop(l *link) {
 	s.mu.Unlock()
 	if l.wire != nil && s.Ways.Reverse.Unbind(l.id, media.P2P, l.wire) {
 		s.Changed()
+	}
+}
+
+// tendPhone segue a ligacao de um telefone enquanto o emparelhamento dele valer ou
+// estiver a meio; a de quem nao chega a pedir nada fecha-se como as outras.
+func (s *Service) tendPhone(l *link) {
+	var last time.Time
+	for {
+		wanted, err := phones.Wanted(context.Background(), s.DB, l.peer.Fingerprint)
+		switch {
+		case wanted || err != nil:
+			last = time.Now()
+		case !last.IsZero() && time.Since(last) > lastWord, last.IsZero() && time.Since(l.since) > idle:
+			return
+		}
+		select {
+		case <-l.conn.Done():
+			return
+		case <-time.After(checkEach):
+		}
 	}
 }

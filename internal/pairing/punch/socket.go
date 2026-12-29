@@ -30,6 +30,8 @@ type Socket struct {
 	Known func(netip.AddrPort) bool
 	// Accepted recebe as ligacoes que os outros abrem; volta depois de as apresentar.
 	Accepted func(*Conn)
+	// Phone diz se uma batida assinada e de um telefone emparelhado; nil recusa todas.
+	Phone func(from netip.AddrPort, mine, tag [16]byte) bool
 
 	door   door
 	quic   *quic.Transport

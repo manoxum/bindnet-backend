@@ -9,8 +9,7 @@ import (
 	"time"
 )
 
-// key guarda em panel_config os enderecos dos nos emparelhados assim, e a porta deste: na
-// mesma porta, muitos NAT voltam a dar o mesmo endereco depois de reiniciar.
+// key: em panel_config, os enderecos dos emparelhados e a porta deste (muitos NAT repetem-na).
 const key = "pairing_direct_links"
 
 // Depois de cair procura-se depressa; a seguir, o bastante para segurar a porta no NAT.
@@ -20,8 +19,9 @@ const (
 )
 
 type kept struct {
-	Port  int                       `json:"port"`
-	Peers map[string]netip.AddrPort `json:"peers"`
+	Port   int                       `json:"port"`
+	Peers  map[string]netip.AddrPort `json:"peers"`
+	Phones map[string]netip.AddrPort `json:"phones,omitempty"`
 }
 
 func (s *Service) restore(ctx context.Context) {
@@ -38,9 +38,12 @@ func (s *Service) restore(ctx context.Context) {
 // save grava o que mudou; com change a falso nada se escreve.
 func (s *Service) save(change func(*kept) bool) {
 	s.mu.Lock()
-	next := kept{s.kept.Port, maps.Clone(s.kept.Peers)}
+	next := kept{s.kept.Port, maps.Clone(s.kept.Peers), maps.Clone(s.kept.Phones)}
 	if next.Peers == nil {
 		next.Peers = map[string]netip.AddrPort{}
+	}
+	if next.Phones == nil {
+		next.Phones = map[string]netip.AddrPort{}
 	}
 	if s.socket != nil {
 		next.Port = s.socket.Port()
@@ -64,8 +67,11 @@ func (s *Service) keep(id string, at netip.AddrPort) {
 	})
 }
 
-// known: este e o ultimo endereco de um no emparelhado.
+// known: ultimo endereco de um no emparelhado, ou telefone que acabou de o assinar.
 func (s *Service) known(at netip.AddrPort) bool {
+	if s.phones.At(at) != "" {
+		return true
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, one := range s.kept.Peers {
