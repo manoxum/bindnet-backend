@@ -14,7 +14,7 @@ import (
 
 var errOtherID = errors.New("quem respondeu nesse endereço não tem o ID escrito; o pedido foi cancelado")
 
-// registerIDRoutes da ao painel o ID deste Bindnet (so com sessao).
+// registerIDRoutes da ao painel o ID e o nome deste Bindnet (so com sessao).
 func registerIDRoutes(mux *http.ServeMux, admin *auth.Administrator, e *engine.Engine) {
 	mux.HandleFunc("GET /api/mesh/id", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		me, err := e.Node.Identity(r.Context())
@@ -22,7 +22,7 @@ func registerIDRoutes(mux *http.ServeMux, admin *auth.Administrator, e *engine.E
 			respond.Error(w, err)
 			return
 		}
-		respond.JSON(w, http.StatusOK, map[string]string{"id": bindnetid.Of(me.Fingerprint)})
+		respond.JSON(w, http.StatusOK, map[string]string{"id": bindnetid.Of(me.Fingerprint), "name": me.NodeName})
 	}))
 }
 
