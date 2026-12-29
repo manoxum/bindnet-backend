@@ -3,6 +3,7 @@ package ways
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"slices"
@@ -129,4 +130,31 @@ func (w *Ways) internet(p model.Pairing) (*sealed.Line, error) {
 		}
 		return w.Internet(ctx, p)
 	})
+}
+
+// ErrNotOpened: o outro no nao tem nenhuma ligacao aberta ate este.
+var ErrNotOpened = errors.New("o outro Bindnet não abriu nenhuma ligação até este")
+
+// Opened diz se o outro no abriu ligacoes ate este pela rede local, por estar atras de um NAT.
+// As da internet direta nao contam: ai valem as regras de meios de sempre.
+func (w *Ways) Opened(id string) bool { return w.Reverse.Has(id, media.Network) }
+
+// Upgrade abre um fio de bytes ate p por uma das ligacoes que ele abriu ate aqui, cifrado de
+// ponta a ponta como os outros caminhos.
+func (w *Ways) Upgrade(ctx context.Context, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
+	if !w.Opened(p.ID) || p.PeerCA == "" || p.SharedKey == "" {
+		return nil, ErrNotOpened
+	}
+	line, err := w.reversed(p, media.Network)
+	if err != nil {
+		return nil, err
+	}
+	dialing, cancel := context.WithTimeout(ctx, openWait)
+	defer cancel()
+	conn, err := line.Dial(dialing)
+	if err != nil {
+		w.Reverse.Miss(p.ID, media.Network)
+		return nil, err
+	}
+	return protocol.UpgradeOver(ctx, conn, p, suffix, name, patience)
 }

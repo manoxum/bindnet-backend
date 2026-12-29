@@ -25,6 +25,8 @@ const (
 type Dialer interface {
 	DialPeer(ctx context.Context, p pairing.Pairing, suffix, name string) (io.ReadWriteCloser, error)
 	Linked(id string) bool
+	// Opened: o outro computador esta atras de um NAT e abriu ligacoes ate este.
+	Opened(id string) bool
 }
 
 // RunGateway procura pela internet os computadores que nenhum canal
@@ -98,7 +100,7 @@ func (s *Service) unreached(ctx context.Context, dialer Dialer, pace map[string]
 			}
 		}
 		open := s.bridges.Has(id+"in") || s.bridges.Has(id+"out")
-		if !known || status.Connected || open || e.pairing.Mobile || e.pairing.PeerGateway == "" && !dialer.Linked(id) {
+		if !known || status.Connected || open || e.pairing.Mobile || e.pairing.PeerGateway == "" && !dialer.Linked(id) && !dialer.Opened(id) {
 			continue
 		}
 		if level := s.presentation(ctx, id); level.open {

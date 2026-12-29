@@ -44,3 +44,11 @@ func TestDirectSiteServesPhones(t *testing.T) {
 		_ = os.WriteFile(filepath.Join(out, "gateway"), []byte(RenderGateway("https://g.example", all, plain, "8531", "8090")), 0o644)
 	}
 }
+
+// O ecra e o controlo de um no atras de um NAT entram pelo canal direto: o nginx tem de deixar o upgrade passar.
+func TestDirectSiteUpgradesTheAgentBridge(t *testing.T) {
+	source, err := os.ReadFile("direct_site.go")
+	if err != nil || !strings.Contains(string(source), "[0-9a-f-]+/(agent|ssh|") {
+		t.Fatal("o canal direto nao faz upgrade de /agent", err)
+	}
+}

@@ -47,6 +47,7 @@ func TestMediaPerSession(t *testing.T) {
 type pipeDialer struct{ far chan net.Conn }
 
 func (d pipeDialer) Linked(string) bool { return false }
+func (d pipeDialer) Opened(string) bool { return false }
 
 func (d pipeDialer) DialPeer(context.Context, pairing.Pairing, string, string) (io.ReadWriteCloser, error) {
 	near, far := net.Pipe()

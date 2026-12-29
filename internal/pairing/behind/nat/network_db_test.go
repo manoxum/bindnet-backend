@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/reverse"
@@ -39,6 +40,32 @@ func TestTwoNodesWithANATBetweenThem(t *testing.T) {
 			if status := ask(t, b, pb, "flowcore.a.bnet.com"); status != http.StatusOK {
 				t.Fatal("b deixou de usar o servico de a", status)
 			}
+			// A ponte do ecra e do controlo usa a mesma ligacao: b atende um pedido de upgrade de a.
+			b.routes.HandleFunc("GET /api/mesh/pairing/{id}/ensaio", func(w http.ResponseWriter, r *http.Request) {
+				if _, err := b.Node.SignedLive(r, r.PathValue("id"), nil); err != nil {
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
+				stream, err := agentlink.Switch(w)
+				if err != nil {
+					return
+				}
+				defer stream.Close()
+				_, _ = io.Copy(stream, stream)
+			})
+			stream, err := a.Node.Ways.Upgrade(ctx, pa, "/ensaio", agentlink.Upgrade, 5*time.Second)
+			if err != nil {
+				t.Fatal("a nao abriu a ponte ate b:", err)
+			}
+			echo := make([]byte, 3)
+			if _, err := stream.Write([]byte("ola")); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := io.ReadFull(stream, echo); err != nil || string(echo) != "ola" {
+				t.Fatal("a ponte nao leva os bytes:", string(echo), err)
+			}
+			stream.Close()
+
 			a.Reconciler.SyncOnce(ctx)
 			if a.Node.Reach.IsFailing(id) || state(t, a, id).LastError != "" {
 				t.Fatal("a sincronizacao de a falhou:", state(t, a, id).LastError)

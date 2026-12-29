@@ -126,6 +126,9 @@ func (s *Service) PublicAddress(ctx context.Context) (string, error) { return s.
 // Linked diz se ha uma ligacao direta aberta a este no, sem gateway nem agente (ver meet).
 func (s *Service) Linked(id string) bool { return s.e.Meet.Up(id) }
 
+// Opened diz se o outro no abriu ligacoes ate este, por nao se chegar la deste lado.
+func (s *Service) Opened(id string) bool { return s.e.Node.Ways.Opened(id) }
+
 // Announced sao os nos por emparelhar que se anunciaram a este.
 func (s *Service) Announced() []Announcement {
 	found := []Announcement{}
