@@ -11,7 +11,7 @@ import (
 
 // Message e o que os dois nos trocam em POST /{id}/folders (assinado).
 type Message struct {
-	Action  string `json:"action"` // offer | accept | end | route
+	Action  string `json:"action"` // offer | accept | end | route | terms
 	ShareID string `json:"shareId"`
 	Name    string `json:"name,omitempty"`
 	Write   bool   `json:"write,omitempty"`

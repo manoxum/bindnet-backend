@@ -61,6 +61,8 @@ func (s *Service) Receive(ctx context.Context, p pairing.Pairing, m Message) err
 			}
 			f.Gateway = m.Gateway
 			return nil // nao mexe no estado nem nos avisos por entregar
+		case "terms":
+			return f.changed(m) // nao mexe no estado nem nos avisos por entregar
 		default:
 			return refusal{http.StatusBadRequest, "ação desconhecida"}
 		}
@@ -68,6 +70,9 @@ func (s *Service) Receive(ctx context.Context, p pairing.Pairing, m Message) err
 	})
 	if errors.Is(err, pairing.ErrNotFound) {
 		return gone
+	}
+	if err == nil && m.Action == "terms" {
+		s.relay.Cut(m.ShareID)
 	}
 	if err == nil && title != "" {
 		s.peers.Notify(title, text, false)

@@ -69,6 +69,15 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *folders.Se
 			f, err = s.End(r.Context(), id)
 		case "gateway-on", "gateway-off":
 			f, err = s.SetGateway(r.Context(), id, action == "gateway-on")
+		case "terms":
+			var body struct {
+				Write   bool `json:"write"`
+				Minutes *int `json:"minutes"`
+			}
+			if !decode(w, r, &body) {
+				return
+			}
+			f, err = s.SetTerms(r.Context(), id, body.Write, body.Minutes)
 		case "connect":
 			ticket, err := s.Connect(r.Context(), id)
 			reply(w, map[string]string{"ticket": ticket}, err)
