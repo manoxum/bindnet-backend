@@ -1,0 +1,55 @@
+// Package trace e o rasto auditavel de tudo o que entra e sai deste no. So
+// metadados: nunca conteudo, senhas, teclas nem texto copiado. So se
+// acrescenta, cada linha encadeada na anterior por um hash; a unica remocao e a
+// da retencao. Nada disto corre no caminho da imagem ou do controle: regista-se
+// o inicio, o fim e o resultado, nunca cada gesto.
+package trace
+
+import (
+	"database/sql"
+	"time"
+)
+
+// Sentidos, vistos deste no. Local: o que se faz no proprio no.
+const (
+	In    = "in"
+	Out   = "out"
+	Local = "local"
+)
+
+// Event e uma linha do rasto. ID vem de quem regista na origem: enviar duas
+// vezes o mesmo acontecimento nao o duplica.
+type Event struct {
+	Seq        int64          `json:"seq"`
+	ID         string         `json:"id"`
+	At         time.Time      `json:"at"`
+	RecordedAt time.Time      `json:"recordedAt"`
+	Source     string         `json:"source"`
+	Channel    string         `json:"channel"`
+	Action     string         `json:"action"`
+	Direction  string         `json:"direction"`
+	PairingID  string         `json:"pairingId,omitempty"`
+	Actor      string         `json:"actor"`
+	Object     string         `json:"object"`
+	Items      int            `json:"items"`
+	Size       int64          `json:"sizeBytes"`
+	Moved      int64          `json:"movedBytes"`
+	Result     string         `json:"result"`
+	Reason     string         `json:"reason"`
+	IP         string         `json:"ip"`
+	MAC        string         `json:"mac"`
+	DeviceName string         `json:"deviceName"`
+	OS         string         `json:"os"`
+	AppVersion string         `json:"appVersion"`
+	Medium     string         `json:"medium"`
+	Details    map[string]any `json:"details"`
+	// BackupRef aponta para a copia guardada do ficheiro, se houver; a copia expira, a linha fica.
+	BackupRef string `json:"backupRef,omitempty"`
+	PrevHash  string `json:"prevHash"`
+	Hash      string `json:"hash"`
+}
+
+// Ledger grava e le o rasto.
+type Ledger struct{ db *sql.DB }
+
+func New(db *sql.DB) *Ledger { return &Ledger{db: db} }

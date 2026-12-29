@@ -97,6 +97,7 @@ func main() {
 	setup.RegisterDashboardRoutes(mux, worker, admin)
 	registerHotspot(mux, admin, database, worker, auditClient, creditTrace, speedHistory)
 	registerDNS(mux, admin, database, worker, auditClient)
+	registerTrace(mux, admin, database, auditClient)
 	cert.RegisterCertificateRoutes(mux, admin, database, ca, worker, auditClient)
 	cert.RegisterIntegrationRoutes(mux, admin, database, ca, auditClient)
 	publication.RegisterRoutes(mux, admin)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"log"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"bindnet/backend/internal/hotspot"
 	"bindnet/backend/internal/hotspot/store"
 	"bindnet/backend/internal/platform/config"
+	"bindnet/backend/internal/trace"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -48,6 +50,13 @@ func registerDNS(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB
 	dns.RegisterDNSPeerRoutes(mux, admin, database, worker, auditClient)
 	dns.RegisterDNSRecordRoutes(mux, admin, database, auditClient)
 	dns.RegisterLocalTLDRoutes(mux, admin, database, auditClient)
+}
+
+// registerTrace regista o rasto auditavel e arranca a limpeza da retencao.
+func registerTrace(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB, auditClient *audit.Client) {
+	ledger := trace.New(database)
+	trace.RegisterRoutes(mux, admin, ledger, auditClient)
+	go ledger.Run(context.Background())
 }
 
 func serve(handler http.Handler) {
