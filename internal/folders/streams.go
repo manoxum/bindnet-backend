@@ -15,6 +15,11 @@ import (
 // aqui (prazo, emparelhamento, meio ou modo da malha).
 const recheck = time.Second
 
+var errLocked = refusal{http.StatusForbidden, "a sessão está trancada: entre com o PIN ou a senha deste computador, ou peça que o autorizem"}
+
+// Require tranca o que e daqui a quem tem de voltar a perguntar (remotecontrol/resume).
+func (s *Service) Require(open func(ctx context.Context, pairing string) bool) { s.open = open }
+
 // allowed diz se esta ligacao vale agora.
 func (s *Service) allowed(ctx context.Context, one *relay.Stream) error {
 	f, p, err := s.find(ctx, one.Folder)
@@ -28,6 +33,8 @@ func (s *Service) allowed(ctx context.Context, one *relay.Stream) error {
 		return errByGateway
 	case one.Incoming && !s.peers.AcceptsMedium(ctx, p.ID, one.Medium):
 		return errByMedium
+	case one.Incoming && s.open != nil && !s.open(ctx, p.ID):
+		return errLocked
 	case !one.Incoming && p.Mobile:
 		return s.phoneMedium(ctx, f, one)
 	}

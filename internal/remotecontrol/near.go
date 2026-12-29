@@ -17,6 +17,7 @@ import (
 	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/remotecontrol/restore"
+	"bindnet/backend/internal/remotecontrol/resume"
 )
 
 const (
@@ -66,7 +67,9 @@ func nearby(accepted []string) []string {
 // computador usa para mostrar que sabe o PIN ou a senha deste (pacote restore).
 func registerRestore(mux *http.ServeMux, admin *auth.Administrator, s *Service, pairings *pairing.Service, aud *audit.Client) {
 	restore.RegisterRoutes(mux, admin, s.db, s.restores, aud)
-	restore.RegisterPeer(mux, restoreHost{s, pairings, aud}, s.public)
+	host := restoreHost{s, pairings, aud}
+	restore.RegisterPeer(mux, host, s.public)
+	resume.RegisterRoutes(mux, admin, s.sessions, host, aud)
 }
 
 // restoreHost responde pelo computador visitado.
@@ -116,6 +119,7 @@ func (h restoreHost) Active(ctx context.Context, id string) (bool, error) {
 }
 
 func (h restoreHost) Restored(ctx context.Context, p pairing.Pairing) {
+	h.s.sessions.Authorize(p.ID)
 	h.aud.Record(ctx, "remote_control_restore_allowed", "", map[string]any{"section": "remote-control", "id": p.ID})
 	h.s.peers.Notify("Sessão reposta", p.PeerName+" voltou a ligar-se e repôs o que tinha aberto, com o PIN ou a senha deste computador.", false)
 }

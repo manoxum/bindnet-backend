@@ -47,6 +47,7 @@ func (s *Service) EndAll(ctx context.Context) (EndedAll, error) {
 			break
 		}
 	}
+	s.sessions.Clear()
 	devices, err := s.devices.EndAll(ctx)
 	out.Sessions += devices
 	s.wake()

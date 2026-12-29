@@ -65,6 +65,7 @@ func (s *Service) SetStatus(status json.RawMessage) {
 	now := time.Now()
 	s.watchUse(status, now)
 	s.restores.Observe(status)
+	s.sessions.Observe(status)
 	s.history.Observe(status, now)
 	s.devices.Observe(status, now)
 	s.mu.Lock()
@@ -109,4 +110,15 @@ func (s *Service) overview(ctx context.Context) (map[string]any, error) {
 	most, limitErr := crowd.Limit(ctx, s.db)
 	again, againErr := restore.On(ctx, s.db)
 	return map[string]any{"nodes": nodes, "agent": s.Status(), "screens": screens, "sound": group, "maxGuests": most, "restore": again}, errors.Join(err, screensErr, soundErr, limitErr, againErr)
+}
+
+// follow segue um acordo que mudou. So se chega a ativo com o dono a aceitar, a pedir,
+// ou com o PIN ou a senha: conta como autorizacao. Fora de ativo, o historico fecha.
+func (s *Service) follow(id, state string) {
+	if state == StateActive {
+		s.sessions.Authorize(id)
+		s.history.Renew(id, s.kind.peer)
+	} else {
+		s.history.End(id, s.kind.peer, time.Now())
+	}
 }

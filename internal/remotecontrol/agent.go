@@ -40,6 +40,10 @@ func (s *Service) AgentNodes(ctx context.Context) ([]AgentNode, error) {
 	}
 	displays, err := s.display.load(ctx)
 	nodes, now := []AgentNode{}, time.Now()
+	wire, failed := s.sessions.Wires(ctx)
+	if failed != nil {
+		return nodes, failed
+	}
 	for i, e := range entries {
 		if e.pairing.SharedKey == "" {
 			continue
@@ -51,6 +55,9 @@ func (s *Service) AgentNodes(ctx context.Context) ([]AgentNode, error) {
 		if node, ok := agentNode(e, display, now); ok {
 			node.View, node.Project = s.viewTurn(node.ID), s.display.viewTurn(node.ID)
 			node.RestoreApproved = s.restores.Stamp(node.ID)
+			if node.Session, failed = wire(node.ID); failed != nil {
+				return nodes, failed
+			}
 			nodes = append(nodes, node)
 		}
 	}

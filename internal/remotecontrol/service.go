@@ -14,6 +14,7 @@ import (
 	"bindnet/backend/internal/remotecontrol/history"
 	"bindnet/backend/internal/remotecontrol/phonedevices"
 	"bindnet/backend/internal/remotecontrol/restore"
+	"bindnet/backend/internal/remotecontrol/resume"
 	"bindnet/backend/internal/remotecontrol/stun"
 )
 
@@ -38,6 +39,8 @@ type Service struct {
 	// restores sao os nos a espera do PIN para repor; public, o IP publico daqui.
 	restores *restore.Visitor
 	public   *restore.PublicIP
+	// sessions diz quem retoma sem perguntar (pacote resume); e a mesma nos dois tipos.
+	sessions *resume.Guard
 
 	db    *sql.DB
 	peers Peers
@@ -67,6 +70,8 @@ func NewService(db *sql.DB, peers Peers) *Service {
 	control := newKind(Control, db, peers)
 	control.display = newKind(Display, db, peers)
 	control.display.onWake, control.display.guard = control.wake, control.guard
+	control.sessions = resume.New(db, control.wake)
+	control.display.sessions = control.sessions
 	control.history = history.New(db)
 	control.display.history = control.history
 	control.devices = phonedevices.New(db, peers, control.wake)
@@ -77,6 +82,9 @@ func NewService(db *sql.DB, peers Peers) *Service {
 	}, func(ctx context.Context) (bool, error) { return restore.On(ctx, db) }, control.public.Address, control.wake)
 	return control
 }
+
+// Sessions diz quem retoma sem perguntar.
+func (s *Service) Sessions() *resume.Guard { return s.sessions }
 
 // Devices sao a camara e o micro dos celulares.
 func (s *Service) Devices() *phonedevices.Service { return s.devices }
@@ -160,19 +168,10 @@ func (s *Service) update(ctx context.Context, id string, change func(p pairing.P
 	}
 	if before.ID != e.grant.ID || before.State != e.grant.State {
 		s.forgetUse(id)
-		s.followHistory(id, e.grant.State)
+		s.follow(id, e.grant.State)
 	}
 	s.wake()
 	return newNode(e.pairing, e.grant, time.Now()), nil
-}
-
-// followHistory fecha ja no historico a sessao de um acordo que acabou.
-func (s *Service) followHistory(id, state string) {
-	if state == StateActive {
-		s.history.Renew(id, s.kind.peer)
-	} else {
-		s.history.End(id, s.kind.peer, time.Now())
-	}
 }
 
 // Nodes lista os nos com emparelhamento ativo.

@@ -29,6 +29,7 @@ type Service struct {
 	db    *sql.DB
 	peers Peers
 	relay *relay.Relay
+	open  func(ctx context.Context, pairing string) bool // nil: nada a perguntar (ver Require)
 
 	// saving protege ler-decidir-gravar; nunca se fala com o outro no com ele.
 	saving   sync.Mutex

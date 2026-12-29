@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/resume"
 )
 
 // AgentNode acrescenta o que o programa de computador precisa para se ligar.
@@ -26,6 +27,8 @@ type AgentNode struct {
 	Project int    `json:"project"`
 	// RestoreApproved: carimbo novo quando o outro computador conferiu o PIN (pacote restore).
 	RestoreApproved int64 `json:"restoreApproved,omitempty"`
+	// Session: quando o no retoma sem perguntar; nulo com a regra desligada.
+	Session *resume.Wire `json:"session,omitempty"`
 	// MonitorSide e o lado deste ecra onde o monitor extra deve ficar.
 	MonitorSide string `json:"monitorSide"`
 	// MonitorX e MonitorY sao a celula da grelha onde ele foi posto (0,0 = sem celula).

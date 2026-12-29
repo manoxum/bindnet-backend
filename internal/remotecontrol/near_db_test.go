@@ -9,6 +9,7 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/remotecontrol/proof"
 )
 
 // O PIN abre so perto e o acordo fica fora da internet; a senha abre de longe.
@@ -20,16 +21,16 @@ func TestPINOnlyOpensNearby(t *testing.T) {
 			t.Fatalf("aceitou o PIN %q", wrong)
 		}
 	}
-	saved, err := b.SavePassword(ctx, "", PasswordInput{Name: "casa", PIN: "4821", Screen: true, Nodes: []string{pairID}})
+	saved, err := b.SavePassword(ctx, "", PasswordInput{Name: "casa", PIN: "482913", Screen: true, Nodes: []string{pairID}})
 	if err != nil || !saved.HasPIN || saved.HasPassword {
 		t.Fatalf("%+v %v", saved, err)
 	}
 	control := Terms{Mode: ModeSend, Screen: true}
-	if _, err := a.Request(ctx, pairID, control, "4821"); err == nil || node(t, b).State == StateActive {
+	if _, err := a.Request(ctx, pairID, control, "482913"); err == nil || node(t, b).State == StateActive {
 		t.Fatal("o PIN abriu de longe")
 	}
 	pa.near = true
-	if _, err := a.Request(ctx, pairID, control, "4821"); err != nil {
+	if _, err := a.Request(ctx, pairID, control, "482913"); err != nil {
 		t.Fatal(err)
 	}
 	for _, s := range []*Service{a, b} {
@@ -90,6 +91,33 @@ func TestATunnelIsNeverNear(t *testing.T) {
 		r.Header.Set("X-Forwarded-For", c.source)
 		if arrivedNear(context.Background(), r, pairing.Pairing{}, c.how) != c.near {
 			t.Errorf("%+v", c)
+		}
+	}
+}
+
+// Uma sessao trancada so abre com a prova feita com a chave do acordo, com o PIN so de perto.
+func TestUnlockLockedSession(t *testing.T) {
+	a, b, pa, _ := pair(t)
+	ctx := context.Background()
+	if _, err := b.SetPassword(ctx, pairID, "Senha-forte-42!", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.Request(ctx, pairID, Terms{Mode: ModeSend, Screen: true}, "Senha-forte-42!"); err != nil {
+		t.Fatal(err)
+	}
+	host, entry := restoreHost{s: b}, "0123456789abcdef0123456789abcdef"
+	e, err := b.find(ctx, pairID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := controlKey(pa.pairing().SharedKey, e.grant.ID)
+	for password, want := range map[string]int{"errada-Senha-1!": http.StatusForbidden, "Senha-forte-42!": http.StatusOK} {
+		given, err := proof.Of(proof.Key(password, pairID), key, entry)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status, _ := host.Unlock(ctx, pairID, entry, given, false); status != want {
+			t.Fatal(password, status)
 		}
 	}
 }
