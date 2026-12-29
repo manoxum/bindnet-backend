@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log"
 	"strings"
@@ -33,8 +34,9 @@ type Dialer interface {
 // alcanca, tambem para lhes voltar a apresentar a internet direta quando cai.
 // O celular liga-se ele proprio.
 func (s *Service) RunGateway(ctx context.Context, dialer Dialer, interval time.Duration) {
-	pace := map[string]attempt{}
+	pace, told := map[string]attempt{}, map[string]string{}
 	for {
+		s.explain(ctx, dialer, told)
 		for _, c := range s.unreached(ctx, dialer, pace) {
 			if due(pace, c, time.Now()) {
 				go s.reach(ctx, dialer, c.pairing)
@@ -113,9 +115,7 @@ func (s *Service) unreached(ctx context.Context, dialer Dialer, pace map[string]
 func (s *Service) reach(ctx context.Context, dialer Dialer, p pairing.Pairing) {
 	peer, err := dialer.DialPeer(ctx, p, "/agent", agentlink.Upgrade)
 	if err != nil {
-		if status := pairing.PeerStatus(err); status != 0 && status != 404 {
-			log.Printf("[backend] sessao pelo gateway com %s: %v", p.PeerName, err)
-		}
+		log.Printf("[backend] sessao pelo gateway com %s: %v", p.PeerName, err)
 		return
 	}
 	id, _ := hex.DecodeString(strings.ReplaceAll(p.ID, "-", ""))
@@ -124,5 +124,40 @@ func (s *Service) reach(ctx context.Context, dialer Dialer, p pairing.Pairing) {
 		peer.Close()
 		return
 	}
+	log.Printf("[backend] sessao pelo gateway com %s: ponte aberta", p.PeerName)
 	s.carry(ctx, p.ID, "out", agent, peer)
+	log.Printf("[backend] sessao pelo gateway com %s: ponte fechada", p.PeerName)
+}
+
+// explain regista, so quando muda, porque se tenta ou nao chegar a cada computador com sessao.
+func (s *Service) explain(ctx context.Context, dialer Dialer, told map[string]string) {
+	entries, err := s.load(ctx)
+	if err != nil {
+		return
+	}
+	var seen struct {
+		Nodes map[string]struct {
+			Connected bool `json:"connected"`
+		} `json:"nodes"`
+	}
+	agent := json.Unmarshal(s.Status(), &seen) == nil
+	for _, e := range entries {
+		id := e.pairing.ID
+		if e.pairing.Mobile {
+			continue
+		}
+		level := s.presentation(ctx, id)
+		if !level.open {
+			delete(told, id)
+			continue
+		}
+		status, known := seen.Nodes[id]
+		now := fmt.Sprintf("agente=%t conhecido=%t ligado=%t ponte=%t gateway=%t direta=%t aberta=%t dados=%t",
+			agent, known, status.Connected, s.bridges.Has(id+"in") || s.bridges.Has(id+"out"),
+			e.pairing.PeerGateway != "", dialer.Linked(id), dialer.Opened(id), level.data)
+		if told[id] != now {
+			told[id] = now
+			log.Printf("[backend] canal pelo gateway com %s: %s", e.pairing.PeerName, now)
+		}
+	}
 }

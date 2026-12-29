@@ -135,17 +135,30 @@ func (w *Ways) internet(p model.Pairing) (*sealed.Line, error) {
 // ErrNotOpened: o outro no nao tem nenhuma ligacao aberta ate este.
 var ErrNotOpened = errors.New("o outro Bindnet não abriu nenhuma ligação até este")
 
-// Opened diz se o outro no abriu ligacoes ate este pela rede local, por estar atras de um NAT.
-// As da internet direta nao contam: ai valem as regras de meios de sempre.
-func (w *Ways) Opened(id string) bool { return w.Reverse.Has(id, media.Network) }
+// Opened diz se o outro no abriu ligacoes ate este, por estar atras de um NAT.
+func (w *Ways) Opened(id string) bool { return w.opened(id) != "" }
+
+// opened e o meio das ligacoes que servem a ponte. O Docker pode mostrar os da rede local
+// com o endereco dele, e contam entao como gateway: entraram na mesma pelo TLS deste no
+// (park recusa o canal do gateway) e a ponte so passa a quem o aceita nos acordos. As da
+// internet direta nao contam: ai valem as regras de meios de sempre.
+func (w *Ways) opened(id string) string {
+	for _, medium := range []string{media.Network, media.Gateway} {
+		if w.Reverse.Has(id, medium) {
+			return medium
+		}
+	}
+	return ""
+}
 
 // Upgrade abre um fio de bytes ate p por uma das ligacoes que ele abriu ate aqui, cifrado de
 // ponta a ponta como os outros caminhos.
 func (w *Ways) Upgrade(ctx context.Context, p model.Pairing, suffix, name string, patience time.Duration) (io.ReadWriteCloser, error) {
-	if !w.Opened(p.ID) || p.PeerCA == "" || p.SharedKey == "" {
+	medium := w.opened(p.ID)
+	if medium == "" || p.PeerCA == "" || p.SharedKey == "" {
 		return nil, ErrNotOpened
 	}
-	line, err := w.reversed(p, media.Network)
+	line, err := w.reversed(p, medium)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +166,7 @@ func (w *Ways) Upgrade(ctx context.Context, p model.Pairing, suffix, name string
 	defer cancel()
 	conn, err := line.Dial(dialing)
 	if err != nil {
-		w.Reverse.Miss(p.ID, media.Network)
+		w.Reverse.Miss(p.ID, medium)
 		return nil, err
 	}
 	return protocol.UpgradeOver(ctx, conn, p, suffix, name, patience)
