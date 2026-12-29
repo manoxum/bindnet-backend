@@ -10,6 +10,8 @@ import (
 
 	"bindnet/backend/internal/pangolin/accounts"
 	"bindnet/backend/internal/pangolin/api"
+
+	"bindnet/backend/internal/strength"
 )
 
 func validateAuthMethod(method string, body map[string]json.RawMessage) error {
@@ -40,11 +42,12 @@ func validateAuthMethod(method string, body map[string]json.RawMessage) error {
 			return nil
 		}
 		if method == "pincode" {
-			if len(value) != 6 || strings.Trim(value, "0123456789") != "" {
+			if len(value) != 6 {
 				return fmt.Errorf("o PIN deve ter seis dígitos")
 			}
-		} else if len(value) < 4 || len(value) > 100 {
-			return fmt.Errorf("a senha deve ter entre 4 e 100 caracteres")
+			return strength.PIN(value)
+		} else if weak := strength.Password(value); weak != nil {
+			return weak
 		}
 	case "header-auth":
 		if len(body) != 3 {

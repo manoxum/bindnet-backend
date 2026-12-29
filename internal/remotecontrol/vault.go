@@ -16,6 +16,7 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/remotecontrol/proof"
+	"bindnet/backend/internal/strength"
 )
 
 // AccessPassword e uma senha central, sem o segredo.
@@ -69,14 +70,13 @@ func (s *Service) SavePassword(ctx context.Context, id string, in PasswordInput)
 	if out.Name == "" || utf8.RuneCountInString(out.Name) > 60 {
 		return out, errors.New("dê um nome à senha (até 60 caracteres)")
 	}
-	size := utf8.RuneCountInString(in.Password)
 	switch {
 	case id == "" && in.Password == "" && in.PIN == "":
 		return out, errors.New("escreva um PIN, uma senha, ou os dois")
-	case in.Password != "" && (size < minPassword || size > maxPassword):
-		return out, errors.New("a senha precisa de 8 a 128 caracteres")
-	case in.PIN != "" && !validPIN(in.PIN):
-		return out, errors.New("o PIN tem de ter 4 a 12 algarismos")
+	case in.Password != "" && strength.Password(in.Password) != nil:
+		return out, strength.Password(in.Password)
+	case in.PIN != "" && strength.PIN(in.PIN) != nil:
+		return out, strength.PIN(in.PIN)
 	}
 	entries, err := s.load(ctx)
 	if err != nil {

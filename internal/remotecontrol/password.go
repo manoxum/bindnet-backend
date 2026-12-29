@@ -12,15 +12,13 @@ import (
 	"errors"
 	"net/http"
 	"time"
-	"unicode/utf8"
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/remotecontrol/proof"
+	"bindnet/backend/internal/strength"
 )
 
 const (
-	minPassword = 8
-	maxPassword = 128
 	maxFailures = 5
 	lockFor     = 15 * time.Minute
 )
@@ -41,8 +39,8 @@ func (s *Service) SetPassword(ctx context.Context, id, password string, screen b
 		if !e.pairing.Live(time.Now()) {
 			return Node{}, errNotTrusted
 		}
-		if size := utf8.RuneCountInString(password); size < minPassword || size > maxPassword {
-			return Node{}, errors.New("a senha precisa de 8 a 128 caracteres")
+		if weak := strength.Password(password); weak != nil {
+			return Node{}, weak
 		}
 		_, err = s.db.ExecContext(ctx, `
 			INSERT INTO mesh_remote_password (pairing_id, access_key, screen, failures, locked_until, updated_at)

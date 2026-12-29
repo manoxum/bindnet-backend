@@ -35,10 +35,10 @@
     <label for="username">Utilizador</label>
     <input id="username" name="username" autocomplete="username" required maxlength="64" value="{{.Username}}">
     <label for="password">Senha</label>
-    <input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
-    <small>Pelo menos 10 caracteres.</small>
+    <input id="password" name="password" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
+    <small>Pelo menos 10 caracteres, sem palavras comuns nem sequências.</small>
     <label for="confirm">Repita a senha</label>
-    <input id="confirm" name="confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="200">
+    <input id="confirm" name="confirm" type="password" autocomplete="new-password" required minlength="10" maxlength="128">
     <label for="domain">Domínio base</label>
     <input id="domain" name="domain" required maxlength="200" autocapitalize="none" spellcheck="false" value="{{.Domain}}"{{if .FixedDomain}} readonly{{end}}>
     <small>O painel fica em admin.bindnet.<em>domínio</em>. Escolha um que não exista na internet, por exemplo o seu nome seguido de .lan. Não se muda depois.</small>

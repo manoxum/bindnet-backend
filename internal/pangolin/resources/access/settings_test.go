@@ -20,7 +20,7 @@ func TestResourceSettingsRedactSecretsAndRejectArbitraryFields(t *testing.T) {
 	calls := 0
 	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		_, _ = w.Write([]byte(`{"success":true,"data":{"name":"Portal","sso":true,"password":"SECRET","pincode":"123456","headerAuthPassword":"SECRET","maintenanceTitle":"Breve","setHostHeader":"app.local"}}`))
+		_, _ = w.Write([]byte(`{"success":true,"data":{"name":"Portal","sso":true,"password":"SECRET","pincode":"804917","headerAuthPassword":"SECRET","maintenanceTitle":"Breve","setHostHeader":"app.local"}}`))
 	}))
 	defer remote.Close()
 	c := api.New(api.Config{ID: "test", APIURL: remote.URL})
@@ -33,7 +33,7 @@ func TestResourceSettingsRedactSecretsAndRejectArbitraryFields(t *testing.T) {
 	if err := s.getResourceSettings(w, request("GET", ""), c); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(w.Body.String(), "SECRET") || strings.Contains(w.Body.String(), "123456") || !strings.Contains(w.Body.String(), "app.local") {
+	if strings.Contains(w.Body.String(), "SECRET") || strings.Contains(w.Body.String(), "804917") || !strings.Contains(w.Body.String(), "app.local") {
 		t.Fatalf("leitura de configurações insegura: %s", w.Body.String())
 	}
 	for _, body := range []string{`{"setHostHeader":"evil.local"}`, `{"cmd":"arbitrary"}`, `{"sso":"false"}`, `{"requestHeaders":[{"name":"Host","value":"evil.local"}]}`, `{"responseHeaders":[{"name":"X-Test","value":"line\r\nInjected:true"}]}`, `{"maintenanceModeType":"invalid"}`} {
@@ -55,7 +55,7 @@ func TestAuthMethodValidationAndSecretNullRemoval(t *testing.T) {
 		method, body string
 		valid        bool
 	}{
-		{"pincode", `{"pincode":"123456"}`, true}, {"pincode", `{"pincode":null}`, true}, {"pincode", `{"pincode":"123"}`, false},
+		{"pincode", `{"pincode":"804917"}`, true}, {"pincode", `{"pincode":null}`, true}, {"pincode", `{"pincode":"123"}`, false},
 		{"password", `{"password":"secret-value"}`, true}, {"password", `{"password":null}`, true}, {"password", `{"password":""}`, false},
 		{"header-auth", `{"user":null,"password":null,"extendedCompatibility":false}`, true},
 		{"whitelist", `{"emails":["a@example.com","*@example.org"]}`, true}, {"whitelist", `{"emails":["invalid"]}`, false},

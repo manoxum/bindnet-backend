@@ -9,6 +9,8 @@ import (
 	"unicode"
 
 	"bindnet/backend/internal/platform/domain"
+
+	"bindnet/backend/internal/strength"
 )
 
 const maxForm = 4 << 10
@@ -109,8 +111,8 @@ func credentialsProblem(username, password, confirm string) string {
 	switch {
 	case username == "" || len(username) > 64 || strings.ContainsFunc(username, unicode.IsControl):
 		return "indique um utilizador com até 64 caracteres"
-	case len(password) < 10 || len(password) > 200:
-		return "a senha precisa de 10 a 200 caracteres"
+	case strength.Password(password) != nil:
+		return strength.Password(password).Error()
 	case password != confirm:
 		return "as duas senhas não são iguais"
 	}

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"bindnet/backend/internal/backup/archive"
+
+	"bindnet/backend/internal/strength"
 )
 
 // Merge valida o pedido do painel e aplica-o sobre a configuracao atual.
@@ -18,6 +20,9 @@ func Merge(current Config, req PublicConfig) (Config, error) {
 	if req.Passphrase != "" {
 		if len(req.Passphrase) < archive.MinPassphrase {
 			return current, errors.New("a frase-passe precisa de pelo menos 12 caracteres")
+		}
+		if weak := strength.Password(req.Passphrase); weak != nil && len(req.Passphrase) <= strength.MaxPassword {
+			return current, weak
 		}
 		// Escolhida pela pessoa: ela conhece-a, nao ha nada por confirmar.
 		next.Passphrase, next.PassphrasePending = req.Passphrase, false
