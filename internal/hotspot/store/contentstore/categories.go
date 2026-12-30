@@ -2,7 +2,6 @@ package contentstore
 
 import (
 	"database/sql"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -71,60 +70,4 @@ func ContentCategoriesToSync(db *sql.DB) ([]ContentCategory, error) {
 		}
 	}
 	return out, nil
-}
-
-// ReplaceCategoryDomains substitui, numa transacao, todos os dominios de
-// uma categoria pelos novos (resultado do sync) e atualiza contador +
-// last_synced_at. Insercao em lotes para nao montar um INSERT gigante de
-// centenas de milhares de linhas de uma vez.
-func ReplaceCategoryDomains(db *sql.DB, slug string, domains []string) error {
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-
-	if _, err := tx.Exec(`DELETE FROM hotspot_content_category_domains WHERE category_slug = $1`, slug); err != nil {
-		return err
-	}
-	const batchSize = 500
-	for start := 0; start < len(domains); start += batchSize {
-		end := start + batchSize
-		if end > len(domains) {
-			end = len(domains)
-		}
-		if err := insertDomainBatch(tx, slug, domains[start:end]); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.Exec(`
-		UPDATE hotspot_content_categories
-		SET domain_count = $2, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-		WHERE slug = $1
-	`, slug, int64(len(domains))); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
-func insertDomainBatch(tx *sql.Tx, slug string, domains []string) error {
-	if len(domains) == 0 {
-		return nil
-	}
-	var b strings.Builder
-	b.WriteString(`INSERT INTO hotspot_content_category_domains (category_slug, domain) VALUES `)
-	args := make([]any, 0, len(domains)*2+1)
-	args = append(args, slug)
-	for i, domain := range domains {
-		if i > 0 {
-			b.WriteString(", ")
-		}
-		b.WriteString("($1, $")
-		b.WriteString(strconv.Itoa(i + 2))
-		b.WriteString(")")
-		args = append(args, domain)
-	}
-	b.WriteString(` ON CONFLICT (category_slug, domain) DO NOTHING`)
-	_, err := tx.Exec(b.String(), args...)
-	return err
 }

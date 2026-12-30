@@ -21,8 +21,10 @@ func init() {
 	}
 }
 
-// silent sao sinais de vida de programas deste computador, ou ja registados.
-var silent = map[string]bool{"POST /api/trace/transfers": true, "PUT /api/remote-control/agent/status": true}
+// silent sao sinais de vida dos programas deste computador (de 5 em 5 ou de 10 em
+// 10 s: enchiam o rasto), ou pedidos ja registados.
+var silent = map[string]bool{"POST /api/trace/transfers": true, "PUT /api/remote-control/agent/status": true,
+	"PUT /api/folders/agent/status": true, "PUT /api/projects/computer": true}
 
 const inbox = "PUT /api/mesh/pairing/{id}/files/inbox"
 
@@ -82,7 +84,8 @@ func classify(pattern string, r *http.Request, status int) (e trace.Event, colla
 			return e, false, false
 		}
 		// Os outros nos repetem avisos e sondagens.
-		collapse = strings.Contains(pattern, "/api/mesh/pairing/{id}/")
+		// e uma falha que um programa insiste em repetir junta-se.
+		collapse = status >= 400 || strings.Contains(pattern, "/api/mesh/pairing/{id}/")
 	}
 	e.Object = object(pattern, r)
 	return e, collapse, true

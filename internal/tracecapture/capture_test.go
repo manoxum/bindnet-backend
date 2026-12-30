@@ -118,15 +118,6 @@ func TestTunnelEntryAndExit(t *testing.T) {
 	}
 }
 
-func TestAuditKeepsNoVoucherCode(t *testing.T) {
-	c := New(nil, nil)
-	c.Audit(context.Background(), "voucher_redeemed", "aa:bb:cc:dd:ee:ff", map[string]any{"code": "VALE123"})
-	e := drain(c)[0]
-	if _, kept := e.Details["code"]; kept || e.MAC == "" || e.Direction != trace.In {
-		t.Fatalf("%+v", e)
-	}
-}
-
 func TestRelayedWithoutARouteIsRecorded(t *testing.T) {
 	c := New(nil, nil)
 	mux := http.NewServeMux()
@@ -139,12 +130,20 @@ func TestRelayedWithoutARouteIsRecorded(t *testing.T) {
 	}
 }
 
-func TestReportedFailuresCollapse(t *testing.T) {
+func TestHeartbeatsStayOutAndFailedRetriesCollapse(t *testing.T) {
 	c := New(nil, nil)
 	for range 3 {
 		c.Report(trace.Event{Channel: "ssh", Action: "refused", Result: "failed", Object: "Portatil"})
 	}
-	if found := drain(c); len(found) != 1 || found[0].Source != "backend" {
+	mux := http.NewServeMux()
+	mux.HandleFunc("PUT /api/projects/computer", func(http.ResponseWriter, *http.Request) {})
+	mux.HandleFunc("POST /api/broken", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	h := c.Wrap(mux, func(*http.Request) string { return "" }, mux)
+	for range 3 {
+		call(h, "PUT", "/api/projects/computer", "{}")
+		call(h, "POST", "/api/broken", "")
+	}
+	if found := drain(c); len(found) != 2 || found[0].Source != "backend" || found[1].Result != "failed" {
 		t.Fatalf("%+v", found)
 	}
 }

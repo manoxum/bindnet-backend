@@ -63,3 +63,12 @@ func TestWatchAndEnrichAgainstRealTables(t *testing.T) {
 		t.Fatalf("nome: %+v", event)
 	}
 }
+
+func TestAuditKeepsNoVoucherCode(t *testing.T) {
+	c := New(nil, nil)
+	c.Audit(context.Background(), "voucher_redeemed", "aa:bb:cc:dd:ee:ff", map[string]any{"code": "VALE123"})
+	e := drain(c)[0]
+	if _, kept := e.Details["code"]; kept || e.MAC == "" || e.Direction != trace.In {
+		t.Fatalf("%+v", e)
+	}
+}
