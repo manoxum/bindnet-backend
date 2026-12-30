@@ -18,6 +18,7 @@ import (
 	"bindnet/backend/internal/exposure"
 	"bindnet/backend/internal/files"
 	"bindnet/backend/internal/hotspot"
+	"bindnet/backend/internal/hotspot/phone"
 	"bindnet/backend/internal/httplog"
 	"bindnet/backend/internal/integrationsites"
 	"bindnet/backend/internal/mobileapp"
@@ -83,6 +84,7 @@ func registerFeatures(deps featureDeps) {
 	registerFolders(ctx, deps)
 	noticeHint := phonenotices.Register(ctx, deps.mux, deps.admin, deps.pairings)
 	mobileapp.RegisterRoutes(deps.mux, deps.admin, deps.pairings, config.Getenv("MOBILEAPP_DIR", "/usr/local/share/bindnet/mobileapp"))
+	phone.RegisterRoutes(deps.mux, deps.admin, deps.pairings, deps.db, deps.worker, deps.audit)
 	mobileportal.RegisterRoutes(deps.mux, deps.pairings, hotspot.NewPortal(deps.db, deps.worker, deps.audit))
 	notify.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
 	registerPush(ctx, deps)

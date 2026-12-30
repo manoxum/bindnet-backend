@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"context"
 	"database/sql"
 	"net/http"
 	"strings"
@@ -28,81 +29,31 @@ import (
 // Chamada por panel.RegisterRoutes (panel/routes.go).
 func RegisterRoutes(mux *http.ServeMux, worker *workerapi.Client, admin *auth.Administrator, audit *audit.Client, db *sql.DB) {
 	mux.HandleFunc("POST /api/hotspot/apply", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := detachedHotspotContext()
-		defer cancel()
-		if err := ApplyRuntimeConfig(ctx, db, worker.Slow(), StartReasonManual); err != nil {
+		if err := Apply(db, worker); err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
-		}
-		if iface, err := connected.WifiInterface(ctx, db); err == nil {
-			reapplyHotspotRules(ctx, db, worker, iface)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
 	mux.HandleFunc("POST /api/hotspot/start", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := detachedHotspotContext()
-		defer cancel()
-
-		iface, err := connected.WifiInterface(ctx, db)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusBadRequest)
+		if status, err := Start(db, worker); err != nil {
+			http.Error(w, err.Error(), status)
 			return
 		}
-		// O worker desgerencia a placa fisica no NetworkManager (quando
-		// nao ha STA associada) internamente, bem em cima do "docker exec
-		// ... start" - ver unmanageWifiInterfaceIfIdle em
-		// services/bindnet-worker/controller/internal/hotspot/service.go. Fazer
-		// essa checagem aqui tambem, bem mais cedo, so alargava a janela
-		// entre a checagem e a tentativa real do create_ap (o hotspot
-		// ainda leva alguns segundos pra rodar de fato:
-		// EnsureHotspotContainer, restart do dns-provider, espera do
-		// banco), dando tempo de sobra pra uma associacao Wi-Fi marginal
-		// cair entre as duas. O container do hotspot fica vivo;
-		// ligar/desligar controla apenas o servico AP interno.
-		//
-		// Intencao ANTES da acao, mesmo motivo do /stop abaixo: se o
-		// pedido morrer no meio, o loop de reconciliacao
-		// (recoverHotspotIfDesired) e quem termina o servico - mas so se
-		// a intencao ja estiver gravada.
-		if err := settings.SetDesiredState(ctx, db, true); err != nil {
-			http.Error(w, "falha ao gravar a intencao de ligar o hotspot: "+err.Error(), http.StatusInternalServerError)
-			return
-		}
-		if err := startHotspotRuntimeConfig(ctx, db, worker.Slow(), StartReasonManual); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		reapplyHotspotRules(ctx, db, worker, iface)
 		username, _ := auth.SessionUser(r, admin)
-		audit.Record(ctx, "hotspot_started", username, nil)
+		audit.Record(context.WithoutCancel(r.Context()), "hotspot_started", username, nil)
 		w.WriteHeader(http.StatusNoContent)
 	}))
 
 	mux.HandleFunc("POST /api/hotspot/stop", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := detachedHotspotContext()
-		defer cancel()
-
-		// Erro aqui nao aborta: sem WIFI_INTERFACE ainda queremos parar o
-		// servico, so nao ha placa nomeada pra devolver ao NetworkManager
-		// (stopHotspotAndTeardown trata iface vazia).
-		iface, _ := connected.WifiInterface(ctx, db)
-
-		// INTENCAO PRIMEIRO, antes de qualquer chamada ao worker. O
-		// hotspot volta sozinho em ate 15s se esta gravacao nao
-		// acontecer: recoverHotspotIfDesired (reconcile/loop.go) ve o
-		// AP parado com _DESIRED_STATE ainda em "running" e religa. Era
-		// exatamente esse o sintoma "parei e ele voltou" - o handler
-		// antigo gravava a intencao no FIM, depois de um teardown que
-		// abortava por timeout antes de chegar la.
-		if err := settings.SetDesiredState(ctx, db, false); err != nil {
-			http.Error(w, "falha ao gravar a intencao de parar o hotspot: "+err.Error(), http.StatusInternalServerError)
+		problems, err := Stop(db, worker)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-
-		problems := stopHotspotAndTeardown(ctx, worker, iface)
 		username, _ := auth.SessionUser(r, admin)
-		audit.Record(ctx, "hotspot_stopped", username, nil)
+		audit.Record(context.WithoutCancel(r.Context()), "hotspot_stopped", username, nil)
 		if len(problems) > 0 {
 			http.Error(w, "hotspot marcado como parado, mas com falhas: "+strings.Join(problems, "; "), http.StatusBadGateway)
 			return

@@ -62,6 +62,7 @@ var tables = []table{
 	{name: "mesh_gateway"},
 	{name: "mesh_pairings"},
 	{name: "mesh_mobile_vpn"}, // refere mesh_pairings: tem de ser limpa com ela
+	{name: "mesh_mobile_hotspot"},
 	// O SSH da malha tambem refere mesh_pairings. As chaves vao juntas: sem as do
 	// gateway, os outros nos viam uma chave nova e recusavam o terminal.
 	{name: "mesh_ssh_gateway"},

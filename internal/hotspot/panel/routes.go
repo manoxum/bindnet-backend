@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
-	"strings"
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
@@ -66,35 +65,10 @@ func RegisterRoutes(mux *http.ServeMux, worker *workerapi.Client, admin *auth.Ad
 	}))
 
 	mux.HandleFunc("GET /api/hotspot/status", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
-		var status struct {
-			Running   bool   `json:"running"`
-			Status    string `json:"status"`
-			StartedAt string `json:"startedAt"`
-		}
-		if err := worker.Call(r.Context(), http.MethodGet, "/hotspot/status", nil, &status); err != nil {
+		response, err := CurrentStatus(r.Context(), worker)
+		if err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
-		}
-
-		response := map[string]any{
-			"running":   status.Running,
-			"status":    status.Status,
-			"startedAt": status.StartedAt,
-		}
-		if status.Running {
-			var logs strings.Builder
-			if err := worker.CallText(r.Context(), "/containers/hotspot/logs?tail=200", &logs); err == nil {
-				channel, band := parseHotspotChannelBand(logs.String())
-				if channel != "" {
-					response["channel"] = channel
-				}
-				if band != "" {
-					response["band"] = band
-				}
-				if internetInterface := parseHotspotInternetInterface(logs.String()); internetInterface != "" {
-					response["internetInterface"] = internetInterface
-				}
-			}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(response)

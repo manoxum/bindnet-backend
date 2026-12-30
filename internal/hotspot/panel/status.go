@@ -1,8 +1,47 @@
 package panel
 
 import (
+	"context"
+	"net/http"
 	"regexp"
+	"strings"
+
+	"bindnet/backend/internal/workerapi"
 )
+
+// CurrentStatus e o estado do hotspot agora, como o painel e o celular o mostram.
+func CurrentStatus(ctx context.Context, worker *workerapi.Client) (map[string]any, error) {
+	var status struct {
+		Running   bool   `json:"running"`
+		Status    string `json:"status"`
+		StartedAt string `json:"startedAt"`
+	}
+	if err := worker.Call(ctx, http.MethodGet, "/hotspot/status", nil, &status); err != nil {
+		return nil, err
+	}
+
+	response := map[string]any{
+		"running":   status.Running,
+		"status":    status.Status,
+		"startedAt": status.StartedAt,
+	}
+	if status.Running {
+		var logs strings.Builder
+		if err := worker.CallText(ctx, "/containers/hotspot/logs?tail=200", &logs); err == nil {
+			channel, band := parseHotspotChannelBand(logs.String())
+			if channel != "" {
+				response["channel"] = channel
+			}
+			if band != "" {
+				response["band"] = band
+			}
+			if internetInterface := parseHotspotInternetInterface(logs.String()); internetInterface != "" {
+				response["internetInterface"] = internetInterface
+			}
+		}
+	}
+	return response, nil
+}
 
 // bandRegex/channelRegex casam com a linha que try_create_ap
 // (services/bindnet-worker/hotspot/entrypoint.sh) sempre loga antes de tentar
