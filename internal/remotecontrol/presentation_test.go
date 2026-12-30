@@ -1,6 +1,7 @@
 package remotecontrol
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -40,25 +41,25 @@ func TestPresentationLevels(t *testing.T) {
 	}
 }
 
-// So a apresentar, a espera dobra; a levar dados fica no minuto.
+// A primeira falha repete-se em segundos; so a insistencia alarga a espera, ate ao teto de cada uso.
 func TestGatewayBacksOff(t *testing.T) {
-	pace, now := map[string]attempt{}, time.Now()
-	c := candidate{pairing: pairing.Pairing{ID: pairID}}
-	tries := []time.Duration{}
-	for at := time.Duration(0); at < 40*time.Minute; at += 5 * time.Second {
-		if due(pace, c, now.Add(at)) {
-			tries = append(tries, at)
+	waits := func(data bool) []time.Duration {
+		pace, now, last := map[string]attempt{}, time.Now(), time.Duration(0)
+		found := []time.Duration{}
+		for at := time.Duration(0); at < 30*time.Minute; at += 5 * time.Second {
+			if due(pace, candidate{pairing.Pairing{ID: pairID}, data}, now.Add(at)) {
+				found, last = append(found, at-last), at
+			}
 		}
+		return found[1:]
 	}
-	waits := []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 8 * time.Minute}
-	for i, wait := range waits {
-		if tries[i+1]-tries[i] != wait {
-			t.Fatal(tries)
+	s := time.Second
+	for name, c := range map[string]struct{ got, want []time.Duration }{
+		"leva dados":   {waits(true)[:6], []time.Duration{5 * s, 10 * s, 20 * s, 40 * s, 60 * s, 60 * s}},
+		"so apresenta": {waits(false)[:8], []time.Duration{5 * s, 10 * s, 20 * s, 40 * s, 80 * s, 160 * s, 300 * s, 300 * s}},
+	} {
+		if !slices.Equal(c.got, c.want) {
+			t.Errorf("%s: %v", name, c.got)
 		}
-	}
-	c.data = true
-	last := tries[len(tries)-1]
-	if !due(pace, c, now.Add(last+gatewayRest)) {
-		t.Fatal("com o gateway aceite não se espera mais")
 	}
 }

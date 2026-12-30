@@ -15,11 +15,12 @@ import (
 	"bindnet/backend/internal/pairing/media"
 )
 
-// gatewayRest: depois de uma tentativa nao se insiste. Se o canal so serve para
-// apresentar, cada falha seguida dobra a espera ate 2^maxBackoff vezes.
+// Cada falha seguida dobra a espera a partir de quickRetry: uma mudanca de rede resolve-se em
+// segundos. Ate gatewayRest se o canal pode levar a sessao; ate introRest se so apresenta.
 const (
+	quickRetry  = 5 * time.Second
 	gatewayRest = time.Minute
-	maxBackoff  = 3
+	introRest   = 5 * time.Minute
 )
 
 // Dialer abre uma ligacao de bytes ao outro no pelo gateway dele, ou pela ligacao direta.
@@ -62,11 +63,11 @@ type candidate struct {
 
 // due diz se ja se pode tentar de novo, e conta a tentativa.
 func due(pace map[string]attempt, c candidate, now time.Time) bool {
-	last, wait := pace[c.pairing.ID], gatewayRest
-	if !c.data {
-		wait <<= min(max(last.misses-1, 0), maxBackoff)
+	last, limit := pace[c.pairing.ID], introRest
+	if c.data {
+		limit = gatewayRest
 	}
-	if now.Sub(last.at) < wait {
+	if now.Sub(last.at) < min(quickRetry<<min(max(last.misses-1, 0), 8), limit) {
 		return false
 	}
 	pace[c.pairing.ID] = attempt{now, last.misses + 1}
@@ -96,6 +97,10 @@ func (s *Service) unreached(ctx context.Context, dialer Dialer, pace map[string]
 	for _, e := range entries {
 		id := e.pairing.ID
 		status, known := seen.Nodes[id]
+		// Ligado: quando voltar a cair, tenta-se ja e outra vez com recuo curto.
+		if status.Connected {
+			delete(pace, id)
+		}
 		for _, link := range status.Links {
 			if link.Kind != media.Gateway {
 				delete(pace, id)
@@ -148,7 +153,11 @@ func (s *Service) explain(ctx context.Context, dialer Dialer, told map[string]st
 		}
 		level := s.presentation(ctx, id)
 		if !level.open {
-			delete(told, id)
+			why := closedToInternet(e, time.Now())
+			if why != "" && told[id] != why {
+				log.Printf("[backend] canal pelo gateway com %s: %s", e.pairing.PeerName, why)
+			}
+			told[id] = why
 			continue
 		}
 		status, known := seen.Nodes[id]
@@ -159,5 +168,18 @@ func (s *Service) explain(ctx context.Context, dialer Dialer, told map[string]st
 			told[id] = now
 			log.Printf("[backend] canal pelo gateway com %s: %s", e.pairing.PeerName, now)
 		}
+	}
+}
+
+// closedToInternet diz porque e que um acordo de controle ativo nao e procurado pela internet:
+// sem isto ficava «à espera do outro computador» sem uma linha no registo.
+func closedToInternet(e entry, now time.Time) string {
+	switch {
+	case newNode(e.pairing, e.grant, now).State != StateActive:
+		return ""
+	case e.grant.Near:
+		return "não se procura: o acordo foi aberto com o PIN e só vale de perto; para passar pela internet, pedi-lo com a senha"
+	default:
+		return "não se procura: as sessões ativas não aceitam a internet (ver «Meios de cada sessão»)"
 	}
 }
