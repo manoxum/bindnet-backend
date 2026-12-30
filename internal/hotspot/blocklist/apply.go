@@ -29,6 +29,7 @@ func Reapply(ctx context.Context, db *sql.DB, worker *workerapi.Client, iface st
 		return
 	}
 	for _, device := range blocked {
+		device.Mode = LiveMode(ctx, db, device.Mode)
 		var lastErr error
 		for attempt := 0; attempt < 6; attempt++ {
 			lastErr = applyLiveBlockRequest(ctx, worker, iface, device.MACAddress, device.Mode, true)
@@ -54,7 +55,7 @@ func applyLiveBlockForMode(ctx context.Context, db *sql.DB, worker *workerapi.Cl
 		log.Printf("[backend] blocklist persistida, mas nao foi possivel ler WIFI_INTERFACE: %v", err)
 		return
 	}
-	if err := applyLiveBlockRequest(ctx, worker, iface, mac, mode, block); err != nil {
+	if err := applyLiveBlockRequest(ctx, worker, iface, mac, LiveMode(ctx, db, mode), block); err != nil {
 		log.Printf("[backend] blocklist persistida, mas aplicacao ao vivo de %s falhou: %v", mac, err)
 	}
 }

@@ -32,6 +32,10 @@ func Get(ctx context.Context, db *sql.DB) (map[string]string, error) {
 			config[key] = value
 		}
 	}
+	// Por cabo os clientes falam entre si no switch do router: nao ha isolamento a aplicar.
+	if Wired(config) {
+		config["CLIENT_ISOLATION"] = "false"
+	}
 	return config, rows.Err()
 }
 
@@ -66,11 +70,14 @@ func Save(ctx context.Context, db *sql.DB, values map[string]string) error {
 			return errors.New(key + " deve ser 'allow' ou 'deny'")
 		}
 	}
+	if err := checkLink(clean); err != nil {
+		return err
+	}
 	// A validacao de tamanho minimo so vale para hotspot com senha - um
 	// PATCH que liga WIFI_OPEN e WIFI_PASSWORD (vazio ou nao) na mesma
 	// chamada e o fluxo normal do painel, ver useHotspotMutations.ts
 	// (o formulario sempre envia o objeto de config inteiro).
-	if password, ok := clean["WIFI_PASSWORD"]; ok && clean["WIFI_OPEN"] != "true" && len(password) < 8 {
+	if password, ok := clean["WIFI_PASSWORD"]; ok && !Wired(clean) && clean["WIFI_OPEN"] != "true" && len(password) < 8 {
 		return errors.New("WIFI_PASSWORD deve ter ao menos 8 caracteres (requisito WPA2), a menos que o hotspot esteja marcado como livre (WIFI_OPEN)")
 	}
 	if err := weakWifi(ctx, db, clean); err != nil {

@@ -12,7 +12,7 @@ import (
 // está gravada não pode impedir de a gravar.
 func weakWifi(ctx context.Context, db *sql.DB, clean map[string]string) error {
 	password, sent := clean["WIFI_PASSWORD"]
-	if !sent || password == "" || clean["WIFI_OPEN"] == "true" {
+	if !sent || password == "" || clean["WIFI_OPEN"] == "true" || Wired(clean) {
 		return nil
 	}
 	current, err := Get(ctx, db)

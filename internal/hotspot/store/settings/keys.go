@@ -25,6 +25,8 @@ var hotspotConfigKeys = []string{
 	"CLIENT_ISOLATION",
 	"FW_WAN_POLICY",
 	"FW_LOCAL_POLICY",
+	"HOTSPOT_LINK",
+	"LAN_INTERFACE",
 }
 
 var hotspotConfigDefaults = map[string]string{
@@ -67,6 +69,9 @@ var hotspotConfigDefaults = map[string]string{
 	// o hotspot (ver firewall/apply.go).
 	"FW_WAN_POLICY":   "allow",
 	"FW_LOCAL_POLICY": "allow",
+	// HOTSPOT_LINK "wired": os clientes chegam por cabo pela porta LAN_INTERFACE (um router em
+	// modo ponto de acesso); "wifi" e o hotspot na placa Wi-Fi. Ver docs/SoT/router.md.
+	"HOTSPOT_LINK": "wifi",
 }
 
 // requiredHotspotRuntimeKeys nao inclui WIFI_PASSWORD: quando
@@ -87,12 +92,16 @@ var requiredHotspotRuntimeKeys = []string{
 // (services/bindnet-backend/setup.go, tela de configuracao inicial) para as duas
 // nunca divergirem sobre o que conta como "hotspot configurado".
 func MissingRuntimeKey(config map[string]string) string {
-	for _, key := range requiredHotspotRuntimeKeys {
+	required := requiredHotspotRuntimeKeys
+	if Wired(config) {
+		required = []string{"LAN_INTERFACE", "INTERNET_INTERFACE"}
+	}
+	for _, key := range required {
 		if strings.TrimSpace(config[key]) == "" {
 			return key
 		}
 	}
-	if config["WIFI_OPEN"] != "true" && strings.TrimSpace(config["WIFI_PASSWORD"]) == "" {
+	if !Wired(config) && config["WIFI_OPEN"] != "true" && strings.TrimSpace(config["WIFI_PASSWORD"]) == "" {
 		return "WIFI_PASSWORD"
 	}
 	return ""

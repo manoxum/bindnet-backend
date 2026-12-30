@@ -4,17 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 )
 
+// WifiInterface e a interface dos clientes: a placa Wi-Fi ou, por cabo, a porta.
 func WifiInterface(ctx context.Context, db *sql.DB) (string, error) {
 	config, err := Get(ctx, db)
 	if err != nil {
 		return "", err
 	}
-	iface := strings.TrimSpace(config["WIFI_INTERFACE"])
+	iface := ClientInterface(config)
 	if iface == "" {
-		return "", errors.New("WIFI_INTERFACE nao configurado pelo painel")
+		return "", errors.New("interface dos clientes (WIFI_INTERFACE ou LAN_INTERFACE) nao configurada pelo painel")
 	}
 	return iface, nil
 }

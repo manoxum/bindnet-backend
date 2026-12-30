@@ -121,7 +121,7 @@ func reconcileDeviceShaping(ctx context.Context, db *sql.DB, worker *workerapi.C
 	// renovacao de DHCP sem restart nenhum).
 	if mode, blocked, err := blocklist.BlockedMode(db, mac); err != nil {
 		return err
-	} else if blocked && mode == "traffic" {
+	} else if blocked && blocklist.LiveMode(ctx, db, mode) == "traffic" {
 		enforcement.ApplyTrafficBlock(ctx, db, worker, mac, ip, true)
 	}
 	return nil
