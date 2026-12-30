@@ -21,11 +21,12 @@ const (
 )
 
 // Client é um aparelho que o router conhece, por DHCP ou por associação Wi-Fi.
+// Tags JSON em minúsculas: é o que a rota do painel devolve (internal/routerconn/panel).
 type Client struct {
-	MAC      string
-	IP       string
-	Hostname string
-	Wired    bool
+	MAC      string `json:"mac"`
+	IP       string `json:"ip"`
+	Hostname string `json:"hostname,omitempty"`
+	Wired    bool   `json:"wired"`
 }
 
 // FilterMode é o estado do filtro por MAC do router.
@@ -39,6 +40,6 @@ const (
 
 // FilterState é o que `display` do filtro devolve: o modo e as entradas atuais.
 type FilterState struct {
-	Mode    FilterMode
-	Entries []string // MACs, já normalizados (routerconn.ValidateMAC).
+	Mode    FilterMode `json:"mode"`
+	Entries []string   `json:"entries"` // MACs, já normalizados (routerconn.ValidateMAC).
 }
