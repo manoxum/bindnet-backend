@@ -77,7 +77,7 @@ func Save(ctx context.Context, db *sql.DB, values map[string]string) error {
 	// PATCH que liga WIFI_OPEN e WIFI_PASSWORD (vazio ou nao) na mesma
 	// chamada e o fluxo normal do painel, ver useHotspotMutations.ts
 	// (o formulario sempre envia o objeto de config inteiro).
-	if password, ok := clean["WIFI_PASSWORD"]; ok && !Wired(clean) && clean["WIFI_OPEN"] != "true" && len(password) < 8 {
+	if password, ok := clean["WIFI_PASSWORD"]; ok && clean["WIFI_OPEN"] != "true" && len(password) < 8 && !(Wired(clean) && password == "") {
 		return errors.New("WIFI_PASSWORD deve ter ao menos 8 caracteres (requisito WPA2), a menos que o hotspot esteja marcado como livre (WIFI_OPEN)")
 	}
 	if err := weakWifi(ctx, db, clean); err != nil {
