@@ -38,6 +38,22 @@ func TestGatewayOnlyWhenTheOwnerAllows(t *testing.T) {
 	}
 }
 
+// Com o gateway ligado, se o dono cair (desligado, a reiniciar) nenhum caminho responde: o
+// erro passa a dizer isso mesmo, em vez do erro cru da ligacao.
+func TestGatewayPeerDownIsClear(t *testing.T) {
+	ctx := context.Background()
+	a, b := active(t)
+	a.medium = media.Gateway
+	if _, err := a.SetGateway(ctx, shareID, true); err != nil {
+		t.Fatal(err)
+	}
+	a.web.Close() // o dono desapareceu de vez: nenhum caminho (nem o gateway) responde
+	_, err := b.Connect(ctx, shareID)
+	if StatusOf(err) != http.StatusServiceUnavailable || err == nil || err.Error() != errPeerDown.reason {
+		t.Fatalf("esperava o aviso de computador inalcancavel: %v", err)
+	}
+}
+
 // Com um celular nada se envia: ele le o que lhe oferecem, aceita e encerra por pedidos dele.
 func TestPhoneReadsTheOfferAndAnswers(t *testing.T) {
 	ctx := context.Background()

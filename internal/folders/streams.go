@@ -60,8 +60,17 @@ func (s *Service) Connect(ctx context.Context, id string) (string, error) {
 	peer, err := s.peers.DialAny(ctx, route(f, p), "/folder/"+f.ID, relay.Upgrade, relay.TicketLife+5*time.Second)
 	if err != nil {
 		s.relay.Finish(one)
-		if !f.Gateway && pairing.PeerStatus(err) == 0 && (errors.Is(err, pairing.ErrNotLive) || errors.Is(err, pairing.ErrNoDirect)) {
+		switch {
+		// Sem f.Gateway so ha caminho direto ou rede local; mantem-se exatamente como
+		// estava, so com ErrNotLive/ErrNoDirect.
+		case !f.Gateway && pairing.PeerStatus(err) == 0 && (errors.Is(err, pairing.ErrNotLive) || errors.Is(err, pairing.ErrNoDirect)):
 			err = errNoDirect
+		// Com f.Gateway o gateway tambem foi tentado: se mesmo assim nenhum caminho deu
+		// resposta (PeerStatus 0 = o outro no nunca chegou a recusar) e o erro nao e ja
+		// uma recusa conhecida (refusal, de quem serve), ele e que esta inalcancavel agora
+		// - nao vale a pena mostrar o erro cru da ligacao (ex.: "EOF").
+		case f.Gateway && pairing.PeerStatus(err) == 0 && !errors.As(err, new(refusal)):
+			err = errPeerDown
 		}
 		return "", err
 	}

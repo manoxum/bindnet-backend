@@ -119,6 +119,11 @@ func keyOf(sharedKey, id string) string {
 // errNoDirect: a pasta nao passa pelo gateway e nao ha outro caminho agora.
 var errNoDirect = refusal{502, "não há caminho direto para o outro computador; o dono da pasta pode deixá-la passar pelo gateway"}
 
+// errPeerDown: a pasta ja passa pelo gateway e nenhum caminho respondeu - o outro
+// no esta mesmo inalcancavel (desligado, a reiniciar, ou sem internet), nao e so
+// uma recusa dele. Sem isto o 400 saia com o erro cru da ligacao (ex.: "EOF").
+var errPeerDown = refusal{503, "o outro computador está desligado, a reiniciar ou sem internet; tente de novo daqui a pouco"}
+
 var tooMany = refusal{http.StatusTooManyRequests, "demasiadas ligações a esta pasta"}
 
 // Dependem do caminho por onde o pedido veio: por outro ainda pode valer. O 421
