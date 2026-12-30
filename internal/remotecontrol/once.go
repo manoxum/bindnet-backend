@@ -98,7 +98,7 @@ func (s *Service) settleOnce(ctx context.Context, e entry, now time.Time) {
 }
 
 func (s *Service) endOnce(ctx context.Context, p pairing.Pairing) (Node, error) {
-	node, err := s.End(ctx, p.ID)
+	node, err := s.Leave(ctx, p.ID)
 	if err == nil {
 		s.peers.Notify(s.kind.title("Sessão única terminada: "), p.PeerName+": para voltar a usar é preciso um pedido novo.", false)
 	}

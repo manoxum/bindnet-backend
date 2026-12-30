@@ -31,7 +31,9 @@ type Service struct {
 	// display sao os acordos de ecra externo, que o agente recebe com os de
 	// controle; onWake avisa quem os junta.
 	display *Service
-	onWake  func()
+	// twin e o outro tipo de sessao com o mesmo no (ver together.go).
+	twin   *Service
+	onWake func()
 	// history regista as sessoes dos dois tipos.
 	history *history.Ledger
 	// devices sao a camara e o micro dos celulares neste computador.
@@ -70,6 +72,7 @@ func newKind(kind Kind, db *sql.DB, peers Peers) *Service {
 func NewService(db *sql.DB, peers Peers) *Service {
 	control := newKind(Control, db, peers)
 	control.display = newKind(Display, db, peers)
+	control.twin, control.display.twin = control.display, control
 	control.display.onWake, control.display.guard = control.wake, control.guard
 	control.sessions = resume.New(db, control.wake)
 	control.display.sessions = control.sessions

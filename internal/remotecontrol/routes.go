@@ -110,13 +110,13 @@ func registerActions(mux *http.ServeMux, admin *auth.Administrator, control, s *
 		var err error
 		switch action {
 		case "request":
-			node, err = s.Request(r.Context(), id, terms, body.Password)
+			node, err = s.Enter(r.Context(), id, terms, body.Password)
 		case "adjust":
-			node, err = s.Adjust(r.Context(), id, terms, body.Password)
+			node, err = s.Reenter(r.Context(), id, terms, body.Password)
 		case "accept":
 			node, err = s.Accept(r.Context(), id, terms)
 		case "end":
-			node, err = s.End(r.Context(), id)
+			node, err = s.Leave(r.Context(), id)
 		case "view":
 			if s.kind == Display {
 				node, err = control.Project(r.Context(), id)
