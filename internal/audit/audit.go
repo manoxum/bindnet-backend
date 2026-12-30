@@ -23,6 +23,13 @@ const collection = "audit_log"
 // trace de credito (ver DB e hotspot/store.OpenCreditTrace).
 type Client struct {
 	db *clover.DB
+	// observe recebe cada registo (o rasto auditavel, ver internal/tracecapture).
+	observe func(context.Context, string, string, map[string]any)
+}
+
+// Observe liga quem tambem quer saber de cada registo; so no arranque.
+func (a *Client) Observe(fn func(context.Context, string, string, map[string]any)) {
+	a.observe = fn
 }
 
 // Open abre (ou cria) a CloverDB no diretorio CLOVER_DIR, que fica num
@@ -51,6 +58,9 @@ func (a *Client) DB() *clover.DB {
 // Record nunca propaga erro - falha ao gravar auditoria nao pode derrubar a
 // acao principal do usuario, so loga o problema.
 func (a *Client) Record(ctx context.Context, eventType, username string, details map[string]any) {
+	if a.observe != nil {
+		a.observe(ctx, eventType, username, details)
+	}
 	doc := clover.NewDocument()
 	doc.Set("type", eventType)
 	doc.Set("username", username)

@@ -14,6 +14,7 @@ import (
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/trace"
 	"bindnet/backend/internal/trace/transfers"
+	"bindnet/backend/internal/tracecapture"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -53,12 +54,24 @@ func registerDNS(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB
 	dns.RegisterLocalTLDRoutes(mux, admin, database, auditClient)
 }
 
-// registerTrace regista o rasto auditavel e arranca a limpeza da retencao.
-func registerTrace(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB, auditClient *audit.Client) {
+// registerTrace regista o rasto auditavel, liga-lhe a auditoria e o que entra
+// sem pedido, e devolve o que poe o registo a frente do backend.
+func registerTrace(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB, worker *workerapi.Client,
+	auditClient *audit.Client) func(http.Handler) http.Handler {
+	ctx := context.Background()
 	ledger := trace.New(database)
 	trace.RegisterRoutes(mux, admin, ledger, auditClient)
 	mux.HandleFunc("POST /api/trace/transfers", auth.RequireSession(admin, transfers.Handler(admin, ledger)))
-	go ledger.Run(context.Background())
+	go ledger.Run(ctx)
+	collector := tracecapture.New(ledger, tracecapture.NewDirectory(database, worker).Enrich)
+	auditClient.Observe(collector.Audit)
+	go collector.Run(ctx)
+	go collector.Watch(ctx, database)
+	user := func(r *http.Request) string {
+		name, _ := auth.SessionUser(r, admin)
+		return name
+	}
+	return func(next http.Handler) http.Handler { return collector.Wrap(mux, user, next) }
 }
 
 func serve(handler http.Handler) {

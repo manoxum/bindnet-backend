@@ -97,7 +97,7 @@ func main() {
 	setup.RegisterDashboardRoutes(mux, worker, admin)
 	registerHotspot(mux, admin, database, worker, auditClient, creditTrace, speedHistory)
 	registerDNS(mux, admin, database, worker, auditClient)
-	registerTrace(mux, admin, database, auditClient)
+	traced := registerTrace(mux, admin, database, worker, auditClient)
 	cert.RegisterCertificateRoutes(mux, admin, database, ca, worker, auditClient)
 	cert.RegisterIntegrationRoutes(mux, admin, database, ca, auditClient)
 	publication.RegisterRoutes(mux, admin)
@@ -142,5 +142,5 @@ func main() {
 	registerFeatures(featureDeps{mux: mux, control: control, admin: admin, db: database, worker: worker, audit: auditClient, caPEM: ca.CertificatePEM, edge: nginxSites, siteCerts: cert.NewSiteCertificates(database, ca), pairings: pairings,
 		projectZone: applications.PrimaryZone, exposures: exposures, copies: applications.Copies()})
 
-	serve(handler)
+	serve(traced(handler))
 }

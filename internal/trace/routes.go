@@ -8,7 +8,6 @@ import (
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
-	"bindnet/backend/internal/platform/requestip"
 )
 
 // page e o que o painel mostra; Next vazio (0) = nao ha mais.
@@ -59,12 +58,8 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, l *Ledger, au
 		}
 		if err == nil {
 			user, _ := auth.SessionUser(r, admin)
+			// A auditoria leva-o ao rasto (ver internal/tracecapture).
 			aud.Record(r.Context(), "trace_retention_changed", user, map[string]any{"section": "trace", "keepDays": body.KeepDays})
-			recorded := l.Record(r.Context(), Event{Source: "backend", Channel: "trace", Action: "retention_changed", Direction: Local,
-				Result: "ok", Actor: user, IP: requestip.ClientIP(r), Details: map[string]any{"keepDays": body.KeepDays}})
-			if recorded != nil {
-				log.Printf("[backend] rasto: %v", recorded)
-			}
 		}
 		reply(w, map[string]int{"keepDays": body.KeepDays}, err)
 	}))
