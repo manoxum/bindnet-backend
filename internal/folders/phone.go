@@ -57,6 +57,9 @@ func (s *Service) ForPhone(ctx context.Context, p pairing.Pairing) (list, mine [
 	return list, mine, nil
 }
 
+// PhoneCalls diz, sem esperar, que pastas do celular alguem esta a abrir.
+func (s *Service) PhoneCalls(pairingID string) []string { return s.relay.PhoneCalls(pairingID) }
+
 // WaitPhone espera que alguem abra uma pasta do celular e diz qual.
 func (s *Service) WaitPhone(ctx context.Context, pairingID string) []string {
 	timer := time.NewTimer(phoneWait)

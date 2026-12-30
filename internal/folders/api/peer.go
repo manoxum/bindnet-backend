@@ -63,7 +63,15 @@ func registerPeer(mux *http.ServeMux, s *folders.Service, pairings *pairing.Serv
 			http.NotFound(w, r)
 			return
 		}
-		pairing.WriteSigned(w, r, p, map[string]any{"calls": s.WaitPhone(r.Context(), p.ID)})
+		// wait=0: responde ja. E o que o celular usa com os computadores que nao estao em uso,
+		// para nao lhes ficar com um pedido preso; a chamada continua pendente ate a consulta seguinte.
+		var calls []string
+		if r.URL.Query().Get("wait") == "0" {
+			calls = s.PhoneCalls(p.ID)
+		} else {
+			calls = s.WaitPhone(r.Context(), p.ID)
+		}
+		pairing.WriteSigned(w, r, p, map[string]any{"calls": calls})
 	})
 	mux.HandleFunc("GET /api/mesh/pairing/{id}/folder/{share}", func(w http.ResponseWriter, r *http.Request) {
 		p, err := pairings.SignedLive(r, r.PathValue("id"), nil)
