@@ -31,6 +31,8 @@ type request struct {
 	Subject       string `json:"subject,omitempty"`
 	Proof         string `json:"passwordProof,omitempty"`
 	PublicAddress string `json:"publicAddress,omitempty"`
+	// Restored: quem pede vai repor sem PIN, por estar perto; aqui avisa-se quem lá está.
+	Restored bool `json:"restored,omitempty"`
 }
 
 type reply struct {
@@ -39,6 +41,8 @@ type reply struct {
 
 // Host e o que o computador visitado sabe de quem lhe pergunta.
 type Host interface {
+	// Reopened avisa que o no repos sozinho o que tinha aberto.
+	Reopened(ctx context.Context, p pairing.Pairing)
 	// Signed confere a assinatura de um no vivo.
 	Signed(r *http.Request, id string, body []byte) (pairing.Pairing, error)
 	// Near: chegou pela rede local, por USB ou por Bluetooth. Tunnelled: veio por um fio, e o

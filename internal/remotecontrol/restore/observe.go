@@ -82,6 +82,10 @@ func (v *Visitor) probe(id string) {
 	v.mu.Unlock()
 	if near {
 		v.wake()
+		// Um Bindnet antigo do outro lado ignora o campo: fica sem o aviso.
+		if p, err := v.find(ctx, id); err == nil {
+			_ = v.peers.CallPeer(pairing.Repeatable(ctx), p, http.MethodPost, "/"+p.ID+"/restore", request{PublicAddress: v.address(ctx), Restored: true}, &reply{})
+		}
 		v.peers.Notify("Sessão reposta", name+" voltou a ficar perto: reabre-se o que estava aberto.", false)
 	}
 }

@@ -118,6 +118,11 @@ func (h restoreHost) Active(ctx context.Context, id string) (bool, error) {
 	return false, nil
 }
 
+func (h restoreHost) Reopened(ctx context.Context, p pairing.Pairing) {
+	h.aud.Record(ctx, "remote_control_restore_near", "", map[string]any{"section": "remote-control", "id": p.ID})
+	h.s.peers.Notify("Sessão reposta", p.PeerName+" voltou a ficar perto e reabriu sozinho o que tinha aberto neste computador. Para o impedir, encerre a sessão em Ecrãs.", false)
+}
+
 func (h restoreHost) Restored(ctx context.Context, p pairing.Pairing) {
 	h.s.sessions.Authorize(p.ID)
 	h.aud.Record(ctx, "remote_control_restore_allowed", "", map[string]any{"section": "remote-control", "id": p.ID})

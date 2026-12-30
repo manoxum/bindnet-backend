@@ -53,7 +53,7 @@ func TestNearComesBackWithoutPin(t *testing.T) {
 		v := visitor(peer)
 		waiting(v, true)
 		waiting(v, true)
-		if v.Stamp("n") == 0 || len(v.Prompts()) != 0 || peer.notify != 1 || len(peer.asked) != 1 || peer.asked[0].Proof != "" {
+		if v.Stamp("n") == 0 || len(v.Prompts()) != 0 || peer.notify != 1 || len(peer.asked) != 2 || peer.asked[0].Proof != "" || peer.asked[0].Restored || !peer.asked[1].Restored {
 			t.Fatalf("%s: perto repoe uma vez, sem PIN: %d %+v %d", state, v.Stamp("n"), v.Prompts(), peer.notify)
 		}
 	}

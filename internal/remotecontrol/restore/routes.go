@@ -53,8 +53,11 @@ func RegisterPeer(mux *http.ServeMux, host Host, own *PublicIP) {
 			http.Error(w, err.Error(), status)
 			return
 		}
-		if got.State == stateApproved {
+		switch {
+		case got.State == stateApproved:
 			host.Restored(r.Context(), p)
+		case ask.Restored && (got.State == stateReady || got.State == stateNoSecret):
+			host.Reopened(r.Context(), p)
 		}
 		pairing.WriteSigned(w, r, p, got)
 	})

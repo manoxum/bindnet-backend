@@ -17,6 +17,7 @@ type fakeHost struct {
 }
 
 func (h *fakeHost) Secret(context.Context, string) (bool, bool, error) { return h.has, h.locked, nil }
+func (h *fakeHost) Reopened(context.Context, pairing.Pairing)          {}
 func (h *fakeHost) Active(context.Context, string) (bool, error)       { return !h.idle, nil }
 func (h *fakeHost) Check(_ context.Context, _ pairing.Pairing, subject, proof string, _ bool) error {
 	h.checked = append(h.checked, subject)
