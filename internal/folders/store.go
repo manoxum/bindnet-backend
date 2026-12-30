@@ -9,11 +9,11 @@ import (
 	"bindnet/backend/internal/pairing"
 )
 
-const columns = `id, pairing_id::text, direction, name, write, gateway, minutes, state, expires_at, linked, notice, updated_at`
+const columns = `id, pairing_id::text, direction, name, write, gateway, minutes, state, expires_at, linked, notice, updated_at, removable`
 
 func scan(row interface{ Scan(...any) error }) (Folder, error) {
 	var f Folder
-	err := row.Scan(&f.ID, &f.PairingID, &f.Direction, &f.Name, &f.Write, &f.Gateway, &f.Minutes, &f.State, &f.ExpiresAt, &f.Linked, &f.Notice, &f.UpdatedAt)
+	err := row.Scan(&f.ID, &f.PairingID, &f.Direction, &f.Name, &f.Write, &f.Gateway, &f.Minutes, &f.State, &f.ExpiresAt, &f.Linked, &f.Notice, &f.UpdatedAt, &f.Removable)
 	return f, err
 }
 
@@ -44,11 +44,11 @@ func load(ctx context.Context, db *sql.DB, id string) (Folder, error) {
 
 func save(ctx context.Context, db *sql.DB, f Folder) error {
 	_, err := db.ExecContext(ctx, `
-		INSERT INTO mesh_folders (id, pairing_id, direction, name, write, gateway, minutes, state, expires_at, linked, notice, updated_at)
-		VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_TIMESTAMP)
+		INSERT INTO mesh_folders (id, pairing_id, direction, name, write, gateway, minutes, state, expires_at, linked, notice, updated_at, removable)
+		VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_TIMESTAMP, $12)
 		ON CONFLICT (id) DO UPDATE SET write = EXCLUDED.write, minutes = EXCLUDED.minutes, gateway = EXCLUDED.gateway, state = EXCLUDED.state, expires_at = EXCLUDED.expires_at,
 			linked = EXCLUDED.linked, notice = EXCLUDED.notice, updated_at = CURRENT_TIMESTAMP`,
-		f.ID, f.PairingID, f.Direction, f.Name, f.Write, f.Gateway, f.Minutes, f.State, f.ExpiresAt, f.Linked, f.Notice)
+		f.ID, f.PairingID, f.Direction, f.Name, f.Write, f.Gateway, f.Minutes, f.State, f.ExpiresAt, f.Linked, f.Notice, f.Removable)
 	return err
 }
 

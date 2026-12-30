@@ -17,6 +17,7 @@ type Message struct {
 	Write   bool   `json:"write,omitempty"`
 	Minutes int    `json:"minutes,omitempty"`
 	Gateway bool   `json:"gateway,omitempty"`
+	Removable bool `json:"removable,omitempty"`
 }
 
 var errTooOld = errors.New("o outro Bindnet ainda não tem pastas partilhadas; atualize-o")
@@ -34,10 +35,10 @@ func (s *Service) send(ctx context.Context, p pairing.Pairing, m Message) error 
 	return err
 }
 
-// Offer partilha uma pasta deste computador. O id vem do programa, que ja
-// guardou que pasta e; aqui nunca chega o caminho.
+// Offer partilha uma pasta. O id vem do programa, que ja guardou qual: o caminho nunca chega.
 func (s *Service) Offer(ctx context.Context, f Folder) (Folder, error) {
-	f.Direction, f.State, f.Linked = Out, StatePendingOut, false
+	// Uma unidade removivel nunca vai pelo gateway a partida.
+	f.Direction, f.State, f.Linked, f.Gateway = Out, StatePendingOut, false, f.Gateway && !f.Removable
 	if err := f.validate(); err != nil {
 		return f, err
 	}
@@ -51,7 +52,7 @@ func (s *Service) Offer(ctx context.Context, f Folder) (Folder, error) {
 	if err := s.create(ctx, f); err != nil {
 		return f, err
 	}
-	if err := s.send(ctx, p, Message{"offer", f.ID, f.Name, f.Write, f.Minutes, f.Gateway}); err != nil {
+	if err := s.send(ctx, p, Message{"offer", f.ID, f.Name, f.Write, f.Minutes, f.Gateway, f.Removable}); err != nil {
 		_ = remove(ctx, s.db, f.ID)
 		s.wake()
 		return f, err

@@ -81,7 +81,7 @@ func (s *Service) Receive(ctx context.Context, p pairing.Pairing, m Message) err
 }
 
 func (s *Service) offered(ctx context.Context, p pairing.Pairing, m Message) error {
-	f := Folder{ID: m.ShareID, PairingID: p.ID, Direction: In, Name: m.Name, Write: m.Write, Gateway: m.Gateway, Minutes: m.Minutes, State: StatePendingIn}
+	f := Folder{ID: m.ShareID, PairingID: p.ID, Direction: In, Name: m.Name, Write: m.Write, Gateway: m.Gateway, Removable: m.Removable, Minutes: m.Minutes, State: StatePendingIn}
 	if err := f.validate(); err != nil {
 		return refusal{http.StatusBadRequest, err.Error()}
 	}
