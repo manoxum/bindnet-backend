@@ -15,7 +15,9 @@ import (
 // oferta (e as permissoes de repartilha, subconjunto dela) no proximo ciclo de
 // sincronizacao (status assinado). Lista vazia deixa de oferecer qualquer
 // servico; all oferece tudo, incluindo o que aparecer depois (ver model.Terms).
-func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare []string, all bool, expiresAt *time.Time) (model.Pairing, error) {
+// meshMap: nil mantem o que ja estava guardado (ShowsMeshMap); so um dos dois
+// dialogos do painel que mexem num celular (MobileShareDialog) o manda.
+func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare []string, all bool, expiresAt *time.Time, meshMap *bool) (model.Pairing, error) {
 	if expiresAt != nil && !expiresAt.After(time.Now()) {
 		return model.Pairing{}, errors.New("a validade dos serviços tem de ficar no futuro")
 	}
@@ -47,6 +49,9 @@ func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare 
 	}
 	p.OfferAll, p.OfferExpiresAt = all, expiresAt
 	p.OfferEnabled, p.OfferServices, p.OfferReshare = all || len(cleaned) > 0, cleaned, kept
+	if meshMap != nil {
+		p.OfferMesh = meshMap
+	}
 	if err := store.Save(ctx, s.DB, p); err != nil {
 		return p, err
 	}

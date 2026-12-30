@@ -65,8 +65,22 @@ type Pairing struct {
 	// resolve, incluindo o que aparecer depois; OfferServices fica vazia.
 	OfferAll     bool   `json:"offerAll"`
 	MobileAccept string `json:"-"`
+	// OfferMesh: um celular vê o Mapa completo da malha (nós e ligações, sem
+	// ficheiros nem serviços). nil = segue OfferAll (quem já tinha "Tudo"
+	// continua a ver, sem precisar de tocar neste interruptor); só passa a um
+	// valor próprio quando o dono o muda no painel (MobileShareDialog).
+	OfferMesh *bool `json:"offerMesh,omitempty"`
 	// SignatureVersion e a versao mais nova que o outro no ja mostrou conhecer;
 	// dai para tras nada dele se aceita.
 	SignatureVersion int       `json:"-"`
 	Handshake        Handshake `json:"-"`
+}
+
+// ShowsMeshMap diz se este celular vê o Mapa completo: o que foi escolhido
+// de propósito (OfferMesh) ou, por omissão, o mesmo que "Tudo" (OfferAll).
+func (p Pairing) ShowsMeshMap() bool {
+	if p.OfferMesh != nil {
+		return *p.OfferMesh
+	}
+	return p.OfferAll
 }

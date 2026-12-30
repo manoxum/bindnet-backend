@@ -88,16 +88,17 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	checkPhoneCertificate(t, s, mux, phone)
 	// Um nome local que nao esta exposto na malha tambem pode ser libertado; tudo
 	// inclui o que o computador passar a resolver depois.
-	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"nao.existe.com"}, nil, false, nil); err == nil {
+	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"nao.existe.com"}, nil, false, nil, nil); err == nil {
 		t.Fatal("aceitou um nome que o computador nao resolve")
 	}
-	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"loja.local.com"}, nil, false, nil); err != nil {
+	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"loja.local.com"}, nil, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !authorizeWith(s, bound, "loja.local.com", "10.0.0.9") || authorizeWith(s, bound, "novo.local.com", "10.0.0.9") {
 		t.Fatal("oferta parcial errada")
 	}
-	if p, err := s.Actions.UpdateOffer(ctx, id, nil, nil, true, nil); err != nil || !p.OfferEnabled || !p.OfferAll {
+	// OfferMesh nil segue OfferAll sozinho: quem já tinha "Tudo" continua a ver o mapa sem mexer em nada.
+	if p, err := s.Actions.UpdateOffer(ctx, id, nil, nil, true, nil, nil); err != nil || !p.OfferEnabled || !p.OfferAll || p.OfferMesh != nil || !p.ShowsMeshMap() {
 		t.Fatalf("libertar tudo = %+v, %v", p, err)
 	}
 	catalog = append(catalog, model.ResolvedName{Name: "novo.local.com", Kind: model.NameLocal, Subdomains: true})
@@ -113,7 +114,7 @@ func TestMobilePairingEndToEnd(t *testing.T) {
 	}
 	// A validade dos servicos acaba so com eles: o emparelhamento continua.
 	soon := time.Now().Add(300 * time.Millisecond)
-	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"loja.local.com"}, nil, false, &soon); err != nil {
+	if _, err := s.Actions.UpdateOffer(ctx, id, []string{"loja.local.com"}, nil, false, &soon, nil); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(400 * time.Millisecond)

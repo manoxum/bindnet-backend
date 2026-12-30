@@ -55,7 +55,7 @@ func TestOwnerDecidesReshare(t *testing.T) {
 	a, b, id, _ := pairedNodes(t)
 	ctx := context.Background()
 
-	if _, err := a.Actions.UpdateOffer(ctx, id, []string{"flowcore.a.bnet.com"}, []string{"flowcore.a.bnet.com", "fora.da.oferta.com"}, false, nil); err != nil {
+	if _, err := a.Actions.UpdateOffer(ctx, id, []string{"flowcore.a.bnet.com"}, []string{"flowcore.a.bnet.com", "fora.da.oferta.com"}, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	pa, _ := store.Get(ctx, a.Node.DB, id)
@@ -68,7 +68,7 @@ func TestOwnerDecidesReshare(t *testing.T) {
 		t.Fatalf("B le repartilha %v", pb.PeerOfferReshare)
 	}
 
-	if _, err := a.Actions.UpdateOffer(ctx, id, []string{"flowcore.a.bnet.com"}, nil, false, nil); err != nil {
+	if _, err := a.Actions.UpdateOffer(ctx, id, []string{"flowcore.a.bnet.com"}, nil, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	b.Reconciler.SyncOnce(ctx)
@@ -108,7 +108,7 @@ func TestSharingWithNothingExposedYet(t *testing.T) {
 	if err := (&model.Terms{OfferEnabled: true}).Validate(); err == nil {
 		t.Fatal("aceitou uma oferta sem servicos nem «todos»")
 	}
-	if p, err := a.Actions.UpdateOffer(ctx, id, nil, nil, true, nil); err != nil || !p.OfferEnabled || !p.OfferAll {
+	if p, err := a.Actions.UpdateOffer(ctx, id, nil, nil, true, nil, nil); err != nil || !p.OfferEnabled || !p.OfferAll {
 		t.Fatal(p, err)
 	}
 	pb, _ := store.Get(ctx, b.Node.DB, id)

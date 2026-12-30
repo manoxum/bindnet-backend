@@ -18,12 +18,14 @@ func registerChannelRoutes(mux *http.ServeMux, admin *auth.Administrator, e *eng
 			All      bool     `json:"all"`
 			// ExpiresAt: validade so dos servicos; vazio = sem prazo proprio.
 			ExpiresAt *time.Time `json:"offerExpiresAt"`
+			// MeshMap: so o dialogo do celular o manda (ver Pairing.ShowsMeshMap); ausente = nao muda.
+			MeshMap *bool `json:"offerMesh,omitempty"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
 			http.Error(w, "corpo inválido", http.StatusBadRequest)
 			return
 		}
-		p, err := e.Actions.UpdateOffer(r.Context(), r.PathValue("id"), input.Services, input.Reshare, input.All, input.ExpiresAt)
+		p, err := e.Actions.UpdateOffer(r.Context(), r.PathValue("id"), input.Services, input.Reshare, input.All, input.ExpiresAt, input.MeshMap)
 		if err != nil {
 			respond.Error(w, err)
 			return

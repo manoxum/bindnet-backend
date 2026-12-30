@@ -63,7 +63,7 @@ func three(t *testing.T, prepare ...func(*nodes)) *nodes {
 // offer muda o que C oferece a B e deixa repartilhar.
 func (n *nodes) offer(t *testing.T, reshare []string) {
 	t.Helper()
-	if _, err := n.c.Actions.UpdateOffer(context.Background(), n.bc, []string{service}, reshare, false, nil); err != nil {
+	if _, err := n.c.Actions.UpdateOffer(context.Background(), n.bc, []string{service}, reshare, false, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 }

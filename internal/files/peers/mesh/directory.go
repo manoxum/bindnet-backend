@@ -35,9 +35,10 @@ func (p *Directory) Reachable(ctx context.Context, pr pairing.Pairing) bool {
 	return UsesMesh(pr) && mailbox.MeshVisible(ctx, p.Store.DB, pr.ID)
 }
 
-// UsesMesh: so um celular a quem o dono libertou tudo chega aos outros nos; um
-// a quem deu alguns servicos (de um convidado, por exemplo) nao os ve.
-func UsesMesh(pr pairing.Pairing) bool { return pr.Mobile && pr.OfferEnabled && pr.OfferAll }
+// UsesMesh: so um celular com o Mapa completo ligado (ShowsMeshMap - por
+// omissao, o mesmo que "Tudo") chega aos outros nos; um a quem deu so alguns
+// servicos (de um convidado, por exemplo) e sem esse interruptor nao os ve.
+func UsesMesh(pr pairing.Pairing) bool { return pr.Mobile && pr.OfferEnabled && pr.ShowsMeshMap() }
 
 // Nodes junta os destinos possiveis para quem pede: o painel (from vazio) ou um
 // celular, que nao se ve a si proprio nem aos que nao se mostram na malha.
