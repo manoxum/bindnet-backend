@@ -26,6 +26,8 @@ type message struct {
 	// Paired: o celular repete o que a pessoa escolheu ao emparelhar. Quem aceitou aqui
 	// ja o viu e decidiu, por isso nunca se volta a perguntar.
 	Paired bool `json:"paired,omitempty"`
+	// Replaces: o pedido altera este acordo, que quem pede mantem ate haver resposta.
+	Replaces string `json:"replaces,omitempty"`
 	// Near: ao aceitar, o celular diz que entrou por PIN.
 	Near bool `json:"near,omitempty"`
 	// Reason: ao acabar, porque e que o PIN ou a senha nao abriram (ver refusals).
@@ -39,6 +41,8 @@ type accepted struct {
 	Accepted bool `json:"accepted"`
 	Near     bool `json:"near,omitempty"`
 	Terms
+	// Kept: o outro guardou o acordo em vigor e registou a proposta a parte.
+	Kept bool `json:"kept,omitempty"`
 }
 
 var errTooOld = errors.New("o outro Bindnet ainda não tem esta sessão; atualize-o")
@@ -101,7 +105,7 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 	case !e.pairing.Live(now):
 		return Node{}, errors.New("o emparelhamento ainda não foi aceite: a senha não chega para isso")
 	}
-	proved := ""
+	proved, kept := "", false
 	if secret != "" {
 		if proved, err = proof.Of(proof.Key(secret, e.pairing.ID), e.pairing.SharedKey, grantID); err != nil {
 			return Node{}, err
@@ -120,16 +124,31 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 		s.offer(id, o)
 	default:
 		m, answer := message{Action: "request", GrantID: grantID, Terms: terms, Proof: proved}, &accepted{}
+		if replace && newNode(e.pairing, e.grant, now).State == StateActive {
+			m.Replaces = e.grant.ID
+		}
 		s.declare(ctx, &m, secret)
 		if err := s.send(ctx, e.pairing, m, answer); err != nil {
 			return Node{}, err
 		}
+		kept = answer.Kept && !answer.Accepted
 		if answer.Accepted {
 			// O outro pode ter dado menos (sem ecra).
 			if given := s.kind.adjust(answer.Terms.reversed()); given.validate() == nil && given.within(terms) {
 				terms, next, near = given, StateActive, answer.Near
 			}
 		}
+	}
+	if kept {
+		asked := &Proposal{GrantID: grantID, Terms: terms, At: time.Now()}
+		node, err := s.update(ctx, id, func(_ pairing.Pairing, g *Grant) error {
+			if g.ID != e.grant.ID || g.State != StateActive {
+				return errChanged
+			}
+			return s.keep(ctx, id, func(all *proposals) { all.Sent = asked })
+		})
+		node.Sent = asked
+		return node, err
 	}
 	return s.update(ctx, id, func(_ pairing.Pairing, g *Grant) error {
 		// Entretanto o outro lado pode ter pedido tambem.
@@ -153,6 +172,15 @@ func (s *Service) Accept(ctx context.Context, id string, terms Terms) (Node, err
 	e, err := s.find(ctx, id)
 	if err != nil {
 		return Node{}, err
+	}
+	if e.grant.State == StateActive {
+		found, err := s.proposals(ctx, id)
+		if err != nil {
+			return Node{}, err
+		}
+		if found.Received != nil && terms.validate() == nil && e.pairing.Live(time.Now()) {
+			return s.acceptChange(ctx, e, *found.Received, terms)
+		}
 	}
 	switch {
 	case terms.validate() != nil:

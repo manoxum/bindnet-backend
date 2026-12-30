@@ -83,19 +83,19 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, v
 		}
 		return true
 	}
-	mux.HandleFunc("PUT /api/remote-control/restore", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("PUT /api/remote-control/restore/{id}", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			On bool `json:"on"`
 		}
 		if !read(w, r, &body) {
 			return
 		}
-		if err := Set(r.Context(), db, body.On); err != nil {
+		if err := Set(r.Context(), db, r.PathValue("id"), body.On); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 		v.wake()
-		note(r, "remote_control_restore", map[string]any{"on": body.On})
+		note(r, "remote_control_restore", map[string]any{"id": r.PathValue("id"), "on": body.On})
 		send(w, body)
 	}))
 	mux.HandleFunc("GET /api/remote-control/restore", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {

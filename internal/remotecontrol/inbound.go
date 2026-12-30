@@ -47,6 +47,13 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 		if unlocked && !s.holdsPassword(ctx, p.ID) {
 			return stale
 		}
+		if handled, took, err := s.answered(ctx, p, m, terms, g); err != nil || handled {
+			if took {
+				given = accepted{}
+				title, text = s.kind.title("Sessão ativa: "), p.PeerName+" aceitou a alteração."
+			}
+			return err
+		}
 		switch m.Action {
 		case "request":
 			// Um pedido com senha repetido (ou reenviado por outro) nao reabre o que acabou.
@@ -54,8 +61,15 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				if g.State != StateActive {
 					return stale
 				}
-				given = accepted{true, g.Near, g.Terms}
+				given = accepted{Accepted: true, Near: g.Near, Terms: g.Terms}
 				return nil
+			}
+			// Alterar um acordo que os dois tem: fica a espera, e o que vigora continua.
+			if !unlocked && !p.Mobile && m.Replaces != "" && g.ID == m.Replaces && newNode(p, *g, time.Now()).State == StateActive {
+				given.Kept = true
+				title, text = s.kind.title("Alteração pedida: "), p.PeerName+" "+s.kind.wish(terms.Mode)+"."
+				asked := &Proposal{GrantID: m.GrantID, Terms: terms, At: time.Now()}
+				return s.keep(ctx, p.ID, func(all *proposals) { all.Received = asked })
 			}
 			if p.Mobile && !unlocked {
 				before := *g
@@ -76,13 +90,13 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			if common, agreed := g.meet(terms); agreed && !unlocked && !more {
 				g.ID = m.GrantID
 				g.activate(common, "right", time.Now())
-				given = accepted{true, g.Near, g.Terms}
+				given = accepted{Accepted: true, Near: g.Near, Terms: g.Terms}
 				title, text = s.kind.title("Sessão ativa: "), p.PeerName+" confirmou."
 				return nil
 			}
 			// Um celular le daqui o acordo que ja tem; trocar a chave cortava a sessao.
 			if p.Mobile && !unlocked && g.State == StateActive && !g.Near && terms.within(g.Terms) {
-				given = accepted{true, g.Near, g.Terms}
+				given = accepted{Accepted: true, Near: g.Near, Terms: g.Terms}
 				return nil
 			}
 			if m.Paired && !unlocked {
@@ -97,7 +111,7 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			if unlocked {
 				g.activate(terms, "left", time.Now())
 				g.Near = byPIN
-				given = accepted{true, g.Near, g.Terms}
+				given = accepted{Accepted: true, Near: g.Near, Terms: g.Terms}
 				title, text = s.kind.title(map[bool]string{false: "Entrou com senha: ", true: "Entrou com PIN: "}[byPIN]), p.PeerName+" não precisou de confirmação."
 			}
 		case "accept":

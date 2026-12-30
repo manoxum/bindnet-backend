@@ -37,7 +37,7 @@ func (p *fakePeer) Notify(string, string, bool) { p.notify++ }
 func visitor(peer *fakePeer) *Visitor {
 	v := NewVisitor(peer, func(context.Context, string) (pairing.Pairing, error) {
 		return pairing.Pairing{ID: "n", PeerName: "Casa", SharedKey: "0707070707070707070707070707070707070707070707070707070707070707"}, nil
-	}, func(context.Context) (bool, error) { return true, nil }, func(context.Context) string { return "" }, func() {})
+	}, func(context.Context, string) (bool, error) { return true, nil }, func(context.Context) string { return "" }, func() {})
 	v.spawn = func(work func()) { work() }
 	return v
 }

@@ -108,7 +108,7 @@ func (s *Service) overview(ctx context.Context) (map[string]any, error) {
 	screens, screensErr := s.HomeScreens(ctx)
 	group, soundErr := sound.Load(ctx, s.db)
 	most, limitErr := crowd.Limit(ctx, s.db)
-	again, againErr := restore.On(ctx, s.db)
+	again, againErr := restore.Enabled(ctx, s.db)
 	return map[string]any{"nodes": nodes, "agent": s.Status(), "screens": screens, "sound": group, "maxGuests": most, "restore": again}, errors.Join(err, screensErr, soundErr, limitErr, againErr)
 }
 

@@ -127,6 +127,9 @@ type Node struct {
 	PasswordID string `json:"passwordId"`
 	// LockedUntil: este no errou a senha demasiadas vezes e espera ate aqui.
 	LockedUntil *time.Time `json:"lockedUntil,omitempty"`
+	// Sent e Received: alteracoes ao acordo em vigor a espera de resposta.
+	Sent     *Proposal `json:"sent,omitempty"`
+	Received *Proposal `json:"received,omitempty"`
 }
 
 func newNode(p pairing.Pairing, g Grant, now time.Time) Node {

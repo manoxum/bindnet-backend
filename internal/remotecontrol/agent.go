@@ -3,6 +3,7 @@ package remotecontrol
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
@@ -40,8 +41,9 @@ func (s *Service) AgentNodes(ctx context.Context) ([]AgentNode, error) {
 	}
 	displays, err := s.display.load(ctx)
 	nodes, now := []AgentNode{}, time.Now()
+	restored, restoreErr := restore.Enabled(ctx, s.db)
 	wire, failed := s.sessions.Wires(ctx)
-	if failed != nil {
+	if failed = errors.Join(restoreErr, failed); failed != nil {
 		return nodes, failed
 	}
 	for i, e := range entries {
@@ -55,6 +57,7 @@ func (s *Service) AgentNodes(ctx context.Context) ([]AgentNode, error) {
 		if node, ok := agentNode(e, display, now); ok {
 			node.View, node.Project = s.viewTurn(node.ID), s.display.viewTurn(node.ID)
 			node.RestoreApproved, node.DebugAsk = s.restores.Stamp(node.ID), s.debugs.ask(node.ID, now)
+			node.Restore = restored[node.ID]
 			if node.Session, failed = wire(node.ID); failed != nil {
 				return nodes, failed
 			}
@@ -117,10 +120,6 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		again, err := restore.On(ctx, s.db)
-		if err != nil {
-			return nil, err
-		}
 		entries, err := s.load(ctx)
 		if err != nil {
 			return nil, err
@@ -137,8 +136,8 @@ func (s *Service) WaitAgentNodes(ctx context.Context, tag string) ([]byte, error
 		if err != nil {
 			return nil, err
 		}
-		if current := tagOf(nodes, screens, tunnels, group, server, most, again); current != tag || !time.Now().Before(deadline) {
-			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server, "maxGuests": most, "restore": again})
+		if current := tagOf(nodes, screens, tunnels, group, server, most); current != tag || !time.Now().Before(deadline) {
+			return json.Marshal(map[string]any{"tag": current, "nodes": nodes, "screens": screens, "tunnels": tunnels, "sound": group, "stun": server, "maxGuests": most})
 		}
 		select {
 		case <-ctx.Done():

@@ -69,8 +69,9 @@ func TestMoreAccessNeedsTheOtherSide(t *testing.T) {
 	if _, err := a.Adjust(ctx, pairID, wider); err != nil {
 		t.Fatal(err)
 	}
-	if node(t, a).State != StatePendingOut || node(t, b).State != StatePendingIn {
-		t.Fatal("o outro lado tem de confirmar")
+	// O outro tem de confirmar; ate la vale o que ja estava.
+	if mine, theirs := node(t, a), node(t, b); mine.Screen || mine.State != StateActive || mine.Sent == nil || theirs.Screen || theirs.Received == nil {
+		t.Fatalf("%+v %+v", mine, theirs)
 	}
 	if _, err := b.Accept(ctx, pairID, wider); err != nil {
 		t.Fatal(err)

@@ -29,7 +29,7 @@ func (v *Visitor) Approve(ctx context.Context, id, secret string) error {
 	v.mu.Lock()
 	waiting := v.nodes[id] != nil && v.now().Sub(v.seen) < stale
 	v.mu.Unlock()
-	on, err := v.on(ctx)
+	on, err := v.on(ctx, id)
 	switch {
 	case err != nil:
 		return err

@@ -55,7 +55,7 @@ func (v *Visitor) probe(id string) {
 	defer cancel()
 	var got reply
 	var name string
-	on, err := v.on(ctx)
+	on, err := v.on(ctx, id)
 	if err == nil && on {
 		var p pairing.Pairing
 		if p, err = v.find(ctx, id); err == nil && !p.Mobile {

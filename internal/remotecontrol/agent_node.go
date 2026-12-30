@@ -27,6 +27,8 @@ type AgentNode struct {
 	Project int    `json:"project"`
 	// RestoreApproved: carimbo novo quando o outro computador conferiu o PIN (pacote restore).
 	RestoreApproved int64 `json:"restoreApproved,omitempty"`
+	// Restore: «Repor a sessão» ligado no acordo deste no.
+	Restore bool `json:"restore,omitempty"`
 	// DebugAsk: pedido fresco para ligar ou desligar a depuracao do celular.
 	DebugAsk *DebugAsk `json:"debugAsk,omitempty"`
 	// Session: quando o no retoma sem perguntar; nulo com a regra desligada.

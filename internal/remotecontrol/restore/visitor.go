@@ -44,7 +44,7 @@ type waitingNode struct {
 type Visitor struct {
 	peers   Peers
 	find    func(context.Context, string) (pairing.Pairing, error)
-	on      func(context.Context) (bool, error)
+	on      func(context.Context, string) (bool, error)
 	address func(context.Context) string
 	wake    func()
 	now     func() time.Time
@@ -56,7 +56,7 @@ type Visitor struct {
 	stamps map[string]int64
 }
 
-func NewVisitor(peers Peers, find func(context.Context, string) (pairing.Pairing, error), on func(context.Context) (bool, error),
+func NewVisitor(peers Peers, find func(context.Context, string) (pairing.Pairing, error), on func(context.Context, string) (bool, error),
 	address func(context.Context) string, wake func()) *Visitor {
 	return &Visitor{peers: peers, find: find, on: on, address: address, wake: wake, now: time.Now, spawn: func(work func()) { go work() },
 		nodes: map[string]*waitingNode{}, stamps: map[string]int64{}}

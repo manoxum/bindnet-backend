@@ -84,7 +84,7 @@ func NewService(db *sql.DB, peers Peers) *Service {
 	control.restores = restore.NewVisitor(peers, func(ctx context.Context, id string) (pairing.Pairing, error) {
 		e, err := control.find(ctx, id)
 		return e.pairing, err
-	}, func(ctx context.Context) (bool, error) { return restore.On(ctx, db) }, control.public.Address, control.wake)
+	}, func(ctx context.Context, id string) (bool, error) { return restore.On(ctx, db, id) }, control.public.Address, control.wake)
 	return control
 }
 
@@ -169,6 +169,11 @@ func (s *Service) update(ctx context.Context, id string, change func(p pairing.P
 		s.forgetUse(id)
 		s.follow(id, e.grant.State)
 	}
+	if before.ID != e.grant.ID || e.grant.State != StateActive {
+		if err := s.drop(ctx, id); err != nil {
+			return Node{}, err
+		}
+	}
 	s.wake()
 	return newNode(e.pairing, e.grant, time.Now()), nil
 }
@@ -189,6 +194,13 @@ func (s *Service) Nodes(ctx context.Context) ([]Node, error) {
 			node := newNode(entries[i].pairing, entries[i].grant, now)
 			secret, found := secrets[node.ID]
 			node.Password, node.PasswordScreen, node.PasswordPIN, node.PasswordID, node.LockedUntil = found, secret.screen, secret.pin, secret.id, secret.locked
+			if node.State == StateActive {
+				found, err := s.proposals(ctx, node.ID)
+				if err != nil {
+					return nodes, err
+				}
+				node.Sent, node.Received = found.Sent, found.Received
+			}
 			nodes = append(nodes, node)
 		}
 	}

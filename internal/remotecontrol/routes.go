@@ -117,6 +117,8 @@ func registerActions(mux *http.ServeMux, admin *auth.Administrator, control, s *
 			node, err = s.Accept(r.Context(), id, terms)
 		case "end":
 			node, err = s.Leave(r.Context(), id)
+		case "withdraw", "refuse":
+			node, err = s.Withdraw(r.Context(), id, action == "withdraw")
 		case "view":
 			if s.kind == Display {
 				node, err = control.Project(r.Context(), id)
