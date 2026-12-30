@@ -27,6 +27,8 @@ type Service struct {
 	Blobs *blobstore.Store
 	// notifier: centro de notificacoes do painel (opcional).
 	notifier Notifier
+	// keeper guarda a copia temporaria do que passa (opcional, ver internal/tracecopies).
+	keeper Keeper
 }
 
 func NewService(db *sql.DB, blobs *blobstore.Store) *Service {
@@ -46,6 +48,7 @@ func (s *Service) Store(ctx context.Context, name string, size int64, body io.Re
 	if err := s.Blobs.Put(Bucket, key, io.LimitReader(body, size)); err != nil {
 		return File{}, err
 	}
+	s.Keep(ctx, key, name, size, "in")
 	return InsertFile(ctx, s.DB, File{Name: name, SizeBytes: size, ContentType: contentType, ObjectKey: key, BoxID: boxID})
 }
 
@@ -56,6 +59,10 @@ func (s *Service) Serve(ctx context.Context, w http.ResponseWriter, f File) erro
 		return err
 	}
 	defer file.Close()
+	// O que e area de transferencia de um celular nunca se guarda.
+	if s.keeper != nil && s.keeper.Enabled() && !s.isClipboard(ctx, f.ID) {
+		s.Keep(ctx, f.ObjectKey, f.Name, f.SizeBytes, "out")
+	}
 	_, _ = s.DB.ExecContext(ctx, `UPDATE shared_files SET downloads = downloads + 1 WHERE id = $1`, f.ID)
 	w.Header().Set("Content-Type", f.ContentType)
 	w.Header().Set("Content-Length", fmt.Sprint(f.SizeBytes))

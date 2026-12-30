@@ -3,6 +3,7 @@ package tracecapture
 import (
 	"context"
 	"database/sql"
+	"net/http"
 	"os"
 	"testing"
 	"time"
@@ -70,5 +71,23 @@ func TestAuditKeepsNoVoucherCode(t *testing.T) {
 	e := drain(c)[0]
 	if _, kept := e.Details["code"]; kept || e.MAC == "" || e.Direction != trace.In {
 		t.Fatalf("%+v", e)
+	}
+}
+
+// A referencia posta durante o pedido chega a linha, pela rota ou pela auditoria.
+func TestCopyReferenceReachesTheTrace(t *testing.T) {
+	c := New(nil, nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/files", func(_ http.ResponseWriter, r *http.Request) { trace.SetRef(r.Context(), "r1") })
+	mux.HandleFunc("POST /api/named", func(_ http.ResponseWriter, r *http.Request) {
+		trace.SetRef(r.Context(), "r2")
+		c.Audit(context.WithoutCancel(r.Context()), "file_uploaded", "ana", nil)
+	})
+	h := c.Wrap(mux, func(*http.Request) string { return "ana" }, mux)
+	call(h, "POST", "/api/files", "abc")
+	call(h, "POST", "/api/named", "")
+	found := drain(c)
+	if len(found) != 2 || found[0].BackupRef != "r1" || found[1].BackupRef != "r2" {
+		t.Fatalf("%+v", found)
 	}
 }

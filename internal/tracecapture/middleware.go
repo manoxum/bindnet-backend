@@ -14,13 +14,15 @@ func (c *Collector) Wrap(routes *http.ServeMux, user func(*http.Request) string,
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := routes.Handler(r)
 		o := originOf(r, pattern)
-		r = r.WithContext(context.WithValue(r.Context(), originKey{}, o))
+		ctx, ref := trace.WithRef(context.WithValue(r.Context(), originKey{}, o))
+		r = r.WithContext(ctx)
 		started := time.Now()
 		base := trace.Event{Channel: o.channel, IP: o.ip, PairingID: o.pairing, OS: system(o.agent)}
 		method, length := r.Method, r.ContentLength
 		add := func(e trace.Event, collapse bool, key string) bool {
 			// A sessao so se le quando ha o que registar.
 			e.Channel, e.IP, e.PairingID, e.OS, e.Actor = base.Channel, base.IP, base.PairingID, base.OS, user(r)
+			e.BackupRef = ref.Value()
 			if e.Details == nil {
 				e.Details = map[string]any{}
 			}

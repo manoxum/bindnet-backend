@@ -6,6 +6,7 @@
 package trace
 
 import (
+	"context"
 	"database/sql"
 	"sync/atomic"
 	"time"
@@ -67,3 +68,38 @@ func Report(e Event) {
 type Ledger struct{ db *sql.DB }
 
 func New(db *sql.DB) *Ledger { return &Ledger{db: db} }
+
+// Ref leva, dentro de um pedido, a referencia da copia guardada ate a linha do
+// rasto (BackupRef): quem guarda nao conhece quem regista.
+type Ref struct{ value atomic.Pointer[string] }
+
+type refKey struct{}
+
+// Value e a referencia posta durante o pedido, ou vazio.
+func (r *Ref) Value() string {
+	if value := r.value.Load(); value != nil {
+		return *value
+	}
+	return ""
+}
+
+// WithRef prepara o contexto de um pedido para receber a referencia.
+func WithRef(ctx context.Context) (context.Context, *Ref) {
+	ref := &Ref{}
+	return context.WithValue(ctx, refKey{}, ref), ref
+}
+
+// SetRef anota a referencia; sem contexto preparado nao faz nada.
+func SetRef(ctx context.Context, value string) {
+	if ref, ok := ctx.Value(refKey{}).(*Ref); ok {
+		ref.value.Store(&value)
+	}
+}
+
+// RefFrom le o que SetRef anotou.
+func RefFrom(ctx context.Context) string {
+	if ref, ok := ctx.Value(refKey{}).(*Ref); ok {
+		return ref.Value()
+	}
+	return ""
+}

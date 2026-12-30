@@ -84,6 +84,9 @@ func (p *Peers) upload(r *http.Request) (storage.File, error) {
 	clipboard := r.URL.Query().Get("clipboard") == "1"
 	err := p.Store.Blobs.Put(storage.Bucket, f.ObjectKey, r.Body)
 	if err == nil {
+		if !clipboard {
+			p.Store.Keep(r.Context(), f.ObjectKey, name, f.SizeBytes, "out")
+		}
 		f.ID, err = p.deliver(r.Context(), r.PathValue("pid"), f, mailbox.Sender{}, clipboard)
 	}
 	if f.ID == "" {

@@ -30,6 +30,7 @@ func (p *Peers) RegisterPanelRoutes(mux *http.ServeMux, admin *auth.Administrato
 			err = p.Send(r.Context(), r.PathValue("pid"), file)
 		}
 		if err == nil {
+			p.Store.Keep(r.Context(), file.ObjectKey, file.Name, file.SizeBytes, "out")
 			record(r, "file_sent_to_peer", map[string]any{"name": file.Name, "pairing": r.PathValue("pid")})
 		}
 		reply.JSONStatus(w, map[string]string{"id": r.PathValue("id")}, err, http.StatusBadGateway)

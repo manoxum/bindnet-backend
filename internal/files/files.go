@@ -66,6 +66,9 @@ func (s *Service) RunHostShares(ctx context.Context) {
 // SetNotifier liga as notificacoes (feito no arranque).
 func (s *Service) SetNotifier(n Notifier) { s.store.SetNotifier(n) }
 
+// SetKeeper liga a copia temporaria ao que passa (feito no arranque).
+func (s *Service) SetKeeper(k storage.Keeper) { s.store.SetKeeper(k) }
+
 // RegisterRoutes regista as rotas do painel (sessao) e as publicas (token
 // de 48 hex, sem login: link de download e caixa de rececao).
 func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, svc *Service, aud *audit.Client) {

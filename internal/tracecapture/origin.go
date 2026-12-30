@@ -119,6 +119,7 @@ func (c *Collector) Audit(ctx context.Context, event, username string, details m
 	if strings.HasPrefix(username, "integration:") || e.Action == "file_uploaded" {
 		e.Direction = trace.In
 	}
+	e.BackupRef = trace.RefFrom(ctx)
 	if o := originFrom(ctx); o != nil {
 		o.audited.Store(true)
 		e.IP, e.PairingID, e.OS = o.ip, o.pairing, system(o.agent)

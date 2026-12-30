@@ -81,6 +81,9 @@ func (p *Peers) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	contentType := naming.ContentTypeOf(name)
+	if proof == "" { // com prova e area de transferencia: nunca se guarda
+		p.Store.Keep(r.Context(), key, name, size, "in")
+	}
 	if to != "" {
 		p.relay(w, r, pr, to, storage.File{Name: name, SizeBytes: size, ContentType: contentType, ObjectKey: key}, proof != "")
 		return

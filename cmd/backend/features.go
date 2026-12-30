@@ -31,6 +31,7 @@ import (
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/remotecontrol"
 	"bindnet/backend/internal/remotecontrol/phonedevices"
+	"bindnet/backend/internal/tracecopies"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -95,6 +96,11 @@ func registerFeatures(deps featureDeps) {
 	fileService.SetNotifier(func(kind, title, message, link string, external bool) {
 		notify.Publish(context.Background(), deps.db, kind, title, message, link, external)
 	})
+	// Copia temporaria do que passa: desligada ate o dono a ligar no painel.
+	temporary := tracecopies.New(deps.db, blobs)
+	fileService.SetKeeper(temporary)
+	tracecopies.RegisterRoutes(deps.mux, deps.admin, temporary, deps.audit)
+	go temporary.Run(ctx)
 	files.RegisterRoutes(deps.mux, deps.admin, fileService, deps.audit)
 	go fileService.RunHostShares(ctx)
 	peerFiles := files.NewPeers(fileService, deps.pairings)
