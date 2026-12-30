@@ -53,6 +53,7 @@ func (s *Reconciler) syncActive(ctx context.Context, p model.Pairing, channels [
 	store.TouchContact(ctx, s.DB, p.ID, err)
 	was := s.Reach.Set(p.ID, err != nil)
 	if (err != nil) != was {
+		s.reach(p, err == nil)
 		if err != nil {
 			s.Emit("📡 "+p.PeerName+" sem resposta", "O Bindnet emparelhado deixou de responder; os serviços dele ficam indisponíveis até voltar.", true)
 		} else {
@@ -66,6 +67,7 @@ func (s *Reconciler) syncActive(ctx context.Context, p model.Pairing, channels [
 	switch remote.State {
 	case model.StateRevokedLocal, model.StateRevokedRemote, model.StateCancelledLocal, model.StateCancelledRemote:
 		_ = store.SetState(ctx, s.DB, p.ID, model.StateRevokedRemote, "")
+		heard(p, "pairing_ended", map[string]any{"state": remote.State})
 		s.Emit("🔌 Emparelhamento terminado", p.PeerName+" terminou o emparelhamento ("+remote.State+").", true)
 		return true
 	}
@@ -126,7 +128,11 @@ func (s *Reconciler) syncActive(ctx context.Context, p model.Pairing, channels [
 	if !remote.OfferEnabled {
 		after = nil
 	}
-	if added, removed := diffServices(before, after); len(added) > 0 {
+	added, removed := diffServices(before, after)
+	if len(added)+len(removed) > 0 {
+		heard(p, "offer_changed", map[string]any{"added": strings.Join(added, ","), "removed": strings.Join(removed, ",")})
+	}
+	if len(added) > 0 {
 		s.Emit("🔗 "+p.PeerName+" partilhou serviços", "Novo(s): "+strings.Join(added, ", "), true)
 	} else if len(removed) > 0 {
 		s.Emit("🔗 "+p.PeerName+" retirou serviços", "Retirado(s): "+strings.Join(removed, ", "), false)

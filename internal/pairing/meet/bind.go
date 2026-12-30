@@ -3,7 +3,6 @@ package meet
 import (
 	"context"
 	"io"
-	"log"
 	"net"
 	"time"
 
@@ -99,7 +98,7 @@ func (s *Service) bind(l *link, p model.Pairing) {
 	s.Ways.Reverse.Bind(p.ID, media.P2P, wire)
 	s.keep(p.ID, l.conn.Remote())
 	s.tell(l, Linked, "")
-	log.Printf("[backend] internet direta com %s pronta", p.PeerName)
+	ready(p, l)
 	s.Changed()
 }
 
@@ -116,6 +115,7 @@ func (s *Service) tell(l *link, state, message string) {
 func (s *Service) drop(l *link) {
 	l.conn.Close()
 	s.Ways.Reverse.Part(l.over)
+	closed(l)
 	s.mu.Lock()
 	delete(s.links, l)
 	s.mu.Unlock()

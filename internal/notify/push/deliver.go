@@ -5,9 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"net/url"
 	"time"
 
 	"bindnet/backend/internal/notify/push/webpush"
+	"bindnet/backend/internal/trace"
 )
 
 func (s *Service) sendLoop(ctx context.Context) {
@@ -59,6 +61,7 @@ func (s *Service) send(ctx context.Context, r row, body []byte, ttl time.Duratio
 		return errUnknown
 	}
 	err := s.client.Send(ctx, r.sub, body, ttl, urgent)
+	reportSent(r, len(body), err)
 	switch {
 	case err == nil:
 		_, _ = s.db.ExecContext(ctx, `UPDATE push_subscriptions SET last_ok_at = CURRENT_TIMESTAMP, last_error = '' WHERE id = $1`, r.id)
@@ -69,6 +72,19 @@ func (s *Service) send(ctx context.Context, r row, body []byte, ttl time.Duratio
 		_, _ = s.db.ExecContext(ctx, `UPDATE push_subscriptions SET last_error = $2 WHERE id = $1`, r.id, err.Error())
 	}
 	return err
+}
+
+// reportSent leva ao rasto a entrega: aparelho e servidor, nunca o aviso.
+func reportSent(r row, size int, err error) {
+	sent := trace.Event{Channel: "notify", Action: "sent", Direction: trace.Out, Result: "ok", Object: "push",
+		DeviceName: r.label, Size: int64(size), Moved: int64(size)}
+	if endpoint, parsed := url.Parse(r.sub.Endpoint); parsed == nil {
+		sent.Details = map[string]any{"host": endpoint.Hostname()}
+	}
+	if err != nil {
+		sent.Result, sent.Moved = "failed", 0
+	}
+	trace.Report(sent)
 }
 
 func (s *Service) remove(ctx context.Context, id int64) {

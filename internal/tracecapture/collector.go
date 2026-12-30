@@ -48,6 +48,18 @@ func (c *Collector) Add(e trace.Event) {
 	}
 }
 
+// Report recebe o que o resto do backend conta fora de um pedido; as falhas
+// que se repetem (sondagens, caminhos em baixo) juntam-se.
+func (c *Collector) Report(e trace.Event) {
+	if e.Source == "" {
+		e.Source = "backend"
+	}
+	if e.Result != "ok" && !c.repeats.pass("report|"+e.Channel+"|"+e.Action+"|"+e.Object+"|"+e.IP+"|"+e.DeviceName, e, time.Now()) {
+		return
+	}
+	c.Add(e)
+}
+
 // Run grava o que esta na fila ate o contexto acabar.
 func (c *Collector) Run(ctx context.Context) {
 	tick := time.NewTicker(repeatWindow / 4)

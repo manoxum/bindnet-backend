@@ -65,6 +65,7 @@ func registerTrace(mux *http.ServeMux, admin *auth.Administrator, database *sql.
 	go ledger.Run(ctx)
 	collector := tracecapture.New(ledger, tracecapture.NewDirectory(database, worker).Enrich)
 	auditClient.Observe(collector.Audit)
+	trace.SetSink(collector.Report)
 	go collector.Run(ctx)
 	go collector.Watch(ctx, database)
 	user := func(r *http.Request) string {

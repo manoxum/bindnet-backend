@@ -7,6 +7,7 @@ package trace
 
 import (
 	"database/sql"
+	"sync/atomic"
 	"time"
 )
 
@@ -47,6 +48,19 @@ type Event struct {
 	BackupRef string `json:"backupRef,omitempty"`
 	PrevHash  string `json:"prevHash"`
 	Hash      string `json:"hash"`
+}
+
+// sink recebe o que acontece fora de um pedido (ligacoes, avisos, acordos).
+var sink atomic.Pointer[func(Event)]
+
+// SetSink liga quem grava (no arranque, ver internal/tracecapture).
+func SetSink(fn func(Event)) { sink.Store(&fn) }
+
+// Report entrega um acontecimento sem esperar; sem ninguem ligado, nao faz nada.
+func Report(e Event) {
+	if fn := sink.Load(); fn != nil {
+		(*fn)(e)
+	}
 }
 
 // Ledger grava e le o rasto.

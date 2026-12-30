@@ -3,10 +3,13 @@ package meet
 import (
 	"context"
 	"errors"
+	"log"
+	"net/http"
 	"net/netip"
 	"time"
 
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/trace"
 )
 
 // Estados de um encontro, tal como o painel os mostra.
@@ -52,4 +55,50 @@ type meeting struct {
 func (m *meeting) end(state, message string) {
 	m.State, m.Message, m.ended = state, message, time.Now()
 	m.cancel()
+}
+
+// direct e a linha do rasto de uma ligacao pela internet direta.
+func direct(l *link, action string) trace.Event {
+	from := l.conn.Remote()
+	return trace.Event{Channel: "p2p", Action: action, Direction: trace.In, Result: "ok", Object: l.peer.NodeName,
+		DeviceName: l.peer.NodeName, IP: from.Addr().String(), AppVersion: l.peer.Version,
+		Details: map[string]any{"port": int(from.Port()), "phone": l.peer.Phone}}
+}
+
+func opened(l *link) {
+	log.Printf("[backend] ligacao direta com %s em %s", l.peer.NodeName, l.conn.Remote())
+	trace.Report(direct(l, "connected"))
+}
+
+func ready(p model.Pairing, l *link) {
+	log.Printf("[backend] internet direta com %s pronta", p.PeerName)
+	e := direct(l, "linked")
+	e.PairingID = p.ID
+	trace.Report(e)
+}
+
+func closed(l *link) {
+	e := direct(l, "disconnected")
+	e.PairingID = l.id // so a goroutine de tend o escreve, e e ela que fecha
+	e.Details["seconds"] = int64(time.Since(l.since).Seconds())
+	trace.Report(e)
+}
+
+// traced regista o que se entrega por uma ligacao direta, que nao passa pelas
+// rotas do backend. Os GET passam intactos: viram tunel.
+func traced(l *link, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			next.ServeHTTP(w, r)
+			return
+		}
+		said := &status{ResponseWriter: w}
+		next.ServeHTTP(said, r)
+		e := direct(l, "posted")
+		e.Object = r.URL.Path
+		if said.code >= 400 {
+			e.Result = "refused"
+		}
+		trace.Report(e)
+	})
 }

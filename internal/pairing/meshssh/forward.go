@@ -6,9 +6,11 @@ import (
 	"log"
 	"net"
 	"strconv"
+	"time"
 
 	"bindnet/backend/internal/pairing/meshssh/records"
 	"bindnet/backend/internal/pairing/store"
+	"bindnet/backend/internal/trace"
 )
 
 // --- porta local (lado cliente)
@@ -81,12 +83,22 @@ func (s *SSH) bridgeSSH(pairingID string, local net.Conn) {
 		return
 	}
 	stream, _, err := s.dialSSHPeer(ctx, p)
+	line := trace.Event{Channel: "ssh", Action: "connected", Direction: trace.Out, Result: "ok", PairingID: pairingID,
+		Object: p.PeerName, DeviceName: p.PeerName, Details: map[string]any{"via": "local_port"}}
 	if err != nil {
+		line.Action, line.Result, line.Reason = "refused", "failed", sshReason(err)
+		trace.Report(line)
 		log.Printf("[backend] ssh para %s recusado: %v", p.PeerName, err)
 		s.Emit("🔐 SSH para "+p.PeerName+" não abriu", sshReason(err), false)
 		return
 	}
 	defer stream.Close()
+	trace.Report(line)
+	defer func(started time.Time) {
+		line.Action = "disconnected"
+		line.Details = map[string]any{"via": "local_port", "seconds": int64(time.Since(started).Seconds())}
+		trace.Report(line)
+	}(time.Now())
 	go s.cutWhenUnusable(ctx, stream, pairingID)
 	done := make(chan struct{}, 2)
 	go func() { _, _ = io.Copy(stream, local); done <- struct{}{} }()

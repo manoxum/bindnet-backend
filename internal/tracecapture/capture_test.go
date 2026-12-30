@@ -138,3 +138,13 @@ func TestRelayedWithoutARouteIsRecorded(t *testing.T) {
 		t.Fatalf("%+v", found)
 	}
 }
+
+func TestReportedFailuresCollapse(t *testing.T) {
+	c := New(nil, nil)
+	for range 3 {
+		c.Report(trace.Event{Channel: "ssh", Action: "refused", Result: "failed", Object: "Portatil"})
+	}
+	if found := drain(c); len(found) != 1 || found[0].Source != "backend" {
+		t.Fatalf("%+v", found)
+	}
+}

@@ -28,7 +28,7 @@ var acceptedRoute = regexp.MustCompile(`^/[0-9a-f-]{36}/accept$`)
 
 // serve atende os fios que o outro lado abre.
 func (s *Service) serve(l *link) {
-	handler, turns := s.handler(l), make(chan struct{}, maxAtOnce)
+	handler, turns := traced(l, s.handler(l)), make(chan struct{}, maxAtOnce)
 	for {
 		stream, err := l.conn.Accept(context.Background())
 		if err != nil {

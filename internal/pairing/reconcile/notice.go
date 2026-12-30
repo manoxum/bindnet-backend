@@ -7,6 +7,7 @@ import (
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/store"
+	"bindnet/backend/internal/trace"
 )
 
 // retryNotice repete o aviso de fim que nao chegou ao outro lado.
@@ -50,4 +51,19 @@ func diffServices(before, after []string) (added, removed []string) {
 		}
 	}
 	return added, removed
+}
+
+// heard leva ao rasto o que o outro lado mudou no acordo.
+func heard(p model.Pairing, action string, details map[string]any) {
+	trace.Report(trace.Event{Channel: "pairing", Action: action, Direction: trace.In, Result: "ok", PairingID: p.ID,
+		Object: p.PeerName, DeviceName: p.PeerName, Details: details})
+}
+
+// reach regista quando o outro no deixa de responder e quando volta.
+func (s *Reconciler) reach(p model.Pairing, back bool) {
+	action := "peer_lost"
+	if back {
+		action = "peer_back"
+	}
+	heard(p, action, nil)
 }

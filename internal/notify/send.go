@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"bindnet/backend/internal/trace"
 )
 
 var client = &http.Client{Timeout: 10 * time.Second}
@@ -70,6 +72,13 @@ func sendTelegram(ctx context.Context, token, chatID, title, message string) err
 
 func do(req *http.Request, channel string) error {
 	resp, err := client.Do(req)
+	// So o servidor: o caminho leva o topico ou o token.
+	sent := trace.Event{Channel: "notify", Action: "sent", Direction: trace.Out, Result: "ok", Object: channel,
+		Size: req.ContentLength, Moved: req.ContentLength, Details: map[string]any{"host": req.URL.Hostname()}}
+	if err != nil || resp.StatusCode >= 300 {
+		sent.Result, sent.Moved = "failed", 0
+	}
+	trace.Report(sent)
 	if err != nil {
 		// Nao devolve err.Error() cru: no Telegram o URL leva o token.
 		return fmt.Errorf("%s inacessivel", channel)

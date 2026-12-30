@@ -2,7 +2,6 @@ package meet
 
 import (
 	"context"
-	"log"
 	"net/netip"
 	"strings"
 	"time"
@@ -90,7 +89,7 @@ func (s *Service) introduce(conn *punch.Conn, dialed bool) {
 	s.mu.Lock()
 	s.links[l] = true
 	s.mu.Unlock()
-	log.Printf("[backend] ligacao direta com %s em %s", peer.NodeName, conn.Remote())
+	opened(l)
 	if !dialed {
 		s.phoneLink(l, s.phones.At(conn.Remote()))
 	}
