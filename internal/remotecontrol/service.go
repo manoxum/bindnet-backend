@@ -55,6 +55,7 @@ type Service struct {
 	views   map[string]int
 	uses    map[string]use // so para os acordos de uma sessao
 	proofs  map[string]offered
+	debugs  debugAsks
 	status  json.RawMessage
 	seenAt  time.Time
 	bridges agentlink.Bridges // ligacoes pelo gateway abertas agora
@@ -82,12 +83,6 @@ func NewService(db *sql.DB, peers Peers) *Service {
 	}, func(ctx context.Context) (bool, error) { return restore.On(ctx, db) }, control.public.Address, control.wake)
 	return control
 }
-
-// Sessions diz quem retoma sem perguntar.
-func (s *Service) Sessions() *resume.Guard { return s.sessions }
-
-// Devices sao a camara e o micro dos celulares.
-func (s *Service) Devices() *phonedevices.Service { return s.devices }
 
 // Displays sao as sessoes de ecra externo.
 func (s *Service) Displays() *Service { return s.display }
