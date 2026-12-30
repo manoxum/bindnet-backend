@@ -45,7 +45,7 @@ func StartDailyUsageFlushLoop(ctx context.Context, db *sql.DB, interval time.Dur
 	usage.StartFlushLoop(ctx, db, interval)
 }
 
-// StartContentBlocklistSyncLoop sincroniza periodicamente as listas de conteudo.
-func StartContentBlocklistSyncLoop(db *sql.DB, interval time.Duration) {
-	blocklists.StartSyncLoop(db, interval)
+// StartContentBlocklistSyncLoop mantem as listas de conteudo em uso.
+func StartContentBlocklistSyncLoop(db *sql.DB) {
+	blocklists.StartSyncLoop(db)
 }

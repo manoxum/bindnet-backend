@@ -10,6 +10,7 @@ import (
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
+	"bindnet/backend/internal/hotspot/content/blocklists"
 	"bindnet/backend/internal/hotspot/respond"
 	"bindnet/backend/internal/hotspot/store/contentstore"
 	"bindnet/backend/internal/workerapi"
@@ -94,6 +95,7 @@ func registerContentRuleRoutes(mux *http.ServeMux, admin *auth.Administrator, db
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		blocklists.Wake()
 		applyContentLive(r.Context(), db, worker)
 		w.WriteHeader(http.StatusCreated)
 		respond.JSON(w, rule)

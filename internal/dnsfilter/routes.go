@@ -7,6 +7,7 @@ import (
 
 	"bindnet/backend/internal/audit"
 	"bindnet/backend/internal/auth"
+	"bindnet/backend/internal/hotspot/content/blocklists"
 )
 
 func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, aud *audit.Client) {
@@ -36,6 +37,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, a
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		blocklists.Wake() // uma lista escolhida e ainda por descarregar vem ja
 		username, _ := auth.SessionUser(r, admin)
 		aud.Record(r.Context(), "dns_global_filter_changed", username, map[string]any{
 			"enabled": filter.Enabled, "categories": filter.BlockCategories,

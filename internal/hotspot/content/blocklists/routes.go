@@ -26,6 +26,11 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		for i := range cats {
+			if !cats[i].Ready {
+				cats[i].SyncError = lastFailure(cats[i].Slug)
+			}
+		}
 		respond.JSON(w, cats)
 	}))
 
@@ -44,6 +49,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB) {
 			http.Error(w, "categoria nao encontrada", http.StatusNotFound)
 			return
 		}
+		Wake()
 		w.WriteHeader(http.StatusNoContent)
 	}))
 

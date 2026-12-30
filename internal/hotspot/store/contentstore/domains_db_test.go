@@ -2,6 +2,7 @@ package contentstore
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -33,7 +34,15 @@ func TestReplaceCategoryDomainsWritesOnlyTheChange(t *testing.T) {
 		return count + " " + found
 	}
 	replace := func(domains ...string) {
-		if err := ReplaceCategoryDomains(db, "malware", domains); err != nil {
+		_, err := ReplaceCategoryDomains(db, "malware", func(add func(string) error) error {
+			for _, domain := range domains {
+				if err := add(domain); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -45,5 +54,14 @@ func TestReplaceCategoryDomainsWritesOnlyTheChange(t *testing.T) {
 	// O que ficou e a mesma linha (mesmo xmin), o que saiu saiu e o repetido entra uma vez.
 	if !strings.Contains(after, kept) || strings.Contains(after, "b.test") || strings.Count(after, "c.test") != 1 {
 		t.Fatalf("antes %q depois %q", before, after)
+	}
+	// Uma descarga que parte a meio deixa a lista como estava.
+	failed := errors.New("ligacao caiu")
+	_, err = ReplaceCategoryDomains(db, "malware", func(add func(string) error) error {
+		_ = add("d.test")
+		return failed
+	})
+	if !errors.Is(err, failed) || stored() != after {
+		t.Fatalf("%v %q", err, stored())
 	}
 }

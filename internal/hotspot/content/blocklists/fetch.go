@@ -19,33 +19,34 @@ func splitSourceURLs(raw string) []string {
 	return out
 }
 
+// downloadLimit cobre a leitura toda, que anda ao passo da gravacao na base.
+const downloadLimit = 10 * time.Minute
+
 // fetchHostsDomains baixa e faz o parse de uma lista em formato hosts
 // ("0.0.0.0 dominio" / "127.0.0.1 dominio") ou lista simples de
 // dominios, um por linha. Ignora comentarios (#), IPs, localhost e
-// entradas invalidas.
-func fetchHostsDomains(url string) ([]string, error) {
-	client := &http.Client{Timeout: 60 * time.Second}
+// entradas invalidas. Entrega cada dominio a add sem guardar a lista.
+func fetchHostsDomains(url string, add func(string) error) error {
+	client := &http.Client{Timeout: downloadLimit}
 	resp, err := client.Get(url)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, &fetchError{url: url, status: resp.StatusCode}
+		return &fetchError{url: url, status: resp.StatusCode}
 	}
 
-	var domains []string
 	scanner := bufio.NewScanner(resp.Body)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
 	for scanner.Scan() {
 		if domain := parseHostsLine(scanner.Text()); domain != "" {
-			domains = append(domains, domain)
+			if err := add(domain); err != nil {
+				return err
+			}
 		}
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, err
-	}
-	return domains, nil
+	return scanner.Err()
 }
 
 func parseHostsLine(line string) string {

@@ -138,7 +138,7 @@ func main() {
 	go hotspot.AutoStartHotspotOnBoot(database, worker, auditClient)
 	go hotspot.StartHotspotReconciliationLoop(database, worker, auditClient, 15*time.Second)
 	go hotspot.StartHotspotUsageSamplingLoop(database, worker, creditTrace, speedHistory, time.Second)
-	go hotspot.StartContentBlocklistSyncLoop(database, 24*time.Hour)
+	go hotspot.StartContentBlocklistSyncLoop(database)
 	registerFeatures(featureDeps{mux: mux, control: control, admin: admin, db: database, worker: worker, audit: auditClient, caPEM: ca.CertificatePEM, edge: nginxSites, siteCerts: cert.NewSiteCertificates(database, ca), pairings: pairings,
 		projectZone: applications.PrimaryZone, exposures: exposures, copies: applications.Copies()})
 

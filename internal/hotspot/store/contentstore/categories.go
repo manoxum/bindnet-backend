@@ -16,22 +16,38 @@ type ContentCategory struct {
 	Enabled      bool       `json:"enabled"`
 	LastSyncedAt *time.Time `json:"lastSyncedAt"`
 	DomainCount  int64      `json:"domainCount"`
+	// Used: algum plano ou o filtro geral ligado refere-a. Ready: ha dominios
+	// gravados. Sem eles a categoria nao protege ninguem.
+	Used      bool   `json:"used"`
+	Ready     bool   `json:"ready"`
+	SyncError string `json:"syncError,omitempty"`
 }
 
 func scanContentCategory(row interface{ Scan(...any) error }) (ContentCategory, error) {
 	var c ContentCategory
 	var lastSynced sql.NullTime
-	err := row.Scan(&c.Slug, &c.Name, &c.SourceURLs, &c.Enabled, &lastSynced, &c.DomainCount)
+	err := row.Scan(&c.Slug, &c.Name, &c.SourceURLs, &c.Enabled, &lastSynced, &c.DomainCount, &c.Used, &c.Ready)
 	if lastSynced.Valid {
 		c.LastSyncedAt = &lastSynced.Time
 	}
 	return c, err
 }
 
-const contentCategoryColumns = `slug, name, source_urls, enabled, last_synced_at, domain_count`
+// categoryList: o dns-provider bloqueia doh_bypass em todos os planos, e le as
+// categorias do filtro geral separadas por virgulas ou espacos.
+const categoryList = `
+	SELECT slug, name, source_urls, enabled, last_synced_at, CASE WHEN ready THEN domain_count ELSE 0 END, used, ready
+	FROM (SELECT c.*,
+		EXISTS (SELECT 1 FROM hotspot_content_rules r WHERE r.kind = 'category' AND r.value = c.slug)
+		OR EXISTS (SELECT 1 FROM dns_global_filter f WHERE f.id = 1 AND f.enabled
+			AND c.slug = ANY (regexp_split_to_array(lower(f.block_categories), '[,[:space:]]+')))
+		OR (c.slug = 'doh_bypass' AND EXISTS (SELECT 1 FROM hotspot_content_plans)) AS used,
+		EXISTS (SELECT 1 FROM hotspot_content_category_domains d WHERE d.category_slug = c.slug) AS ready
+		FROM hotspot_content_categories c) listed
+	ORDER BY name`
 
 func ListContentCategories(db *sql.DB) ([]ContentCategory, error) {
-	rows, err := db.Query(`SELECT ` + contentCategoryColumns + ` FROM hotspot_content_categories ORDER BY name`)
+	rows, err := db.Query(categoryList)
 	if err != nil {
 		return nil, err
 	}
@@ -56,8 +72,9 @@ func SetContentCategoryEnabled(db *sql.DB, slug string, enabled bool) (bool, err
 	return n > 0, nil
 }
 
-// ContentCategoriesToSync devolve as categorias habilitadas que tem pelo
-// menos uma URL de origem (as embutidas nao sao buscadas).
+// ContentCategoriesToSync devolve as categorias habilitadas, em uso e com
+// pelo menos uma URL de origem (as embutidas nao sao buscadas). As que deixam de
+// se usar guardam os dominios que ja tinham.
 func ContentCategoriesToSync(db *sql.DB) ([]ContentCategory, error) {
 	all, err := ListContentCategories(db)
 	if err != nil {
@@ -65,7 +82,7 @@ func ContentCategoriesToSync(db *sql.DB) ([]ContentCategory, error) {
 	}
 	out := make([]ContentCategory, 0, len(all))
 	for _, c := range all {
-		if c.Enabled && strings.TrimSpace(c.SourceURLs) != "" {
+		if c.Enabled && c.Used && strings.TrimSpace(c.SourceURLs) != "" {
 			out = append(out, c)
 		}
 	}
