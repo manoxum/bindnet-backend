@@ -25,6 +25,10 @@ type AgentNode struct {
 	// cada «Projetar»: o agente abre entao o monitor extra.
 	Display string `json:"display"`
 	Project int    `json:"project"`
+	// ScreenProject cresce a cada «Projetar neste monitor»; ScreenProjectMonitor
+	// e o monitor escolhido, vazio para devolvê-lo a este computador.
+	ScreenProject        int    `json:"screenProject"`
+	ScreenProjectMonitor string `json:"screenProjectMonitor"`
 	// RestoreApproved: carimbo novo quando o outro computador conferiu o PIN (pacote restore).
 	RestoreApproved int64 `json:"restoreApproved,omitempty"`
 	// Restore: «Repor a sessão» ligado no acordo deste no.

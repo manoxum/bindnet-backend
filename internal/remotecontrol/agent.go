@@ -56,6 +56,7 @@ func (s *Service) AgentNodes(ctx context.Context) ([]AgentNode, error) {
 		}
 		if node, ok := agentNode(e, display, now); ok {
 			node.View, node.Project = s.viewTurn(node.ID), s.display.viewTurn(node.ID)
+			s.withScreenPin(&node)
 			node.RestoreApproved, node.DebugAsk = s.restores.Stamp(node.ID), s.debugs.ask(node.ID, now)
 			node.Restore = restored[node.ID]
 			if node.Session, failed = wire(node.ID); failed != nil {

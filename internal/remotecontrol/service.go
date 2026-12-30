@@ -55,7 +55,9 @@ type Service struct {
 	mu      sync.Mutex
 	changed chan struct{} // fecha-se a cada mudanca
 	views   map[string]int
-	uses    map[string]use // so para os acordos de uma sessao
+	// screenPins: «Projetar neste monitor» (BindScreen), só do lado do controle.
+	screenPins map[string]screenPin
+	uses       map[string]use // so para os acordos de uma sessao
 	proofs  map[string]offered
 	debugs  debugAsks
 	status  json.RawMessage
@@ -64,7 +66,7 @@ type Service struct {
 }
 
 func newKind(kind Kind, db *sql.DB, peers Peers) *Service {
-	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, uses: map[string]use{},
+	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, screenPins: map[string]screenPin{}, uses: map[string]use{},
 		guard: &sync.Mutex{}, proofs: map[string]offered{}}
 }
 

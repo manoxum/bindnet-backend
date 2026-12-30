@@ -32,6 +32,7 @@ import (
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/remotecontrol"
 	"bindnet/backend/internal/remotecontrol/phonedevices"
+	"bindnet/backend/internal/routerconn/panel"
 	"bindnet/backend/internal/tracecopies"
 	"bindnet/backend/internal/workerapi"
 )
@@ -73,6 +74,7 @@ func registerFeatures(deps featureDeps) {
 	go hotspot.StartDailyUsageFlushLoop(ctx, deps.db, time.Minute)
 	registerVPN(ctx, deps)
 	registerSNX(ctx, deps)
+	panel.RegisterRoutes(deps.mux, deps.admin, deps.db, deps.audit)
 	control := deps.control
 	remotecontrol.RegisterRoutes(deps.mux, deps.admin, control, deps.pairings, deps.audit)
 	go control.RunLoop(ctx, 5*time.Second)

@@ -126,6 +126,9 @@ func registerActions(mux *http.ServeMux, admin *auth.Administrator, control, s *
 				node, err = s.OpenView(r.Context(), id)
 			}
 		default:
+			if screenProjectAction(w, r, control, s, action, id, record) {
+				return
+			}
 			http.NotFound(w, r)
 			return
 		}
