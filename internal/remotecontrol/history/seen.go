@@ -23,7 +23,7 @@ const (
 var (
 	knownKinds      = []string{Control, Display}
 	knownDirections = []string{In, Out}
-	knownUses       = []string{"control", "image", "sound", "files"}
+	knownUses       = []string{"control", "image", "sound", "files", "lent"}
 	knownMedia      = []string{"network", "usb", "bluetooth", "gateway", "p2p"}
 )
 
