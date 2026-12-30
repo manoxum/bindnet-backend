@@ -23,6 +23,7 @@ import (
 	"bindnet/backend/internal/mobileapp"
 	"bindnet/backend/internal/mobileportal"
 	"bindnet/backend/internal/monitor"
+	"bindnet/backend/internal/netmap"
 	"bindnet/backend/internal/nginxsites"
 	"bindnet/backend/internal/notify"
 	"bindnet/backend/internal/pairing"
@@ -101,6 +102,7 @@ func registerFeatures(deps featureDeps) {
 	peerFiles.RegisterPeerRoutes(deps.mux)
 	go peerFiles.RunClipCleanup(ctx, time.Hour)
 	peerFiles.RegisterPanelRoutes(deps.mux, deps.admin, deps.audit)
+	netmap.RegisterRoutes(deps.mux, deps.admin, peerFiles, deps.db, deps.pairings, control.Status)
 
 	backups := backup.NewService(deps.db, blobs)
 	backups.UseRemote(deps.copies)
