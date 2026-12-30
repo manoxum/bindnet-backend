@@ -125,6 +125,8 @@ type Node struct {
 	PasswordPIN bool `json:"passwordPin"`
 	// PasswordID: a senha central ligada a este no ("" = senha so deste no).
 	PasswordID string `json:"passwordId"`
+	// LockedUntil: este no errou a senha demasiadas vezes e espera ate aqui.
+	LockedUntil *time.Time `json:"lockedUntil,omitempty"`
 }
 
 func newNode(p pairing.Pairing, g Grant, now time.Time) Node {

@@ -37,12 +37,12 @@ func RegisterPeer(mux *http.ServeMux, host Host, own *PublicIP) {
 		pin := host.Near(r, p)
 		observed := ""
 		if !pin && !host.Tunnelled(r) {
-			observed = pairing.RequestSource(r)
-			pin = samePublic(observed, "", own.Address(r.Context()))
+			observed = Observed(pairing.RequestSource(r))
+			pin = SamePublic(observed, "", own.Address(r.Context()))
 		}
 		// O IP que o outro declara so abre com a senha: um no comprometido pode mentir, e um
 		// PIN curto caia por tentativas.
-		near := pin || observed == "" && samePublic("", ask.PublicAddress, own.Address(r.Context()))
+		near := pin || observed == "" && SamePublic("", ask.PublicAddress, own.Address(r.Context()))
 		got, err := answer(r.Context(), host, p, near, pin, ask)
 		if err != nil {
 			status := http.StatusInternalServerError

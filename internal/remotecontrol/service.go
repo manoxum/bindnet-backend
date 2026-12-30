@@ -77,6 +77,7 @@ func NewService(db *sql.DB, peers Peers) *Service {
 	control.display.history = control.history
 	control.devices = phonedevices.New(db, peers, control.wake)
 	control.public = &restore.PublicIP{Server: func(ctx context.Context) (string, error) { return stun.Load(ctx, db) }}
+	control.display.public = control.public
 	control.restores = restore.NewVisitor(peers, func(ctx context.Context, id string) (pairing.Pairing, error) {
 		e, err := control.find(ctx, id)
 		return e.pairing, err
@@ -184,7 +185,7 @@ func (s *Service) Nodes(ctx context.Context) ([]Node, error) {
 		if entries[i].pairing.Live(now) {
 			node := newNode(entries[i].pairing, entries[i].grant, now)
 			secret, found := secrets[node.ID]
-			node.Password, node.PasswordScreen, node.PasswordPIN, node.PasswordID = found, secret.screen, secret.pin, secret.id
+			node.Password, node.PasswordScreen, node.PasswordPIN, node.PasswordID, node.LockedUntil = found, secret.screen, secret.pin, secret.id, secret.locked
 			nodes = append(nodes, node)
 		}
 	}

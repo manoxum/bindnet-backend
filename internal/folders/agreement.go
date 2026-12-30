@@ -11,13 +11,13 @@ import (
 
 // Message e o que os dois nos trocam em POST /{id}/folders (assinado).
 type Message struct {
-	Action  string `json:"action"` // offer | accept | end | route | terms
-	ShareID string `json:"shareId"`
-	Name    string `json:"name,omitempty"`
-	Write   bool   `json:"write,omitempty"`
-	Minutes int    `json:"minutes,omitempty"`
-	Gateway bool   `json:"gateway,omitempty"`
-	Removable bool `json:"removable,omitempty"`
+	Action    string `json:"action"` // offer | accept | end | route | terms
+	ShareID   string `json:"shareId"`
+	Name      string `json:"name,omitempty"`
+	Write     bool   `json:"write,omitempty"`
+	Minutes   int    `json:"minutes,omitempty"`
+	Gateway   bool   `json:"gateway,omitempty"`
+	Removable bool   `json:"removable,omitempty"`
 }
 
 var errTooOld = errors.New("o outro Bindnet ainda não tem pastas partilhadas; atualize-o")

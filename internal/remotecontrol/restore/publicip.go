@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/punch"
 	"bindnet/backend/internal/remotecontrol/stun"
 )
@@ -20,10 +21,18 @@ const (
 	stunTry = 700 * time.Millisecond
 )
 
-// samePublic compara o endereco de quem pergunta com o deste computador. observed e o que a
+// Observed e a origem que a ligacao mostrou mesmo: vazia se e a ponte dos contentores, que a esconde.
+func Observed(source string) string {
+	if media.Bridge(source) {
+		return ""
+	}
+	return source
+}
+
+// SamePublic compara o endereco de quem pergunta com o deste computador. observed e o que a
 // propria ligacao mostrou; claimed, o que o outro diz de si, so conta quando ela nao mostra
 // nada (pelo gateway ou por um fio).
-func samePublic(observed, claimed, own string) bool {
+func SamePublic(observed, claimed, own string) bool {
 	seen := observed
 	if seen == "" {
 		seen = claimed

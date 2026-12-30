@@ -44,7 +44,7 @@ func registerPeer(mux *http.ServeMux, s *Service, pairings *pairing.Service) {
 			http.Error(w, "corpo inválido", http.StatusBadRequest)
 			return
 		}
-		m.near = m.Proof != "" && arrivedNear(r.Context(), r, p, pairings)
+		m.near = m.Proof != "" && s.near(r.Context(), r, m, p, pairings)
 		given, err := s.receive(r.Context(), p, m)
 		if err != nil {
 			http.Error(w, err.Error(), statusOf(err))

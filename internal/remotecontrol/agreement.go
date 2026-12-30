@@ -30,7 +30,8 @@ type message struct {
 	Near bool `json:"near,omitempty"`
 	// Reason: ao acabar, porque e que o PIN ou a senha nao abriram (ver refusals).
 	Reason string `json:"reason,omitempty"`
-	near   bool   // veio de perto: um PIN serve
+	declared
+	near bool // veio de perto: um PIN serve
 }
 
 // accepted e a resposta a um pedido com a senha certa.
@@ -119,6 +120,7 @@ func (s *Service) request(ctx context.Context, id string, terms Terms, replace b
 		s.offer(id, o)
 	default:
 		m, answer := message{Action: "request", GrantID: grantID, Terms: terms, Proof: proved}, &accepted{}
+		s.declare(ctx, &m, secret)
 		if err := s.send(ctx, e.pairing, m, answer); err != nil {
 			return Node{}, err
 		}

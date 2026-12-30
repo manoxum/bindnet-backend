@@ -74,6 +74,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 		reply(w, node, err)
 	}))
 	registerVault(mux, admin, s, aud)
+	registerAttempts(mux, admin, s, aud)
 	registerSpeed(mux, admin, s, aud)
 	registerGuests(mux, admin, s, aud)
 	registerRestore(mux, admin, s, pairings, aud)

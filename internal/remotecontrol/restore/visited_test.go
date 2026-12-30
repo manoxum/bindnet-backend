@@ -99,8 +99,8 @@ func TestTheSamePublicAddressCountsAsTheSameNetwork(t *testing.T) {
 		{claimed: "192.168.1.2", own: "192.168.1.2"},
 		{claimed: "nada", own: "nada"},
 	} {
-		if got := samePublic(c.observed, c.claimed, c.own); got != c.same {
-			t.Errorf("samePublic(%q, %q, %q) = %v", c.observed, c.claimed, c.own, got)
+		if got := SamePublic(c.observed, c.claimed, c.own); got != c.same {
+			t.Errorf("SamePublic(%q, %q, %q) = %v", c.observed, c.claimed, c.own, got)
 		}
 	}
 }

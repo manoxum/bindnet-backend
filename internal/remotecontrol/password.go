@@ -61,11 +61,13 @@ func (s *Service) SetPassword(ctx context.Context, id, password string, screen b
 type nodePassword struct {
 	id          string
 	screen, pin bool
+	locked      *time.Time // so enquanto o bloqueio durar
 }
 
 // passwords devolve a senha de cada no que tem uma.
 func passwords(ctx context.Context, db *sql.DB) (map[string]nodePassword, error) {
-	rows, err := db.QueryContext(ctx, `SELECT pairing_id::text, screen, pin_key <> '', COALESCE(password_id::text, '') FROM mesh_remote_password`)
+	rows, err := db.QueryContext(ctx, `SELECT pairing_id::text, screen, pin_key <> '', COALESCE(password_id::text, ''),
+		CASE WHEN locked_until > CURRENT_TIMESTAMP THEN locked_until END FROM mesh_remote_password`)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +76,7 @@ func passwords(ctx context.Context, db *sql.DB) (map[string]nodePassword, error)
 	for rows.Next() {
 		var id string
 		var found nodePassword
-		if err := rows.Scan(&id, &found.screen, &found.pin, &found.id); err != nil {
+		if err := rows.Scan(&id, &found.screen, &found.pin, &found.id, &found.locked); err != nil {
 			return nil, err
 		}
 		all[id] = found
@@ -102,6 +104,9 @@ func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, m messag
 	if locked.Valid && time.Now().Before(locked.Time) {
 		return false, false, refusal{http.StatusTooManyRequests, "demasiadas senhas erradas; tente daqui a 15 minutos"}
 	}
+	if m.PIN && !m.near && pin != "" {
+		return false, false, errNotNear
+	}
 	right, err := proves(stored, p, m)
 	if err == nil && !right && m.near {
 		right, err = proves(pin, p, m)
@@ -123,7 +128,7 @@ func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, m messag
 	}
 	if !right {
 		if pin != "" && !m.near {
-			return false, false, refusal{http.StatusForbidden, "senha errada; o PIN só abre perto (rede local, USB ou Bluetooth)"}
+			return false, false, refusal{http.StatusForbidden, "senha errada; este PC não o vê como perto, por isso o PIN não serve: use a senha"}
 		}
 		return false, false, refusal{http.StatusForbidden, "senha ou PIN errado"}
 	}
