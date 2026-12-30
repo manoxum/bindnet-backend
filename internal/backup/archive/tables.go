@@ -30,6 +30,10 @@ var tables = []table{
 	{name: "panel_config"},
 	{name: "dns_config"},
 	{name: "hotspot_config"},
+	// A senha fica sem abrir até reconfigurar o router nesta máquina: a
+	// chave que a cifra (DATA_DIR/router.key) não entra na cópia, mesmo
+	// procedimento do segredo do código temporário (ver internal/routerconn).
+	{name: "router_credentials"},
 	{name: "hotspot_blocked_devices"},
 	{name: "hotspot_device_info"},
 	{name: "hotspot_global_limits"},
