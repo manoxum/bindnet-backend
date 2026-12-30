@@ -19,7 +19,7 @@ type page struct {
 }
 
 // RegisterRoutes: so com a sessao do painel; nunca ha rota para outros nos, nem
-// para apagar.
+// para apagar. A unica que acrescenta de fora e a das transferencias (ver transfers/).
 func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, l *Ledger, aud *audit.Client) {
 	guard := func(next http.HandlerFunc) http.HandlerFunc { return auth.RequireSession(admin, next) }
 	mux.HandleFunc("GET /api/trace", guard(func(w http.ResponseWriter, r *http.Request) {

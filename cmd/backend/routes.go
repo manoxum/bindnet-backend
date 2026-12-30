@@ -13,6 +13,7 @@ import (
 	"bindnet/backend/internal/hotspot/store"
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/trace"
+	"bindnet/backend/internal/trace/transfers"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -56,6 +57,7 @@ func registerDNS(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB
 func registerTrace(mux *http.ServeMux, admin *auth.Administrator, database *sql.DB, auditClient *audit.Client) {
 	ledger := trace.New(database)
 	trace.RegisterRoutes(mux, admin, ledger, auditClient)
+	mux.HandleFunc("POST /api/trace/transfers", auth.RequireSession(admin, transfers.Handler(admin, ledger)))
 	go ledger.Run(context.Background())
 }
 
