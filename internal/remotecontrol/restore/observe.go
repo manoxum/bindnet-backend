@@ -1,6 +1,6 @@
 package restore
 
-// O que o agente conta e a pergunta a cada no a espera: esta perto? tem PIN?
+// O que o agente conta e a pergunta a cada no a espera: esta perto? Se sim, repoe-se.
 
 import (
 	"context"
@@ -74,10 +74,14 @@ func (v *Visitor) probe(id string) {
 	if err != nil {
 		entry.state = ""
 	}
-	tell := entry.state == stateReady && !entry.told && !entry.dismissed
-	entry.told = entry.told || tell
+	// Perto, com ou sem PIN definido: repoe-se sozinho. Com o PIN bloqueado por tentativas, nao.
+	near := entry.state == stateReady || entry.state == stateNoSecret
+	if near {
+		v.approve(id)
+	}
 	v.mu.Unlock()
-	if tell {
-		v.peers.Notify("Repor a sessão", name+": escreva o PIN no painel para reabrir o que estava aberto.", false)
+	if near {
+		v.wake()
+		v.peers.Notify("Sessão reposta", name+" voltou a ficar perto: reabre-se o que estava aberto.", false)
 	}
 }

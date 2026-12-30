@@ -64,12 +64,17 @@ func (v *Visitor) Approve(ctx context.Context, id, secret string) error {
 		return errRefused
 	}
 	v.mu.Lock()
+	v.approve(id)
+	v.mu.Unlock()
+	v.wake()
+	return nil
+}
+
+// approve faz crescer o carimbo do no. Chama-se com o cadeado na mao.
+func (v *Visitor) approve(id string) {
 	// Os milissegundos crescem mesmo depois de o backend reiniciar.
 	v.stamps[id] = max(v.now().UnixMilli(), v.stamps[id]+1)
 	if node := v.nodes[id]; node != nil {
 		node.state = stateApproved
 	}
-	v.mu.Unlock()
-	v.wake()
-	return nil
 }

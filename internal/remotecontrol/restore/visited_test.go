@@ -120,7 +120,9 @@ func (keyed) Check(_ context.Context, p pairing.Pairing, subject, sent string, _
 type visited struct{ fakePeer }
 
 func (v *visited) CallPeer(ctx context.Context, p pairing.Pairing, _, _ string, body, out any) error {
-	got, err := answer(ctx, keyed{&fakeHost{has: true}}, p, true, true, body.(request))
+	// Sem prova faz-se de longe: senao a sondagem repunha antes de se escrever o PIN.
+	proven := body.(request).Proof != ""
+	got, err := answer(ctx, keyed{&fakeHost{has: true}}, p, proven, proven, body.(request))
 	*out.(*reply) = got
 	return err
 }
