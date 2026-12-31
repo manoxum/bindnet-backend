@@ -47,8 +47,10 @@ func EnsureLocalServiceCertificate(db *sql.DB, ca *authority.LocalCA, name strin
 // da CA de outros nos.
 func RegisterCertificateRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, ca *authority.LocalCA, worker *workerapi.Client, audit *audit.Client) {
 	issuance.RegisterRoutes(mux, admin, db, ca, audit)
-	authority.RegisterRoutes(mux, admin, ca, worker, audit)
+	known := peerca.Known(db, ca.CertificatePEM)
+	authority.RegisterRoutes(mux, admin, ca, worker, audit, known)
 	peerca.RegisterRoute(mux, db)
+	peerca.RegisterKnownRoute(mux, known)
 }
 
 // RegisterPublicCA expoe so a parte publica da CA.
