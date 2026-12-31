@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"fmt"
 	"log"
-	"os"
 	"slices"
 
 	"bindnet/backend/internal/platform/embedded/rows"
@@ -75,27 +74,6 @@ func OpenAreas(ctx context.Context, postgres *sql.DB, path, mode string) (*Areas
 	}
 	areas.embedded = db
 	return areas, nil
-}
-
-// refuseStale impede que "off" mostre os dados antigos do PostgreSQL quando os
-// atuais estao na base embutida.
-func refuseStale(ctx context.Context, path string) error {
-	if _, err := os.Stat(path); err != nil {
-		return nil // nunca se usou
-	}
-	db, err := store.Open(ctx, path)
-	if err != nil {
-		return fmt.Errorf("%w (para a abandonar e voltar aos dados do PostgreSQL, tire o ficheiro dali)", err)
-	}
-	defer db.Close()
-	var count int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM embedded_areas`).Scan(&count); err != nil {
-		return err
-	}
-	if count > 0 {
-		return fmt.Errorf("ha %d area(s) na base embutida: arranque uma vez com BINDNET_EMBEDDED_STORE=return para as devolver ao PostgreSQL", count)
-	}
-	return nil
 }
 
 func settle(ctx context.Context, postgres, db *sql.DB, name string, tables []string, mode string) error {

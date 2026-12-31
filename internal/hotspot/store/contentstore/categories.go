@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"strings"
 	"time"
+
+	"bindnet/backend/internal/hotspot/store/contentstore/domainfile"
 )
 
 // ContentCategory e uma categoria do catalogo. SourceURLs (uma URL por
@@ -30,13 +32,21 @@ func scanContentCategory(row interface{ Scan(...any) error }) (ContentCategory, 
 	if lastSynced.Valid {
 		c.LastSyncedAt = &lastSynced.Time
 	}
+	// Uma lista publica em ficheiro so esta pronta se o ficheiro se puder ler:
+	// um danificado volta a descarregar-se.
+	if path := domainFile(c.Slug); path != "" && strings.TrimSpace(c.SourceURLs) != "" {
+		c.Ready = domainfile.Check(path) == nil
+	}
+	if !c.Ready {
+		c.DomainCount = 0
+	}
 	return c, err
 }
 
 // categoryList: o dns-provider bloqueia doh_bypass em todos os planos, e le as
 // categorias do filtro geral separadas por virgulas ou espacos.
 const categoryList = `
-	SELECT slug, name, source_urls, enabled, last_synced_at, CASE WHEN ready THEN domain_count ELSE 0 END, used, ready
+	SELECT slug, name, source_urls, enabled, last_synced_at, domain_count, used, ready
 	FROM (SELECT c.*,
 		EXISTS (SELECT 1 FROM hotspot_content_rules r WHERE r.kind = 'category' AND r.value = c.slug)
 		OR EXISTS (SELECT 1 FROM dns_global_filter f WHERE f.id = 1 AND f.enabled

@@ -3,6 +3,7 @@ package hotspot
 import (
 	"context"
 	"database/sql"
+	"log"
 	"time"
 
 	"bindnet/backend/internal/audit"
@@ -10,9 +11,11 @@ import (
 	"bindnet/backend/internal/hotspot/lifecycle"
 	"bindnet/backend/internal/hotspot/reconcile"
 	"bindnet/backend/internal/hotspot/speed"
+	"bindnet/backend/internal/hotspot/store/contentstore"
 	"bindnet/backend/internal/hotspot/store/credittrace"
 	"bindnet/backend/internal/hotspot/usage"
 	"bindnet/backend/internal/hotspot/usage/sampling"
+	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -43,6 +46,23 @@ func StartHotspotUsageSamplingLoop(db *sql.DB, worker *workerapi.Client, creditT
 // StartDailyUsageFlushLoop grava periodicamente o consumo diario acumulado.
 func StartDailyUsageFlushLoop(ctx context.Context, db *sql.DB, interval time.Duration) {
 	usage.StartFlushLoop(ctx, db, interval)
+}
+
+// UseBlocklistFiles poe as listas publicas em ficheiros (base embutida ligada) ou
+// devolve-as a base. Chama-se antes do ciclo que as mantem.
+func UseBlocklistFiles(db *sql.DB, on bool) {
+	// So ha ficheiros numa pasta declarada, que o dns-provider tambem veja: sem
+	// ela, ou sem a poder usar, as listas ficam na base e o arranque segue.
+	dir := config.Getenv("BINDNET_BLOCKLIST_DIR", "")
+	if dir == "" {
+		if on {
+			log.Println("[backend] sem BINDNET_BLOCKLIST_DIR: as listas de bloqueio ficam na base")
+		}
+		return
+	}
+	if err := contentstore.UseDomainFiles(db, dir, on); err != nil {
+		log.Printf("[backend] aviso: ficheiros de bloqueio em %s: %v; as listas ficam na base", dir, err)
+	}
 }
 
 // StartContentBlocklistSyncLoop mantem as listas de conteudo em uso.

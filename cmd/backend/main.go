@@ -50,6 +50,7 @@ func main() {
 	}
 	defer database.Close()
 	areas := embedded.FromEnv(context.Background(), database)
+	hotspot.UseBlocklistFiles(database, areas.Active())
 
 	// Traz para panel_config o que ainda estiver no ambiente do container
 	// (CA_COMMON_NAME). Roda antes de LoadOrImportCA de

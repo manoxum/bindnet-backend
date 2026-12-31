@@ -10,8 +10,11 @@ const domainBatch = 5000
 // lista de milhoes todos os dias enchia o disco (WAL e tabela ao dobro). Uma
 // tabela temporaria, que nao passa pelo WAL, leva a lista nova para comparar.
 // feed entrega os dominios um a um; se falhar, fica a lista anterior. Devolve
-// quantos ficaram.
+// quantos ficaram. Com os ficheiros ligados (ver files.go), grava o da categoria.
 func ReplaceCategoryDomains(db *sql.DB, slug string, feed func(add func(string) error) error) (int64, error) {
+	if path := domainFile(slug); path != "" {
+		return replaceDomainFile(db, slug, path, feed)
+	}
 	tx, err := db.Begin()
 	if err != nil {
 		return 0, err
@@ -51,7 +54,13 @@ func ReplaceCategoryDomains(db *sql.DB, slug string, feed func(add func(string) 
 	`, slug).Scan(&count); err != nil {
 		return 0, err
 	}
-	return count, tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	if count > 0 {
+		dropDomainFile(slug)
+	}
+	return count, nil
 }
 
 // stageDomains enche a tabela temporaria por lotes, a medida que chegam.
