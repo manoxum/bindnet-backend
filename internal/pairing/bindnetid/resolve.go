@@ -9,7 +9,7 @@ import (
 var (
 	// ErrNotFound: sem servidor de resolucao, um ID so se encontra ao alcance da busca.
 	ErrNotFound = errors.New("nenhum Bindnet com esse ID foi encontrado na rede local (ou por cabo USB). " +
-		"Para o procurar pela internet ligue «Encontrar pelo ID pela internet» (Definições → Internet direta) neste e no outro Bindnet. " +
+		"Para o procurar pela internet ligue «Encontrar pelo ID pela internet» (painel web, Configurações → Internet direta; ou programa de computador, Definições) neste e no outro Bindnet. " +
 		"Sem isso use a opção avançada: IP e porta, endereço https:// do gateway ou endereço P2P. Se for um celular, use «Procurar celular»")
 	// ErrAmbiguous: dois servidores diferentes com o mesmo ID; nao se escolhe por ninguem.
 	ErrAmbiguous = errors.New("há dois Bindnets diferentes com esse ID; não se escolhe nenhum: use a opção avançada com o endereço certo")
