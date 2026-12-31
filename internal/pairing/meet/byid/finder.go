@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/dht"
 	"bindnet/backend/internal/pairing/punch"
 	"bindnet/backend/internal/pairing/reverse"
@@ -112,39 +111,13 @@ func (f *Finder) On() bool {
 }
 
 // lookup le quem esta sob key e, com port, anuncia-se la.
-func (f *Finder) lookup(ctx context.Context, key dht.Hash, port uint16) ([]netip.AddrPort, error) {
+func (f *Finder) lookup(ctx context.Context, key dht.Hash, port uint16) (dht.Result, error) {
 	if err := ctx.Err(); err != nil { // desligado entretanto: nao reabrir o socket
-		return nil, err
+		return dht.Result{}, err
 	}
 	client, err := f.dht()
 	if err != nil {
-		return nil, err
+		return dht.Result{}, err
 	}
 	return client.Lookup(ctx, f.Bootstrap(ctx), key, port)
-}
-
-// watch publica a presenca deste no e bate a quem o procura.
-func (f *Finder) watch(ctx context.Context) {
-	var announced time.Time
-	var said netip.AddrPort
-	for {
-		me, err := f.Me(ctx)
-		socket, own, failed := f.Punch(ctx)
-		if err == nil && failed == nil {
-			presence, knocks := keys(bindnetid.Of(me.Fingerprint))
-			if own != said || time.Since(announced) > announceEach {
-				if _, err := f.lookup(ctx, presence, own.Port()); err == nil {
-					announced, said = time.Now(), own
-				}
-			}
-			if peers, err := f.lookup(ctx, knocks, 0); err == nil {
-				f.chase(ctx, socket, own, peers, nil)
-			}
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(f.WatchEach):
-		}
-	}
 }

@@ -26,6 +26,7 @@ type reply struct {
 	nodes []node
 	peers []netip.AddrPort
 	token string
+	seen  netip.Addr // o IP por que o no nos ve (BEP 42), se o disser
 }
 
 // Usable diz se a um endereco vindo de estranhos se pode mandar alguma coisa: nunca para a
@@ -68,6 +69,9 @@ func readReply(packet []byte) (transaction string, r reply, ok bool) {
 	}
 	if token, _ := body["token"].(string); len(token) <= maxToken {
 		r.token = token
+	}
+	if ip, _ := message["ip"].(string); len(ip) == 6 {
+		r.seen = compact(ip).Addr()
 	}
 	return transaction, r, true
 }

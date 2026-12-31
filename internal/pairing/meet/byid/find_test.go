@@ -3,6 +3,7 @@ package byid_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,13 +18,15 @@ const (
 	wait = 30 * time.Second
 )
 
+func quiet(string) {}
+
 func TestFindsByIDAndOnlyThenSaysWhoItIs(t *testing.T) {
 	w := newWorld()
 	target, seeker := w.node(t, ana, "203.0.113.7"), w.node(t, rui, "198.51.100.9")
 	target.Sync(context.Background(), true)
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
-	met, err := seeker.Find(ctx, bindnetid.Of(ana))
+	met, err := seeker.Find(ctx, bindnetid.Of(ana), quiet)
 	if err != nil || !met.Searching || met.Peer.Fingerprint != ana || met.Peer.NodeName != "no-"+ana[:4] {
 		t.Fatal(met.Peer, err)
 	}
@@ -54,7 +57,7 @@ func TestBothSearchingEachOther(t *testing.T) {
 		defer stop()
 		found := make(chan byid.Met, 1)
 		go func() {
-			if met, err := n.Find(searching, bindnetid.Of(other)); err == nil {
+			if met, err := n.Find(searching, bindnetid.Of(other), quiet); err == nil {
 				found <- met
 			}
 		}()
@@ -81,7 +84,7 @@ func TestOffIsNotFound(t *testing.T) {
 	target, seeker := w.node(t, ana, "203.0.113.7"), w.node(t, rui, "198.51.100.9")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if _, err := seeker.Find(ctx, bindnetid.Of(ana)); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := seeker.Find(ctx, bindnetid.Of(ana), quiet); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 	if len(target.met) != 0 {
@@ -96,7 +99,7 @@ func TestAWrongIDGetsNothing(t *testing.T) {
 	heard := w.impostor(t, eve, "192.0.2.200", bindnetid.Of(ana))
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	if _, err := seeker.Find(ctx, bindnetid.Of(ana)); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := seeker.Find(ctx, bindnetid.Of(ana), quiet); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 	var said string
@@ -107,5 +110,18 @@ func TestAWrongIDGetsNothing(t *testing.T) {
 	}
 	if said != `{"want":"`+bindnetid.Of(ana)+`"}`+"\n" {
 		t.Fatalf("enviou %q", said)
+	}
+}
+
+// Quem pede a procura sabe onde ela parou.
+func TestTheSearchSaysHowFarItGot(t *testing.T) {
+	w := newWorld()
+	seeker := w.node(t, rui, "198.51.100.9")
+	said := make(chan string, 16)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	_, _ = seeker.Find(ctx, bindnetid.Of(ana), func(step string) { said <- step })
+	if first, second := <-said, <-said; !strings.Contains(first, "a publicar") || !strings.Contains(second, "ainda não se anunciou") {
+		t.Fatal(first, second)
 	}
 }

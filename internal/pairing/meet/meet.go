@@ -14,6 +14,7 @@ package meet
 import (
 	"context"
 	"errors"
+	"log"
 	"net"
 	"net/netip"
 	"sync"
@@ -103,6 +104,15 @@ func (s *Service) open(ctx context.Context) (*punch.Socket, string, error) {
 	s.socket = socket
 	s.mu.Unlock()
 	return socket, server, nil
+}
+
+// logNAT diz no diario se o NAT deste computador e simetrico.
+func (s *Service) logNAT(ctx context.Context) {
+	if socket, server, err := s.open(ctx); err != nil {
+		return
+	} else if servers, err := s.Resolve(ctx, server); err == nil && socket.Changes(ctx, servers) {
+		log.Print("[backend] pelo ID: este computador tem NAT simétrico (outra porta a cada destino)")
+	}
 }
 
 func (s *Service) look(ctx context.Context) (netip.AddrPort, error) {

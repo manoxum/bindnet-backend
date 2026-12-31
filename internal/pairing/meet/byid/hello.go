@@ -1,6 +1,7 @@
 package byid
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -17,6 +18,7 @@ func (f *Finder) Accept(conn *punch.Conn) bool {
 	ok := c != nil && (c.busy || time.Since(c.last) < again)
 	f.mu.Unlock()
 	if ok {
+		trace("chegou ligação de %s", masked(conn.Remote()))
 		f.arrived(conn, c, false)
 	}
 	return ok
@@ -32,48 +34,58 @@ func (f *Finder) present(conn *punch.Conn, s *search, dialed bool) {
 		return
 	}
 	if s == nil {
-		peer, ok := answer(ctx, conn, me, false)
-		if ok && f.On() {
+		peer, why := answer(ctx, conn, me, false)
+		if why == "" && f.On() {
+			trace("apresentação aceite de %s", masked(conn.Remote()))
 			f.Met(Met{Conn: conn, Peer: peer, Dialed: dialed})
 		} else {
+			trace("apresentação recusada de %s: %s", masked(conn.Remote()), cmp.Or(why, "entretanto desligado"))
 			conn.Close()
 		}
 		return
 	}
-	if !f.ask(ctx, conn, me, s, dialed) {
+	f.reach(s, punched)
+	if why := f.ask(ctx, conn, me, s, dialed); why != "" {
+		trace("apresentação recusada de %s: %s", masked(conn.Remote()), why)
+		if why != errSpare {
+			f.reach(s, refused)
+		}
 		conn.Close()
 	}
 }
 
+// errSpare: nao e falha, ja nao era preciso.
+const errSpare = "já não era precisa"
+
 // answer atende quem procura este no: o fingerprint sem nome a quem disser o ID certo, e a
 // identidade so a quem, depois de o conferir, disser a sua.
-func answer(ctx context.Context, conn *punch.Conn, me reverse.Hello, seeking bool) (reverse.Hello, bool) {
+func answer(ctx context.Context, conn *punch.Conn, me reverse.Hello, seeking bool) (reverse.Hello, string) {
 	stream, err := conn.Accept(ctx)
 	if err != nil {
-		return reverse.Hello{}, false
+		return reverse.Hello{}, "o outro não pediu nada"
 	}
 	defer stream.Close()
 	l := wrap(stream)
 	first, ok := l.hear()
 	if !ok || first.Want != bindnetid.Of(me.Fingerprint) {
-		return reverse.Hello{}, false
+		return reverse.Hello{}, "não pediu o ID deste computador"
 	}
 	bare := me
 	bare.NodeName = ""
 	if l.out.Encode(said{Hello: bare, Seeking: seeking}) != nil {
-		return reverse.Hello{}, false
+		return reverse.Hello{}, "a ligação caiu"
 	}
 	theirs, ok := l.hear()
 	if !ok || theirs.Hello.Fingerprint == "" || theirs.Hello.Fingerprint == me.Fingerprint || l.out.Encode(said{Hello: me}) != nil {
-		return reverse.Hello{}, false
+		return reverse.Hello{}, "o outro não se identificou"
 	}
 	_, _ = stream.Read(make([]byte, 1)) // espera que o outro feche: assim a resposta chega
-	return theirs.Hello, true
+	return theirs.Hello, ""
 }
 
-// ask e o lado de quem procura; false se a ligacao nao serve. Se os dois se procuram, cada
+// ask e o lado de quem procura; devolve porque a ligacao nao serve, ou "". Se os dois se procuram, cada
 // um responde tambem ao fio do outro.
-func (f *Finder) ask(ctx context.Context, conn *punch.Conn, me reverse.Hello, s *search, dialed bool) bool {
+func (f *Finder) ask(ctx context.Context, conn *punch.Conn, me reverse.Hello, s *search, dialed bool) string {
 	serving, stop := context.WithCancel(ctx)
 	defer stop()
 	answered := make(chan struct{})
@@ -83,30 +95,30 @@ func (f *Finder) ask(ctx context.Context, conn *punch.Conn, me reverse.Hello, s 
 	}()
 	stream, err := conn.Open(ctx)
 	if err != nil {
-		return false
+		return "a ligação caiu"
 	}
 	defer stream.Close()
 	l := wrap(stream)
 	if l.out.Encode(said{Want: s.id}) != nil {
-		return false
+		return "a ligação caiu"
 	}
 	bare, ok := l.hear()
 	if !ok || bindnetid.Of(bare.Hello.Fingerprint) != s.id || bare.Hello.Fingerprint == me.Fingerprint {
-		return false
+		return "quem respondeu não tem o ID pedido"
 	}
 	o := &offer{conn: conn, fingerprint: bare.Hello.Fingerprint, take: make(chan bool, 1), told: make(chan *Met, 1)}
 	select {
 	case s.found <- o:
 	case <-s.ctx.Done():
-		return false
+		return errSpare
 	}
 	select {
 	case take := <-o.take:
 		if !take {
-			return false
+			return errSpare
 		}
 	case <-s.ctx.Done():
-		return false
+		return errSpare
 	}
 	_ = stream.SetDeadline(time.Now().Add(stepWait))
 	full := said{}
@@ -115,7 +127,7 @@ func (f *Finder) ask(ctx context.Context, conn *punch.Conn, me reverse.Hello, s 
 	}
 	if !ok || full.Hello.Fingerprint != o.fingerprint {
 		o.told <- nil
-		return false
+		return "o outro não se identificou"
 	}
 	stream.Close()
 	// o fio que responde tem de acabar antes: depois os fios sao de quem usa a ligacao
@@ -124,5 +136,5 @@ func (f *Finder) ask(ctx context.Context, conn *punch.Conn, me reverse.Hello, s 
 	}
 	<-answered
 	o.told <- &Met{Conn: conn, Peer: full.Hello, Dialed: dialed, Searching: true, Both: bare.Seeking}
-	return true
+	return ""
 }

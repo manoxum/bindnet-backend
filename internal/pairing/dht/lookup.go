@@ -33,15 +33,23 @@ type answer struct {
 	err error
 }
 
+// Result e o que se soube de uma volta pela DHT.
+type Result struct {
+	Peers    []netip.AddrPort
+	Answered int        // nos que responderam
+	Accepted int        // nos que aceitaram o anuncio
+	Seen     netip.Addr // o IP por que a DHT nos ve, se o disser
+}
+
 // Lookup procura quem se anunciou sob key, partindo dos nos de bootstrap. Com port,
 // anuncia tambem este computador (o IP e o que os nos veem) nos mais chegados a chave.
-func (c *Client) Lookup(ctx context.Context, bootstrap []netip.AddrPort, key Hash, port uint16) ([]netip.AddrPort, error) {
+func (c *Client) Lookup(ctx context.Context, bootstrap []netip.AddrPort, key Hash, port uint16) (Result, error) {
 	known := map[netip.AddrPort]*found{}
 	for _, at := range bootstrap {
 		known[at] = &found{node: node{at: at}, boot: true}
 	}
-	peers, seen := []netip.AddrPort{}, map[netip.AddrPort]bool{}
-	answers, flying, sent, answered := make(chan answer), 0, 0, 0
+	result, seen := Result{Peers: []netip.AddrPort{}}, map[netip.AddrPort]bool{}
+	answers, flying, sent := make(chan answer), 0, 0
 	for {
 		for ; flying < alpha && sent < maxQueries && ctx.Err() == nil; flying, sent = flying+1, sent+1 {
 			next := pick(known)
@@ -66,11 +74,14 @@ func (c *Client) Lookup(ctx context.Context, bootstrap []netip.AddrPort, key Has
 		if a.err != nil {
 			continue
 		}
-		answered++
+		result.Answered++
+		if a.r.seen.IsValid() {
+			result.Seen = a.r.seen
+		}
 		a.of.answered, a.of.token, a.of.distance = true, a.r.token, distance(a.r.id, key)
 		for _, at := range a.r.peers {
-			if !seen[at] && len(peers) < maxPeers {
-				seen[at], peers = true, append(peers, at)
+			if !seen[at] && len(result.Peers) < maxPeers {
+				seen[at], result.Peers = true, append(result.Peers, at)
 			}
 		}
 		for _, n := range a.r.nodes {
@@ -79,13 +90,13 @@ func (c *Client) Lookup(ctx context.Context, bootstrap []netip.AddrPort, key Has
 			}
 		}
 	}
-	if answered == 0 {
-		return nil, errors.Join(ErrNoNetwork, ctx.Err())
+	if result.Answered == 0 {
+		return result, errors.Join(ErrNoNetwork, ctx.Err())
 	}
 	if port != 0 {
-		c.announce(ctx, known, key, port)
+		result.Accepted = c.announce(ctx, known, key, port)
 	}
-	return peers, ctx.Err()
+	return result, ctx.Err()
 }
 
 func distance(a, b Hash) (d Hash) {
@@ -123,26 +134,4 @@ func pick(known map[netip.AddrPort]*found) *found {
 		}
 	}
 	return nil
-}
-
-func (c *Client) announce(ctx context.Context, known map[netip.AddrPort]*found, key Hash, port uint16) {
-	list := []*found{}
-	for _, f := range known {
-		if f.token != "" && !f.boot {
-			list = append(list, f)
-		}
-	}
-	slices.SortFunc(list, nearest)
-	done := make(chan struct{})
-	list = list[:min(len(list), closest)]
-	for _, f := range list {
-		go func() {
-			// implied_port 0: vale a porta que se diz, a do socket do punch.
-			_, _ = c.query(ctx, f.at, "announce_peer", map[string]any{"info_hash": key[:], "port": int(port), "token": f.token, "implied_port": 0})
-			done <- struct{}{}
-		}()
-	}
-	for range list {
-		<-done
-	}
 }

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/dht"
-	"bindnet/backend/internal/pairing/punch"
 )
 
 // Qualquer um escreve na DHT: um endereco falso faz-nos bater a porta de terceiros. A
@@ -16,7 +15,8 @@ import (
 const (
 	span       = time.Minute // quanto se insiste num endereco
 	knockEach  = time.Second
-	again      = 2 * time.Minute
+	again      = 2 * time.Minute  // uma ligacao de um candidato ainda se reconhece
+	retry      = 20 * time.Second // quem nos procura volta a ser batido; quem se procura, logo
 	maxActive  = 8
 	maxPerIP   = 2
 	maxPerWhen = 20 // novos por minuto
@@ -55,7 +55,7 @@ func (t *table) add(at netip.AddrPort, c *candidate, now time.Time) bool {
 		old.search = c.search
 		return false
 	}
-	if old != nil && (old.busy || now.Sub(old.last) < again && old.search == c.search) || old == nil && len(t.all) >= remembered {
+	if old != nil && (old.busy || c.search == nil && old.search == nil && now.Sub(old.last) < retry) || old == nil && len(t.all) >= remembered {
 		return false
 	}
 	active, same := 0, 0
@@ -78,6 +78,14 @@ func (t *table) add(at netip.AddrPort, c *candidate, now time.Time) bool {
 	return true
 }
 
+// tried e quando se tentou at pela ultima vez; zero se nunca.
+func (t *table) tried(at netip.AddrPort) time.Time {
+	if c := t.all[at]; c != nil {
+		return c.last
+	}
+	return time.Time{}
+}
+
 // drop desiste dos candidatos de s.
 func (t *table) drop(s *search) {
 	for at, c := range t.all {
@@ -94,6 +102,9 @@ func (t *table) drop(s *search) {
 func (f *Finder) chase(ctx context.Context, socket Seeker, own netip.AddrPort, peers []netip.AddrPort, s *search) {
 	peers = slices.Clone(peers)
 	rand.Shuffle(len(peers), func(i, j int) { peers[i], peers[j] = peers[j], peers[i] })
+	f.mu.Lock() // primeiro os que se tentaram ha mais tempo, para todos terem a vez
+	slices.SortStableFunc(peers, func(a, b netip.AddrPort) int { return f.table.tried(a).Compare(f.table.tried(b)) })
+	f.mu.Unlock()
 	for _, at := range peers {
 		if at == own || !dht.Usable(at) {
 			continue
@@ -107,38 +118,27 @@ func (f *Finder) chase(ctx context.Context, socket Seeker, own netip.AddrPort, p
 			cancel()
 			continue
 		}
+		trace("bato a %s", masked(at))
+		f.reach(s, trying)
 		go func() {
 			defer cancel()
 			conn, err := socket.Seek(seeking, at, func() time.Duration { return knockEach })
 			if err == nil {
+				trace("furo feito com %s", masked(at))
 				f.arrived(conn, c, true)
 				return
 			}
 			f.mu.Lock()
-			defer f.mu.Unlock()
-			if !c.taken {
+			taken, owner := c.taken, c.search
+			if !taken {
 				c.busy, c.last = false, time.Now()
+			}
+			f.mu.Unlock()
+			if !taken && ctx.Err() == nil {
+				to, why := failed(err)
+				trace("furo expirou com %s: %s", masked(at), why)
+				f.reach(owner, to)
 			}
 		}()
 	}
-}
-
-// arrived apresenta a primeira ligacao de um candidato; uma segunda fecha-se.
-func (f *Finder) arrived(conn *punch.Conn, c *candidate, dialed bool) {
-	f.mu.Lock()
-	first := c.busy && !c.taken
-	c.taken = c.taken || first
-	s := c.search // ja nao muda
-	f.mu.Unlock()
-	if !first {
-		conn.Close()
-		return
-	}
-	c.cancel() // o furo ja nao e preciso
-	defer func() {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		c.busy, c.last = false, time.Now()
-	}()
-	f.present(conn, s, dialed)
 }

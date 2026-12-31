@@ -2,17 +2,21 @@ package byid
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"bindnet/backend/internal/pairing/bindnetid"
+	"bindnet/backend/internal/pairing/dht"
 	"bindnet/backend/internal/pairing/punch"
 )
 
 // search e uma procura em curso.
 type search struct {
-	id    string
-	ctx   context.Context
-	found chan *offer
+	id     string
+	ctx    context.Context
+	found  chan *offer
+	step   step         // com Finder.mu
+	report func(string) // o passo, para quem pediu
 }
 
 // offer e um candidato que ja deu o ID pedido, a espera de se saber se e o unico.
@@ -25,10 +29,10 @@ type offer struct {
 
 // Find procura o Bindnet de id ate ctx acabar. Devolve a ligacao ja apresentada. Antes de
 // o outro dar o ID nada se envia alem do proprio ID; com dois fingerprints, nenhum.
-func (f *Finder) Find(ctx context.Context, id string) (Met, error) {
+func (f *Finder) Find(ctx context.Context, id string, report func(string)) (Met, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s := &search{id: id, ctx: ctx, found: make(chan *offer)}
+	s := &search{id: id, ctx: ctx, found: make(chan *offer), report: report}
 	f.mu.Lock()
 	f.defaults()
 	f.searches[s] = true
@@ -44,6 +48,7 @@ func (f *Finder) Find(ctx context.Context, id string) (Met, error) {
 		}
 	}()
 	failed := make(chan error, 1)
+	report(steps[starting])
 	go f.hunt(s, failed)
 	offers := []*offer{}
 	refuse := func() {
@@ -89,18 +94,30 @@ func (f *Finder) Find(ctx context.Context, id string) (Met, error) {
 // hunt anuncia-se nas batidas do ID e bate a quem la publicou a presenca.
 func (f *Finder) hunt(s *search, failed chan<- error) {
 	presence, knocks := keys(s.id)
+	var log changes
 	for {
 		socket, own, err := f.Punch(s.ctx)
 		if err == nil {
-			_, err = f.lookup(s.ctx, knocks, own.Port())
+			var said dht.Result
+			said, err = f.lookup(s.ctx, knocks, own.Port())
+			// repete-se so quando muda a porta ou se deixa de haver quem aceite
+			log.on(fmt.Sprint(own.Port(), said.Accepted > 0), "anunciei a procura: porta %d vista pelo STUN, %d aceitaram de %d nós", own.Port(), said.Accepted, said.Answered)
+			if said.Seen.IsValid() && said.Seen != own.Addr() {
+				log.trace("ip", "a DHT vê outro IP que o STUN: o anúncio pode apontar para o IP errado")
+			}
 		}
 		if err == nil {
-			peers, lost := f.lookup(s.ctx, presence, 0)
+			result, lost := f.lookup(s.ctx, presence, 0)
 			if err = lost; err == nil {
-				f.chase(s.ctx, socket, own, peers, s)
+				log.trace("presenca", "li %d candidatos para o ID procurado", len(result.Peers))
+				if len(result.Peers) == 0 {
+					f.reach(s, unannounced)
+				}
+				f.chase(s.ctx, socket, own, result.Peers, s)
 			}
 		}
 		if err != nil && s.ctx.Err() == nil {
+			trace("procura falhou: %v", err)
 			failed <- err
 			return
 		}

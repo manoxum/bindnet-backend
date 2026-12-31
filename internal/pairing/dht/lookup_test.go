@@ -20,10 +20,10 @@ func TestOneAnnouncesAndTheOtherFindsIt(t *testing.T) {
 	if _, err := a.Lookup(context.Background(), world.Bootstrap(), key, 40001); err != nil {
 		t.Fatal(err)
 	}
-	peers, err := b.Lookup(context.Background(), world.Bootstrap(), key, 0)
+	result, err := b.Lookup(context.Background(), world.Bootstrap(), key, 0)
 	want := netip.MustParseAddrPort("203.0.113.7:40001") // a porta dita, nao a do socket da DHT
-	if err != nil || !slices.Equal(peers, []netip.AddrPort{want}) {
-		t.Fatal(peers, err)
+	if err != nil || !slices.Equal(result.Peers, []netip.AddrPort{want}) || result.Answered == 0 {
+		t.Fatal(result, err)
 	}
 }
 
@@ -34,14 +34,14 @@ func TestBadAddressesFromStrangersAreDropped(t *testing.T) {
 	}
 	c := dht.New(world.Listen(netip.MustParseAddrPort("203.0.113.7:1111")))
 	defer c.Close()
-	if peers, err := c.Lookup(context.Background(), world.Bootstrap(), key, 0); err != nil || len(peers) != 0 {
-		t.Fatal(peers, err)
+	if r, err := c.Lookup(context.Background(), world.Bootstrap(), key, 0); err != nil || len(r.Peers) != 0 {
+		t.Fatal(r, err)
 	}
 	for i := range 90 {
 		world.Publish(key, netip.AddrPortFrom(netip.MustParseAddr("198.51.100.1"), uint16(2000+i)))
 	}
-	if peers, _ := c.Lookup(context.Background(), world.Bootstrap(), key, 0); len(peers) != 32 {
-		t.Fatal(len(peers))
+	if r, _ := c.Lookup(context.Background(), world.Bootstrap(), key, 0); len(r.Peers) != 32 {
+		t.Fatal(len(r.Peers))
 	}
 }
 

@@ -3,6 +3,7 @@ package meet
 import (
 	"context"
 	"errors"
+	"log"
 	"net/netip"
 	"time"
 
@@ -27,7 +28,7 @@ var (
 	errTooMany  = errors.New("já anda à procura de outros Bindnets; espere ou cancele")
 	errSilence  = "o outro Bindnet não respondeu em 5 minutos. Confirme que ele está atualizado, com a página do endereço P2P aberta, e que colou lá o endereço deste. Para tentar de novo, cancele nos dois, espere um minuto, copie outra vez os endereços (mudam de vez em quando) e comece pelo que corre em Docker"
 	symmetric   = "a rede deste computador usa outra porta para cada destino (NAT simétrico, comum em dados móveis): o outro lado só o consegue encontrar se a rede dele aceitar qualquer porta. Se não resultar, use outra rede ou um gateway https://"
-	errNobody   = errors.New("ninguém respondeu por esse ID em 5 minutos. Confirme o ID e que o outro Bindnet está atualizado, ligado, com «Encontrar pelo ID pela internet» e a «Internet direta» ligadas. Com NAT simétrico (dados móveis) ou sem UDP não resulta: use um gateway https://")
+	errNobody   = errors.New("não se ligou a esse ID em 5 minutos; se a rede não deixar, use um gateway https://.")
 	errOtherID  = errors.New("quem respondeu não tem o ID escrito; o pedido foi cancelado")
 	sameNetwork = "os dois saem pelo mesmo endereço público: se estiverem na mesma rede, use antes o IP local e a porta, por exemplo 192.168.1.20:8531"
 )
@@ -98,16 +99,21 @@ func (s *Service) StartByID(ctx context.Context, id string, terms model.Terms) (
 	}
 	s.meetings[m.ID] = m
 	go s.searchByID(searching, m)
+	go s.logNAT(searching)
 	return m.View, nil
 }
 
 func (s *Service) searchByID(ctx context.Context, m *meeting) {
-	met, err := s.finder.Find(ctx, m.byID)
+	met, err := s.finder.Find(ctx, m.byID, func(step string) { s.change(m, func() { m.Message = step }) })
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			err = errNobody
-		}
-		s.change(m, func() { m.end(Failed, err.Error()) })
+		s.change(m, func() {
+			text := err.Error()
+			if errors.Is(err, context.DeadlineExceeded) {
+				text = errNobody.Error() + " Último passo: " + m.Message
+				log.Printf("[backend] pelo ID: 5 minutos sem resultado; último passo: %s", m.Message)
+			}
+			m.end(Failed, text)
+		})
 		return
 	}
 	s.mu.Lock()

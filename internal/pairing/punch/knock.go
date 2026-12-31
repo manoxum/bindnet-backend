@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"net/netip"
+	"sync/atomic"
 	"time"
 )
 
@@ -49,6 +50,8 @@ func readKnock(packet []byte) (k knock, ok bool) {
 type target struct {
 	id    nonce
 	heard chan bool // true: e este que liga
+	// para o registo: chegou algo desse endereco, ou do mesmo IP por outra porta
+	got, elsewhere atomic.Bool
 }
 
 func (s *Socket) knocked(from netip.AddrPort, k knock) {
@@ -58,6 +61,15 @@ func (s *Socket) knocked(from netip.AddrPort, k knock) {
 	}
 	s.mu.Lock()
 	t := s.targets[from]
+	if t != nil {
+		t.got.Store(true)
+	} else {
+		for at, other := range s.targets {
+			if at.Addr() == from.Addr() {
+				other.elsewhere.Store(true)
+			}
+		}
+	}
 	s.mu.Unlock()
 	if k.kind == ask {
 		reply := knock{kind: seeking, echo: k.mine}

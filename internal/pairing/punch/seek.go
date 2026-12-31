@@ -2,6 +2,7 @@ package punch
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"time"
@@ -12,6 +13,22 @@ const (
 	// yield: quem espera pela ligacao do outro acaba por ligar tambem.
 	yield = 3 * time.Second
 )
+
+// O que um furo que expira pode dizer a mais (ver errors.Is).
+var (
+	ErrOneWay    = errors.New("chegaram batidas de lá, mas a ligação não fechou")
+	ErrOtherPort = errors.New("o outro lado respondeu por outra porta (NAT simétrico)")
+)
+
+func (t *target) failure(err error) error {
+	switch {
+	case t.got.Load():
+		return errors.Join(err, ErrOneWay)
+	case t.elsewhere.Load():
+		return errors.Join(err, ErrOtherPort)
+	}
+	return err
+}
 
 // Seek bate a porta de to, de every() em every(), ate as batidas passarem nos dois
 // sentidos, e liga. O outro lado pode ligar primeiro: essa chega por Accepted, e quem
@@ -35,7 +52,7 @@ func (s *Socket) Seek(ctx context.Context, to netip.AddrPort, every func() time.
 		select {
 		case <-ctx.Done():
 			next.Stop()
-			return nil, ctx.Err()
+			return nil, t.failure(ctx.Err())
 		case <-s.ctx.Done():
 			next.Stop()
 			return nil, net.ErrClosed
