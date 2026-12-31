@@ -55,7 +55,7 @@ WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')
 	mustExec(`INSERT INTO mesh_pairings (id, role, state, peer_fingerprint, peer_name) VALUES ($1, 'issuer', 'active', 'bbbbbbbbbbbbbbbb', 'Ana')`, pairing)
 	mustExec(`INSERT INTO mesh_folders (id, pairing_id, name, state) VALUES ('copia', $1, 'Fotos', 'active')`, pairing)
 
-	snap, err := Export(ctx, db)
+	snap, err := Export(ctx, db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Restore(ctx, db, opened); err != nil {
+	if err := Restore(ctx, db, nil, opened); err != nil {
 		t.Fatal(err)
 	}
 	var value string
@@ -103,7 +103,7 @@ WHERE contype = 'f' AND confrelid::regclass::text = ANY(string_to_array($1, ',')
 	mustExec(`INSERT INTO hotspot_device_subscriptions (mac_address, profile_id) VALUES ('aa:00:00:00:00:02', $1)`, profile)
 	// Copia de um schema mais novo e recusada.
 	opened.Schema = "99999999999999_futuro"
-	if err := Restore(ctx, db, opened); err == nil {
+	if err := Restore(ctx, db, nil, opened); err == nil {
 		t.Fatal("schema mais novo deve ser recusado")
 	}
 }

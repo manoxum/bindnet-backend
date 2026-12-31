@@ -79,6 +79,7 @@ infraestrutura e segredos de arranque:
 | `POSTGRES_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_DB` | base de dados |
 | `WORKER_SOCKET` | socket do `worker` |
 | `NGINX_CONFIG_PATH`, `BLOB_DIR`, `CLOVER_DIR`, `HOST_FILES_DIR` | pastas montadas |
+| `BINDNET_EMBEDDED_STORE` | base embutida (`DATA_DIR/bindnet.db`): `off` (padrão), `on` ou `return` (devolve os dados ao PostgreSQL) |
 | `BINDNET_HOST_FILES_DIR` | nome dessa pasta no host, só para mostrar |
 | `BINDNET_VERSION`, `BINDNET_MIN_COMPATIBLE`, `DISCOVER_PORT` | identidade na malha |
 | `VPN_EGRESS_IP`, `_ORIGIN`, `_TOKEN`, `VPN_SNX_IP`, `_ORIGIN` | serviços de VPN |

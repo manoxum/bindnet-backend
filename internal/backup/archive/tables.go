@@ -80,6 +80,7 @@ var tables = []table{
 	// Todas as que referem mesh_pairings tem de estar aqui: o TRUNCATE falha se
 	// faltar uma, e nada se restaura. As passageiras vao sem linhas.
 	{name: "mesh_session_media"},
+	{name: "mesh_session_policy"}, // refere mesh_pairings: sem ela nada se restaurava
 	{name: "mesh_relay_offers"},
 	{name: "mesh_relay_peers", where: "FALSE"},
 	// Uma copia antiga traria de volta uma pasta ja revogada: volta-se a oferecer.

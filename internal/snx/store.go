@@ -42,8 +42,8 @@ func saveAccess(ctx context.Context, db *sql.DB, access Access) error {
 	}
 	defer tx.Rollback()
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO snx_settings (id, host, updated_at) VALUES (1, $1, CURRENT_TIMESTAMP)
-		ON CONFLICT (id) DO UPDATE SET host = EXCLUDED.host, updated_at = CURRENT_TIMESTAMP`, access.Host); err != nil {
+		INSERT INTO snx_settings (id, host, updated_at) VALUES (1, $1, now())
+		ON CONFLICT (id) DO UPDATE SET host = EXCLUDED.host, updated_at = now()`, access.Host); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM snx_access`); err != nil {

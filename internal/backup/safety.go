@@ -36,7 +36,7 @@ func (s *Service) RestoreWithSafetyCopy(ctx context.Context, snap archive.Snapsh
 		return "", fmt.Errorf("copia do estado atual falhou (disco), restauro cancelado: %w", err)
 	}
 	_, _ = s.db.ExecContext(ctx, `INSERT INTO backup_runs (destination, name, ref, size_bytes) VALUES ('local', $1, $2, $3)`, name, ref, len(data))
-	if err := archive.Restore(ctx, s.db, snap); err != nil {
+	if err := archive.Restore(ctx, s.db, s.areas, snap); err != nil {
 		return name, err
 	}
 	log.Printf("[backend] configuracao restaurada da copia de %s (estado anterior em %s)", snap.CreatedAt.Format(time.RFC3339), name)

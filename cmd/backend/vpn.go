@@ -38,8 +38,8 @@ func registerSNX(ctx context.Context, deps featureDeps) {
 	service := onDemandVPN(ctx, deps, "vpn-snx",
 		config.Getenv("VPN_SNX_ORIGIN", "http://vpn-snx:4576"), snxBusy)
 	// O ciclo de fundo so pergunta: quem arranca o servico e o painel.
-	steerer := snx.NewSteerer(snx.Store(deps.db), service.Passive(), deps.worker, config.Getenv("VPN_SNX_IP", "10.91.0.31"))
-	snx.RegisterRoutes(deps.mux, deps.admin, deps.db, service, steerer, deps.audit)
+	steerer := snx.NewSteerer(snx.Store(deps.areas.For("snx")), service.Passive(), deps.worker, config.Getenv("VPN_SNX_IP", "10.91.0.31"))
+	snx.RegisterRoutes(deps.mux, deps.admin, deps.areas.For("snx"), service, steerer, deps.audit)
 	hotspot.RegisterReconcileHook(func(_ context.Context, iface string, clients []hotspot.LiveClient) {
 		live := make([]snx.Client, len(clients))
 		for i, c := range clients {

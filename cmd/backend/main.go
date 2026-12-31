@@ -28,6 +28,7 @@ import (
 	"bindnet/backend/internal/pangolin"
 	"bindnet/backend/internal/platform/config"
 	"bindnet/backend/internal/platform/db"
+	"bindnet/backend/internal/platform/embedded"
 	"bindnet/backend/internal/portal"
 	"bindnet/backend/internal/publication"
 	"bindnet/backend/internal/remotecontrol"
@@ -48,6 +49,7 @@ func main() {
 		log.Fatalf("[backend] erro ao conectar no Postgres: %v", err)
 	}
 	defer database.Close()
+	areas := embedded.FromEnv(context.Background(), database)
 
 	// Traz para panel_config o que ainda estiver no ambiente do container
 	// (CA_COMMON_NAME). Roda antes de LoadOrImportCA de
@@ -139,7 +141,7 @@ func main() {
 	go hotspot.StartHotspotReconciliationLoop(database, worker, auditClient, 15*time.Second)
 	go hotspot.StartHotspotUsageSamplingLoop(database, worker, creditTrace, speedHistory, time.Second)
 	go hotspot.StartContentBlocklistSyncLoop(database)
-	registerFeatures(featureDeps{mux: mux, control: control, admin: admin, db: database, worker: worker, audit: auditClient, caPEM: ca.CertificatePEM, edge: nginxSites, siteCerts: cert.NewSiteCertificates(database, ca), pairings: pairings,
+	registerFeatures(featureDeps{areas: areas, mux: mux, control: control, admin: admin, db: database, worker: worker, audit: auditClient, caPEM: ca.CertificatePEM, edge: nginxSites, siteCerts: cert.NewSiteCertificates(database, ca), pairings: pairings,
 		projectZone: applications.PrimaryZone, exposures: exposures, copies: applications.Copies()})
 
 	serve(traced(handler))

@@ -8,7 +8,7 @@ import (
 )
 
 func TestRegisterRoutesHasNoConflicts(t *testing.T) {
-	RegisterRoutes(http.NewServeMux(), nil, NewService(nil, nil), nil)
+	RegisterRoutes(http.NewServeMux(), nil, NewService(nil, nil, nil), nil)
 }
 
 // A retenção automática só deve aparecer no rasto quando apaga alguma cópia.

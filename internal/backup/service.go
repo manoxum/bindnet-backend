@@ -16,11 +16,13 @@ import (
 	"bindnet/backend/internal/backup/settings"
 	"bindnet/backend/internal/backup/targets"
 	"bindnet/backend/internal/blobstore"
+	"bindnet/backend/internal/platform/embedded"
 )
 
 // Service junta exportacao, cifra e destinos.
 type Service struct {
 	db    *sql.DB
+	areas *embedded.Areas // o que ja vive na base embutida
 	local targets.Local
 	mu    sync.Mutex // uma copia de cada vez
 	// handover entrega as copias a aplicacao integrada e diz se ela as faz.
@@ -29,8 +31,8 @@ type Service struct {
 	remote RemoteCopies
 }
 
-func NewService(db *sql.DB, blobs *blobstore.Store) *Service {
-	s := &Service{db: db, local: targets.Local{Blobs: blobs}}
+func NewService(db *sql.DB, areas *embedded.Areas, blobs *blobstore.Store) *Service {
+	s := &Service{db: db, areas: areas, local: targets.Local{Blobs: blobs}}
 	s.handover = handover.NewService(db, s.buildForHandover)
 	return s
 }
@@ -65,7 +67,7 @@ func fileName(now time.Time) string {
 
 // Build exporta e cifra com a frase-passe dada.
 func (s *Service) Build(ctx context.Context, passphrase string) ([]byte, error) {
-	snap, err := archive.Export(ctx, s.db)
+	snap, err := archive.Export(ctx, s.db, s.areas)
 	if err != nil {
 		return nil, err
 	}

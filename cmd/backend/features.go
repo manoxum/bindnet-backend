@@ -30,6 +30,7 @@ import (
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/phonenotices"
 	"bindnet/backend/internal/platform/config"
+	"bindnet/backend/internal/platform/embedded"
 	"bindnet/backend/internal/remotecontrol"
 	"bindnet/backend/internal/remotecontrol/phonedevices"
 	"bindnet/backend/internal/routerconn/panel"
@@ -41,9 +42,11 @@ import (
 // (inventario, monitor, backups...) precisam. Fica fora do
 // main.go para o wiring principal nao crescer a cada funcionalidade nova.
 type featureDeps struct {
-	mux    *http.ServeMux
-	admin  *auth.Administrator
-	db     *sql.DB
+	mux   *http.ServeMux
+	admin *auth.Administrator
+	db    *sql.DB
+	// areas diz em que base vive cada area ja convertida (ver platform/embedded).
+	areas  *embedded.Areas
 	worker *workerapi.Client
 	audit  *audit.Client
 	caPEM  string
@@ -114,7 +117,7 @@ func registerFeatures(deps featureDeps) {
 	peerFiles.RegisterPanelRoutes(deps.mux, deps.admin, deps.audit)
 	netmap.RegisterRoutes(deps.mux, deps.admin, peerFiles, deps.db, deps.pairings, control.Status)
 
-	backups := backup.NewService(deps.db, blobs)
+	backups := backup.NewService(deps.db, deps.areas, blobs)
 	backups.UseRemote(deps.copies)
 	backup.RegisterRoutes(deps.mux, deps.admin, backups, deps.audit)
 	backups.Handover().RegisterIntegrationRoutes(deps.mux, cert.RequireIntegrationToken, deps.audit.Record)
