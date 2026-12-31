@@ -1,0 +1,14 @@
+{
+ "area": "Latência, consumo e base de dados",
+ "items": [
+  {"id": "latency-targets", "title": "Limites de latência por meio (USB, hotspot, rede local, internet)", "status": "todo", "howTo": "Medir o p95 por meio, em repouso e com carga."},
+  {"id": "resource-limits", "title": "Serviços até 50 MB e processador abaixo de 5 %", "status": "doing", "howTo": "python3 scripts/resources/check.py"},
+  {"id": "hotspot-radio", "title": "Hotspot com 802.11n, WMM e só WPA2", "status": "todo", "howTo": "Pedir antes: desliga quem estiver ligado."},
+  {"id": "usb-aoa", "title": "Protótipo de controlo pelo acessório USB (AOA)", "status": "todo", "howTo": "Por fazer."},
+  {"id": "db-phase0", "title": "Menos escritas na base (amostragem, rotas de descoberta)", "status": "done", "howTo": "Usar o hotspot e conferir consumo e velocidade no painel."},
+  {"id": "db-sqlite", "title": "Saída do PostgreSQL para SQLite (parada, desligada por omissão)", "status": "doing", "howTo": "Não ligar antes de a migração estar completa e medida."},
+  {"id": "dns-lookup-faster", "title": "Consulta DNS mais rápida (adiado pelo utilizador)", "status": "todo", "howTo": "Medir o tempo de consulta antes e depois."},
+  {"id": "macos-build", "title": "Instaladores para macOS (suspenso: não há Mac)", "status": "todo", "howTo": "Suspenso até haver um Mac."},
+  {"id": "newt-merge", "title": "Juntar os três processos newt num só", "status": "todo", "howTo": "Medir a memória antes e depois."}
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "area": "Android",
+ "items": [
+  {"id": "android-share-popup", "title": "Partilhar de outra aplicação abre um diálogo e volta à origem", "status": "done", "howTo": "Partilhar um ficheiro de outra aplicação para o Bindnet."},
+  {"id": "android-screen-by-cable", "title": "Ecrã do telefone por cabo com pouco atraso", "status": "installed", "howTo": "Ver o ecrã do telefone por cabo, com movimento.", "seed": [{"result": "works", "at": "2026-12-28T12:00:00Z"}]},
+  {"id": "android-screen-wifi", "title": "Ecrã do telefone por Wi-Fi sem travar", "status": "doing", "howTo": "Um minuto de ecrã com movimento pelo hotspot."},
+  {"id": "android-unlock", "title": "Desbloquear o telefone à distância e ponteiro em «Interagir»", "status": "installed", "howTo": "PIN do Bindnet, depois o bloqueio do aparelho com o rato; ensaiar também bloqueado."},
+  {"id": "android-screens-redesign", "title": "Ecrãs redesenhados: envio, Partilhar, Controlar e Avisos", "status": "done", "howTo": "Percorrer os quatro ecrãs no telefone e ver o vídeo das Placas."},
+  {"id": "android-windows-receive", "title": "Android a receber janelas", "status": "todo", "howTo": "Por fazer."},
+  {"id": "android-empty-name", "title": "Duas frases no app quando o nome do computador vem vazio", "status": "todo", "howTo": "Por fazer."},
+  {"id": "android-memory-crashes", "title": "O app não cai por memória gráfica", "status": "installed", "howTo": "Usar o app durante muito tempo."}
+ ]
+}

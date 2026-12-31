@@ -1,0 +1,14 @@
+{
+ "area": "Rasto, cópias e segurança",
+ "items": [
+  {"id": "trace-remote-control", "title": "Rasto de controlo remoto, ecrãs, câmara e micro", "status": "done", "howTo": "Abrir e fechar sessões e conferir o rasto."},
+  {"id": "trace-backups", "title": "Rasto da limpeza automática de cópias", "status": "done", "howTo": "Forçar uma cópia que apague antigas e conferir o rasto."},
+  {"id": "trace-vpn", "title": "Rasto do arranque e paragem da VPN por demanda", "status": "done", "howTo": "Usar e largar a VPN e conferir o rasto."},
+  {"id": "trace-complete", "title": "Tudo o que entra e sai fica no rasto", "status": "doing", "howTo": "Percorrer as funções e procurar ações sem registo."},
+  {"id": "kxf-backup", "title": "Cópias do Bindnet guardadas pelo KaxaFirme", "status": "done", "howTo": "Ligar «Guardar aqui as cópias do Bindnet» em Integrações."},
+  {"id": "gateway-tunnel", "title": "Túnel cifrado do app pelo gateway", "status": "doing", "howTo": "Guardado num ramo, por acabar."},
+  {"id": "secrets-at-rest", "title": "Reforçar a proteção dos segredos guardados", "status": "todo", "howTo": "Por desenhar."},
+  {"id": "security-review", "title": "Nova revisão de segurança do que foi junto", "status": "todo", "howTo": "Revisão dedicada."},
+  {"id": "branches-triage", "title": "Decidir o destino de cada ramo não juntado", "status": "todo", "howTo": "Analisar um a um com o utilizador."}
+ ]
+}

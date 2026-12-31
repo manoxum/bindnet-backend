@@ -1,0 +1,19 @@
+{
+ "area": "Parar, hotspot, programa e instalação",
+ "items": [
+  {"id": "stop-panel", "title": "Painel de parar e voltar a iniciar", "status": "installed", "howTo": "Carregar em «Parar», escolher uma opção e voltar a iniciar.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z"}]},
+  {"id": "stop-everything", "title": "«Parar tudo» desliga hotspot, remoto e tira o nó da malha", "status": "installed", "howTo": "Parar tudo e confirmar noutro computador que o nó desapareceu."},
+  {"id": "stop-hotspot-container", "title": "Parar o hotspot sem parar o contentor, com recuperação", "status": "installed", "howTo": "Parar só o hotspot e ver que o contentor continua a correr; voltar a ligar."},
+  {"id": "stop-native-install", "title": "«Parar tudo» numa instalação nativa sem Docker", "status": "done", "howTo": "Numa instalação com systemd, parar tudo e ver que o hotspot fica à parte."},
+  {"id": "end-all-sessions", "title": "Encerrar todas as ligações sem mudar os acordos", "status": "installed", "howTo": "Com uma sessão aberta, escolher «Encerrar ligações»; volta a ligar sozinha."},
+  {"id": "hotspot-native-panel", "title": "Gestão do hotspot no painel do programa (Linux, Windows e telefone)", "status": "doing", "howTo": "Ver estado, nome, senha e dispositivos; ligar e desligar pede confirmação."},
+  {"id": "capture-device-lost", "title": "A captura no Windows recupera quando a placa gráfica reinicia", "status": "done", "howTo": "Com o ecrã a ser visto, trocar de placa gráfica ou suspender o Windows."},
+  {"id": "capture-fatal-reopen", "title": "Depois de um erro da captura, reabrir «Ver ecrã» volta a ter imagem", "status": "done", "howTo": "Fechar e reabrir «Ver ecrã» depois de uma falha no Windows."},
+  {"id": "windows-agent-crash", "title": "O agente remoto no Windows deixa de cair em ciclo", "status": "done", "howTo": "Abrir o programa no Windows e conferir o registo do agente.", "seed": [{"result": "broken", "at": "2026-12-29T12:00:00Z", "description": "O agente caía de poucos em poucos segundos; causa desconhecida."}]},
+  {"id": "installer-tools", "title": "Instalador com adb e WinFsp; o desinstalador remove tudo", "status": "doing", "howTo": "Instalar e desinstalar no Windows. Faltam macOS, controlador USB e regras udev."},
+  {"id": "virtual-monitor-windows", "title": "Monitor extra virtual no Windows (controlador próprio)", "status": "doing", "howTo": "Ainda sem assinatura nem instalação pelo instalador."},
+  {"id": "native-windows-look", "title": "Aspeto das janelas do programa: menos texto, mais ícones, «juntar»", "status": "todo", "howTo": "Comparar as janelas em Linux e Windows."},
+  {"id": "wake-unlock-nodes", "title": "Acender e desbloquear computadores Linux, Windows e Mac", "status": "todo", "howTo": "Depois do telefone."},
+  {"id": "build-faster", "title": "Geração dos instaladores mais rápida", "status": "done", "howTo": "Comparar o tempo de gerar os instaladores."}
+ ]
+}

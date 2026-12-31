@@ -1,0 +1,22 @@
+{
+ "area": "Ficheiros, área de transferência e janelas",
+ "items": [
+  {"id": "clipboard-text", "title": "Copiar e colar texto entre todos os nós, em cadeia", "status": "installed", "howTo": "Copiar num computador e colar noutro, e desse num terceiro.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z"}]},
+  {"id": "clipboard-files", "title": "Copiar e colar ficheiros entre Linux e Windows", "status": "installed", "howTo": "Ligar a permissão nos dois lados e colar ficheiros nos dois sentidos.", "seed": [{"result": "works", "at": "2026-12-28T12:00:00Z"}]},
+  {"id": "screenshot-receive", "title": "Receber capturas de ecrã vindas de fora (projeção e «Ver ecrã»)", "status": "installed", "howTo": "Capturar noutro computador e colar aqui.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z"}]},
+  {"id": "screenshot-send", "title": "Enviar capturas de ecrã para os outros, com ferramenta nativa e de terceiros", "status": "done", "howTo": "Capturar com a ferramenta do sistema e com o Flameshot, em projeção e em «Ver ecrã», nos dois sentidos.", "seed": [{"result": "partial", "at": "2026-12-31T12:00:00Z", "description": "Na projeção só chegava a captura nativa; em «Ver ecrã» não chegava nenhuma (antes da correção)."}]},
+  {"id": "folder-drop-projection", "title": "Largar uma pasta inteira na janela de projeção", "status": "done", "howTo": "Arrastar uma pasta com subpastas para a janela projetada."},
+  {"id": "window-mirror-undo", "title": "Desfazer o espelho de uma janela", "status": "installed", "howTo": "Espelhar uma janela e arrastar o visor de volta à origem.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z"}]},
+  {"id": "window-mirror-proportion", "title": "Proporção da janela espelhada", "status": "installed", "howTo": "Espelhar uma janela e comparar o tamanho nos dois lados.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z"}]},
+  {"id": "window-mirror-third", "title": "Arrastar o visor para um terceiro nó, com autorização na origem", "status": "done", "howTo": "Levar o visor para um terceiro computador e aceitar o aviso vermelho."},
+  {"id": "window-drag-edge", "title": "Arrastar uma janela pela margem para outro computador", "status": "done", "howTo": "Arrastar uma janela até à margem, com origem em Linux e em Windows.", "seed": [{"result": "broken", "at": "2026-12-29T12:00:00Z", "description": "Não passava em nenhum sentido (antes das correções)."}]},
+  {"id": "window-drag-ghost", "title": "Arrasto de janela com esqueleto no destino e faixa lateral para gerir", "status": "todo", "howTo": "Por desenhar e provar em máquinas reais."},
+  {"id": "file-drag-linux-windows", "title": "Arrastar ficheiros do Linux para o Windows", "status": "installed", "howTo": "Arrastar um ficheiro pela margem e largar numa pasta.", "seed": [{"result": "partial", "at": "2026-12-29T12:00:00Z", "description": "A referência chega à pasta, mas tem de ser mais intuitivo; falta largar noutras aplicações e em janelas não visíveis."}]},
+  {"id": "file-drag-from-windows", "title": "Arrastar ficheiros com o Windows como origem", "status": "done", "howTo": "Arrastar do Windows para o Linux, e do Windows controlado; recolher o registo do agente se falhar.", "seed": [{"result": "broken", "at": "2026-12-29T12:00:00Z", "description": "Não funcionava em nenhuma posição (antes das correções)."}]},
+  {"id": "file-drag-icon", "title": "Ícone do tipo de ficheiro na referência arrastada", "status": "done", "howTo": "Arrastar ficheiros de vários tipos. Feito no Windows; falta no GNOME."},
+  {"id": "file-drag-phone", "title": "Arrastar ficheiros entre o telefone e o computador", "status": "todo", "howTo": "Só depois do computador, sem mudar o desenho do app."},
+  {"id": "transfer-history", "title": "Histórico de transferências dos dois lados", "status": "doing", "howTo": "Enviar e receber ficheiros e conferir a página Histórico e as janelas do programa."},
+  {"id": "temporary-copies", "title": "Cópia temporária recuperável dos ficheiros que passam", "status": "installed", "howTo": "Ligar em Histórico, enviar um ficheiro e recuperá-lo."},
+  {"id": "native-window-toggles", "title": "Interruptores de copiar e colar na janela do programa no Windows", "status": "todo", "howTo": "Abrir a janela do programa no Windows."}
+ ]
+}

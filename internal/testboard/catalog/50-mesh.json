@@ -1,0 +1,16 @@
+{
+ "area": "Malha, router e emparelhamento",
+ "items": [
+  {"id": "router-huawei", "title": "Router Huawei por Telnet: clientes, corte por IP e filtro por MAC", "status": "done", "howTo": "Seguir o guião de captura do WORKSTATE.md antes de ligar a um router real; só depois a página Router."},
+  {"id": "router-hotspot-cable", "title": "Hotspot por cabo atrás do router do cliente (Linux)", "status": "done", "howTo": "Ligar um router real por cabo, com confirmação."},
+  {"id": "router-other-brands", "title": "Router OpenWrt, MikroTik e fase para Windows", "status": "todo", "howTo": "Desenhado em docs/SoT/router.md."},
+  {"id": "phone-internet-pairing", "title": "Emparelhar o telefone pela internet", "status": "done", "howTo": "Com o telefone noutra rede, emparelhar; instalar o APK novo."},
+  {"id": "windows-two-networks", "title": "Ligar dois Windows em redes diferentes com o «Endereço P2P»", "status": "done", "howTo": "Emparelhar e usar serviços entre duas redes."},
+  {"id": "mesh-files-services", "title": "Serviços, ficheiros e pastas entre computadores (rede local, direta e gateway)", "status": "done", "howTo": "Abrir pastas remotas e serviços por cada caminho, com o guião de ensaios p2p."},
+  {"id": "mesh-map-phone", "title": "O telefone vê o mapa completo da malha", "status": "done", "howTo": "Ligar a opção no emparelhamento e abrir o mapa no telefone."},
+  {"id": "p2p-after-restart", "title": "Emparelhamento: procura na rede, persistência depois de reiniciar", "status": "doing", "howTo": "Reiniciar os dois lados e confirmar que voltam a ver-se."},
+  {"id": "pairing-screens", "title": "Menu e ecrã de emparelhamento nas janelas Linux e Windows", "status": "installed", "howTo": "Abrir o menu «⋮» nas janelas do programa e emparelhar."},
+  {"id": "permissions-revoke", "title": "Permissões: recusar e desligar a meio", "status": "installed", "howTo": "Recusar cada permissão e retirá-la durante o uso."},
+  {"id": "windows-firewall-public", "title": "Controlo remoto em rede «Pública» do Windows continua fechado (decisão)", "status": "installed", "howTo": "Numa rede pública o Windows pergunta; só com «Permitir acesso» funciona."}
+ ]
+}

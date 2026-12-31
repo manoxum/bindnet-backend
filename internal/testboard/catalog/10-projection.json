@@ -1,0 +1,23 @@
+{
+ "area": "Ecrã remoto, projeção e som",
+ "items": [
+  {"id": "projection-single-screen", "title": "Projetar num computador com um só ecrã e sair da projeção", "status": "installed", "howTo": "Projetar para um computador só com um monitor e sair da projeção.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z"}]},
+  {"id": "projection-drop-warning", "title": "Aviso de 5 minutos quando a ligação cai, com saída manual", "status": "installed", "howTo": "Cortar a ligação durante a projeção e carregar em «Encerrar agora».", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z", "description": "O aviso apareceu e deixou sair."}]},
+  {"id": "projection-drop-warning-design", "title": "Aviso de queda da projeção: ao centro, letra maior e desenho moderno", "status": "done", "howTo": "Cortar a ligação e avaliar o aspeto e a posição do novo aviso ao centro, no visor nativo e na página.", "seed": [{"result": "partial", "at": "2026-12-31T12:00:00Z", "description": "O aviso é feio e fica em baixo: pô-lo ao centro, com letra mais forte e desenho elegante e moderno."}]},
+  {"id": "projection-auto-end", "title": "Saída automática no fim dos 5 minutos e retoma quando a ligação volta", "status": "done", "howTo": "Cortar a ligação e esperar 5 minutos; repetir repondo a ligação antes do fim. Teste adiado pelo utilizador."},
+  {"id": "projection-exit-paths", "title": "Encerrar a projeção pela bandeja da origem, pelo painel web e pelo painel do programa", "status": "done", "howTo": "Projetar e encerrar uma vez por cada um dos três sítios."},
+  {"id": "projection-tray-mute", "title": "Silenciar o som enviado durante a projeção, pela bandeja", "status": "done", "howTo": "Durante a projeção, silenciar pela bandeja; o som local tem de continuar."},
+  {"id": "sound-projection", "title": "Som na projeção e no «Ver ecrã», ligado por omissão", "status": "installed", "howTo": "Abrir «Ver ecrã» ou projetar e tocar som na origem.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z", "description": "Já funciona; o utilizador ainda vai fazer mais testes."}]},
+  {"id": "viewer-buttons", "title": "Botões da barra do visor com ícones e destaque", "status": "done", "howTo": "Abrir «Ver ecrã» e conferir a barra de cima."},
+  {"id": "viewer-project-mode", "title": "Ligar o modo projetar a partir do próprio «Ver ecrã»", "status": "todo", "howTo": "Ainda só há a dica que explica a diferença entre «Ver ecrã» e «Estender»."},
+  {"id": "viewer-extra-monitor", "title": "Botão «Monitor extra» na barra do visor ativa o monitor do outro lado", "status": "installed", "howTo": "Em «Ver ecrã», carregar em «Monitor extra» e ver se o outro computador ganha o monitor."},
+  {"id": "viewer-no-image", "title": "O visor avisa quando não chega imagem ou chega toda preta", "status": "installed", "howTo": "Abrir o ecrã de um computador com o monitor apagado ou a ligação parada."},
+  {"id": "projection-grid-highlight", "title": "Destaque na grelha do ecrã que está em projeção", "status": "done", "howTo": "Com uma projeção ativa, ver se a célula diz «a projetar agora» com outra cor."},
+  {"id": "projection-monitor", "title": "«Projetar neste monitor»: um monitor físico passa a ser o ecrã de outro computador", "status": "done", "howTo": "Na grelha, projetar para um monitor ligado a este computador e voltar a devolvê-lo."},
+  {"id": "bindscreen", "title": "BindScreen: arrastar um ecrã remoto para um monitor físico, com confirmação", "status": "todo", "howTo": "Arrastar o ladrilho do nó para o monitor e confirmar noutro ecrã."},
+  {"id": "projection-restore", "title": "A projeção é reposta depois de reiniciar o Bindnet", "status": "done", "howTo": "Projetar, reiniciar o Bindnet e ver se a projeção volta."},
+  {"id": "image-loss", "title": "Menos cortes de imagem e de som em redes com perdas", "status": "done", "howTo": "Usar o ecrã remoto por Wi-Fi fraco e comparar fluidez e atraso."},
+  {"id": "weak-link-warning", "title": "Avisar quando a ligação está fraca ou o hotspot partilha o rádio", "status": "todo", "howTo": "Por desenhar."},
+  {"id": "viewer-native-windows", "title": "Visor nativo no Windows e menos consumo do visor", "status": "todo", "howTo": "Medir processador e memória do visor a 60 imagens por segundo."}
+ ]
+}

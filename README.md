@@ -42,6 +42,25 @@ mobileapp/        APK do app Android e a sua versão, incluídos na imagem
 Muitos domínios têm uma fachada na pasta de cima (rotas e ligação) e a implementação nos
 subpacotes. A descrição de cada um está no comentário `// Package ...`.
 
+## Painel de testes
+
+Ferramenta interna, desligada por omissão (`BINDNET_TESTBOARD=on` liga-a). O catálogo do que há
+para experimentar está em `internal/testboard/catalog/`, um ficheiro JSON por área (o nome
+ordena-as), e segue dentro do binário. Os resultados registados no painel e os anexos ficam em
+`DATA_DIR/testboard/`, fora do catálogo e das cópias de segurança.
+
+**Ao implementar, corrigir ou pedir alguma coisa, atualize o catálogo no mesmo commit:**
+
+- um ponto é `{"id", "title", "status", "howTo"}`, um por linha; `id` nunca muda nem se repete
+  (os resultados registados apontam para ele), mesmo que o título mude;
+- `status`: `todo` (por fazer), `doing` (em curso), `done` (implementado) ou `installed` (instalado);
+- `howTo`: uma frase a dizer como experimentar;
+- `seed` (opcional): o que o utilizador disse fora do painel, como
+  `[{"result": "works|partial|broken", "at": "2026-01-31T12:00:00Z", "description": "…"}]`;
+- o repositório é público: sem nomes de máquinas, endereços, dados pessoais nem pontos fracos por corrigir.
+
+`go test ./internal/testboard` recusa um catálogo com identificadores repetidos ou estados errados.
+
 ## Compilar e validar
 
 Go 1.25 ou posterior.
@@ -73,6 +92,7 @@ infraestrutura e segredos de arranque:
 | Variáveis | Para quê |
 | --- | --- |
 | `BACKEND_PORT` | porta da API (8090) |
+| `BINDNET_TESTBOARD` | `on` liga o painel de testes (`off` por omissão) |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | opcionais: administrador sem o assistente do primeiro arranque (`internal/firstrun`) |
 | `BASE_DOMAIN` | domínio base quando o administrador vem do ambiente (`local.com`) |
 | `SETUP_PORT`, `SETUP_LISTEN` | porta (`8532`) e endereço do assistente; a porta só se publica em `127.0.0.1` |

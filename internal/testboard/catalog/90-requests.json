@@ -1,0 +1,10 @@
+{
+ "area": "Painel e funções novas",
+ "items": [
+  {"id": "testboard", "title": "Painel de testes na web", "status": "done", "howTo": "Registar um resultado com texto e anexos e descarregar o Markdown."},
+  {"id": "screen-recording", "title": "Gravação de ecrã", "status": "todo", "howTo": "Combinar o alcance antes."},
+  {"id": "meet", "title": "Reuniões dentro do Bindnet", "status": "todo", "howTo": "Combinar o alcance antes."},
+  {"id": "chat", "title": "Mensagens no Bindnet (web, Linux, Android, Windows)", "status": "todo", "howTo": "Se houver margem."},
+  {"id": "nickname", "title": "Nome único por utilizador (adiado)", "status": "todo", "howTo": "Adiado pelo utilizador."}
+ ]
+}
