@@ -2,16 +2,15 @@
 // bloqueio. Quem o le e o dns-provider (bindnet-worker/dns, internal/blocklist):
 // o formato muda nos dois lados ao mesmo tempo (ver docs/SoT/data.md).
 //
-// "BNBL\x01", sal de 16 bytes, bits do indice (1 byte), numero de entradas
+// "BNBL\x02", sal de 16 bytes, bits do indice (1 byte), numero de entradas
 // (uint32), indice de 2^bits+1 posicoes e as entradas (uint32), tudo big endian.
-// De SHA-256(sal || dominio), os primeiros bits escolhem o balde e os 32
+// Do SipHash-1-3 do dominio, com o sal por chave, os primeiros bits escolhem o balde e os 32
 // seguintes ficam na entrada, por ordem dentro do balde.
 package domainfile
 
 import (
 	"bufio"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
 	"os"
@@ -19,7 +18,7 @@ import (
 )
 
 const (
-	magic     = "BNBL\x01"
+	magic     = "BNBL\x02"
 	saltSize  = 16
 	maxDomain = 253
 	// partitions reparte os hashes por ficheiros de trabalho: so um de cada vez
@@ -86,12 +85,10 @@ func (s *spill) add(domain string) error {
 	if domain == "" || len(domain) > maxDomain {
 		return nil // nao e um nome que o DNS possa perguntar
 	}
-	var buffer [saltSize + maxDomain]byte
-	n := copy(buffer[:], s.salt)
-	n += copy(buffer[n:], domain)
-	sum := sha256.Sum256(buffer[:n])
+	var sum [8]byte
+	binary.BigEndian.PutUint64(sum[:], sum13(binary.LittleEndian.Uint64(s.salt), binary.LittleEndian.Uint64(s.salt[8:]), domain))
 	s.count++
-	_, err := s.writers[sum[0]].Write(sum[:8])
+	_, err := s.writers[sum[0]].Write(sum[:])
 	return err
 }
 

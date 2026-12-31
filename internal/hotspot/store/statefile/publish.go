@@ -1,16 +1,14 @@
-// Package statefile entrega ao hotspot, por ficheiros trocados por rename, o que
-// ele precisa de saber quando a base embutida esta ligada: a configuracao e, uma
-// vez, o historico de canais. Da base leva so a senha do Wi-Fi como segredo.
+// Package statefile entrega ao hotspot, por ficheiros trocados por rename, a
+// configuracao e o historico de canais quando a base embutida esta ligada. Da
+// base leva so a senha do Wi-Fi como segredo.
 package statefile
 
 import (
 	"context"
 	"database/sql"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 )
@@ -36,6 +34,12 @@ func Use(ctx context.Context, config, names *sql.DB, dir string, on bool) {
 	state.Unlock()
 	if dir == "" {
 		return
+	}
+	// Uma paragem a meio de uma troca deixaria uma copia com a senha.
+	if left, err := filepath.Glob(filepath.Join(dir, ".tmp-*")); err == nil {
+		for _, path := range left {
+			_ = os.Remove(path)
+		}
 	}
 	if !on {
 		for _, name := range []string{configName, seedName} {
@@ -65,8 +69,8 @@ func Use(ctx context.Context, config, names *sql.DB, dir string, on bool) {
 	}()
 }
 
-// Refresh publica ja o que mudou; sem a base embutida nao faz nada. Quem manda o
-// hotspot aplicar a configuracao chama-o antes.
+// Refresh publica ja o que mudou (nada, sem a base embutida); chama-se antes de
+// mandar o hotspot aplicar a configuracao.
 func Refresh(ctx context.Context) error {
 	state.Lock()
 	defer state.Unlock()
@@ -91,60 +95,4 @@ func Refresh(ctx context.Context) error {
 		return err
 	}
 	return replace(filepath.Join(state.dir, configName), config+tlds)
-}
-
-// lines devolve uma linha por registo, com os campos separados por tabulacoes.
-func lines(ctx context.Context, db *sql.DB, query string) (string, error) {
-	rows, err := db.QueryContext(ctx, query)
-	if err != nil {
-		return "", err
-	}
-	defer rows.Close()
-	columns, err := rows.Columns()
-	if err != nil {
-		return "", err
-	}
-	var out strings.Builder
-	values := make([]sql.NullString, len(columns))
-	targets := make([]any, len(columns))
-	for i := range values {
-		targets[i] = &values[i]
-	}
-	clean := strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
-	for rows.Next() {
-		if err := rows.Scan(targets...); err != nil {
-			return "", err
-		}
-		for i, value := range values {
-			if i > 0 {
-				out.WriteByte('\t')
-			}
-			out.WriteString(clean.Replace(value.String))
-		}
-		out.WriteByte('\n')
-	}
-	return out.String(), rows.Err()
-}
-
-// replace troca o ficheiro por rename, so se o conteudo mudou.
-func replace(path, content string) error {
-	if current, err := os.ReadFile(path); err == nil && string(current) == content {
-		return nil
-	}
-	file, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return fmt.Errorf("criar ficheiro: %w", err)
-	}
-	defer os.Remove(file.Name())
-	_, err = file.WriteString(content)
-	if err == nil {
-		err = file.Sync()
-	}
-	if closeErr := file.Close(); err == nil {
-		err = closeErr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(file.Name(), path)
 }

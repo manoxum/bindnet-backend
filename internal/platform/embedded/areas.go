@@ -115,6 +115,12 @@ func (a *Areas) Holds(table string) bool {
 	return a != nil && slices.Contains(a.tables, table)
 }
 
+// Database devolve a base embutida, ou nil.
+func (a *Areas) Database() *sql.DB { return a.embedded }
+
+// Tables devolve as tabelas que vivem na base embutida.
+func (a *Areas) Tables() []string { return slices.Clone(a.tables) }
+
 // Active diz se ha areas na base embutida.
 func (a *Areas) Active() bool { return a != nil && a.embedded != nil }
 

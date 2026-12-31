@@ -55,6 +55,9 @@ func TestPublishAndRemove(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("o ficheiro leva a senha do Wi-Fi: %v %v", info.Mode(), err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, ".tmp-1"), []byte("senha"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	Use(ctx, db, db, dir, false)
 	if left, _ := os.ReadDir(dir); len(left) != 0 {
 		t.Fatalf("desligada, nao fica nada: %v", left)

@@ -10,7 +10,7 @@ import (
 
 // golden e o ficheiro de "a.test" e "b.test" com o sal a zeros. O mesmo texto
 // esta no teste do leitor (bindnet-worker/dns, internal/blocklist).
-const golden = "424e424c0100000000000000000000000000000000000000000200000000000000026142dbee8834050e"
+const golden = "424e424c0200000000000000000000000000000000000000000200000000000000021ca5f8c1ec3a3601"
 
 func feed(domains ...string) func(func(string) error) error {
 	return func(add func(string) error) error {
