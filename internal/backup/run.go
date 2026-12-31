@@ -11,6 +11,7 @@ import (
 	"bindnet/backend/internal/backup/settings"
 	"bindnet/backend/internal/backup/targets"
 	"bindnet/backend/internal/notify"
+	"bindnet/backend/internal/trace"
 )
 
 // RunNow cria uma copia com a frase-passe guardada e envia-a a todos os
@@ -83,11 +84,25 @@ func (s *Service) prune(ctx context.Context, dest targets.Destination, keep int)
 		}
 	}
 	rows.Close()
+	removed := 0
 	for _, o := range olds {
 		if err := dest.Remove(ctx, o.ref); err != nil {
 			log.Printf("[backend] copias: falha ao apagar copia antiga em %s: %v", dest.Name(), err)
 			continue
 		}
 		_, _ = s.db.ExecContext(ctx, `DELETE FROM backup_runs WHERE id = $1`, o.id)
+		removed++
 	}
+	reportPrune(dest.Name(), removed)
+}
+
+// reportPrune regista no rasto auditável a retenção automática a apagar
+// cópias antigas (nunca um pedido de fora). Só quando apaga alguma, senão
+// enchia o rasto a cada cópia feita.
+func reportPrune(destName string, removed int) {
+	if removed == 0 {
+		return
+	}
+	trace.Report(trace.Event{Channel: "backup", Action: "backup_pruned", Direction: trace.Local, Result: "ok",
+		Object: destName, Items: removed})
 }
