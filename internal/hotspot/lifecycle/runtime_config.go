@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"bindnet/backend/internal/hotspot/store/settings"
+	"bindnet/backend/internal/hotspot/store/statefile"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -47,6 +48,10 @@ func hotspotConfigWithStartReason(ctx context.Context, db *sql.DB, worker *worke
 
 	config, err := settings.Runtime(ctx, db)
 	if err != nil {
+		return nil, err
+	}
+	// Com a base embutida o hotspot le um ficheiro: tem de estar em dia antes.
+	if err := statefile.Refresh(ctx); err != nil {
 		return nil, err
 	}
 	config["_START_REASON"] = reason

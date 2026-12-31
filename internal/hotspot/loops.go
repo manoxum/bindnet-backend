@@ -13,9 +13,11 @@ import (
 	"bindnet/backend/internal/hotspot/speed"
 	"bindnet/backend/internal/hotspot/store/contentstore"
 	"bindnet/backend/internal/hotspot/store/credittrace"
+	"bindnet/backend/internal/hotspot/store/statefile"
 	"bindnet/backend/internal/hotspot/usage"
 	"bindnet/backend/internal/hotspot/usage/sampling"
 	"bindnet/backend/internal/platform/config"
+	"bindnet/backend/internal/platform/embedded"
 	"bindnet/backend/internal/workerapi"
 )
 
@@ -46,6 +48,14 @@ func StartHotspotUsageSamplingLoop(db *sql.DB, worker *workerapi.Client, creditT
 // StartDailyUsageFlushLoop grava periodicamente o consumo diario acumulado.
 func StartDailyUsageFlushLoop(ctx context.Context, db *sql.DB, interval time.Duration) {
 	usage.StartFlushLoop(ctx, db, interval)
+}
+
+// UseSharedFiles trata dos ficheiros que o backend entrega aos outros servicos:
+// as listas de bloqueio (dns-provider) e a configuracao do hotspot.
+func UseSharedFiles(db *sql.DB, areas *embedded.Areas) {
+	UseBlocklistFiles(db, areas.Active())
+	statefile.Use(context.Background(), areas.For("hotspot"), areas.For("dns"),
+		config.Getenv("BINDNET_HOTSPOT_STATE_DIR", ""), areas.Active())
 }
 
 // UseBlocklistFiles poe as listas publicas em ficheiros (base embutida ligada) ou

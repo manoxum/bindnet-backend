@@ -82,9 +82,10 @@ func SetContentCategoryEnabled(db *sql.DB, slug string, enabled bool) (bool, err
 	return n > 0, nil
 }
 
-// ContentCategoriesToSync devolve as categorias habilitadas, em uso e com
-// pelo menos uma URL de origem (as embutidas nao sao buscadas). As que deixam de
-// se usar guardam os dominios que ja tinham.
+// ContentCategoriesToSync devolve as categorias em uso, com pelo menos uma URL
+// de origem (as embutidas nao sao buscadas), que estejam habilitadas ou ainda
+// sem lista: o dns-provider bloqueia pelas regras dos planos mesmo desabilitada,
+// e sem lista nao bloquearia nada. As que deixam de se usar guardam os dominios.
 func ContentCategoriesToSync(db *sql.DB) ([]ContentCategory, error) {
 	all, err := ListContentCategories(db)
 	if err != nil {
@@ -92,7 +93,7 @@ func ContentCategoriesToSync(db *sql.DB) ([]ContentCategory, error) {
 	}
 	out := make([]ContentCategory, 0, len(all))
 	for _, c := range all {
-		if c.Enabled && c.Used && strings.TrimSpace(c.SourceURLs) != "" {
+		if (c.Enabled || !c.Ready) && c.Used && strings.TrimSpace(c.SourceURLs) != "" {
 			out = append(out, c)
 		}
 	}

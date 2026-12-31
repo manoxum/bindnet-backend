@@ -57,6 +57,40 @@ func TestDomainFilesAndBack(t *testing.T) {
 	if rows != 0 {
 		t.Fatal("a lista em ficheiro nao se grava na base")
 	}
+	// Desativada mas usada por um plano: sem lista descarrega-se na mesma, com
+	// lista deixa de se atualizar.
+	run(`INSERT INTO hotspot_content_plans (name) VALUES ('ensaio-ficheiros') ON CONFLICT (name) DO NOTHING`)
+	run(`INSERT INTO hotspot_content_rules (plan_id, kind, value) SELECT id, 'category', 'social'
+		FROM hotspot_content_plans WHERE name = 'ensaio-ficheiros' ON CONFLICT DO NOTHING`)
+	run(`UPDATE hotspot_content_categories SET enabled = false WHERE slug = 'social'`)
+	t.Cleanup(func() {
+		_, _ = db.Exec(`DELETE FROM hotspot_content_plans WHERE name = 'ensaio-ficheiros'`)
+		_, _ = db.Exec(`UPDATE hotspot_content_categories SET enabled = true WHERE slug = 'social'`)
+	})
+	toSync := func() bool {
+		list, err := ContentCategoriesToSync(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range list {
+			if c.Slug == "social" {
+				return true
+			}
+		}
+		return false
+	}
+	if toSync() {
+		t.Fatal("desativada e com lista nao se atualiza")
+	}
+	if err := os.Rename(filepath.Join(dir, "social.bnbl"), filepath.Join(dir, "guardada")); err != nil {
+		t.Fatal(err)
+	}
+	if !toSync() {
+		t.Fatal("desativada, usada por um plano e sem lista tem de se descarregar")
+	}
+	if err := os.Rename(filepath.Join(dir, "guardada"), filepath.Join(dir, "social.bnbl")); err != nil {
+		t.Fatal(err)
+	}
 	// Um ficheiro danificado deixa de estar pronto: volta a descarregar-se.
 	file := filepath.Join(dir, "social.bnbl")
 	data, err := os.ReadFile(file)
