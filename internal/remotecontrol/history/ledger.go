@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"sync"
 	"time"
+
+	"bindnet/backend/internal/trace"
 )
 
 // saveEach: de quanto em quanto tempo se grava so a hora de uma sessao em uso. E
@@ -57,6 +59,8 @@ func (l *Ledger) Observe(status json.RawMessage, now time.Time) {
 		if current == nil {
 			l.open[at] = newSession(a, now)
 			l.save(l.open[at], now)
+			trace.Report(trace.Event{Channel: at.kind, Action: "session_started", Direction: at.direction, Result: "ok",
+				PairingID: at.pairing, Medium: a.Medium, Details: map[string]any{"uses": a.Uses}})
 		} else if current.use(a, now) || now.Sub(current.saved) >= saveEach {
 			l.save(current, now)
 		}
@@ -83,6 +87,8 @@ func (l *Ledger) finish(at slot, s *Session) {
 	s.finish()
 	delete(l.open, at)
 	l.waiting[s.ID] = s.copied()
+	trace.Report(trace.Event{Channel: at.kind, Action: "session_ended", Direction: at.direction, Result: "ok",
+		PairingID: at.pairing, Details: map[string]any{"seconds": int64(s.EndedAt.Sub(s.StartedAt).Seconds()), "approximate": s.Approximate}})
 }
 
 // End fecha as sessoes de um acordo que acabou: nao ha pausa a esperar.

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/trace"
 )
 
 // Peers e o que se usa dos emparelhamentos.
@@ -64,7 +65,7 @@ func (s *Service) update(ctx context.Context, at slot, change func(g *Grant, now
 		return Grant{}, err
 	}
 	now := time.Now()
-	before := g.ID
+	before, beforeState := g.ID, g.State
 	if err := change(&g, now); err != nil {
 		return Grant{}, err
 	}
@@ -74,8 +75,25 @@ func (s *Service) update(ctx context.Context, at slot, change func(g *Grant, now
 	if g.ID != before {
 		s.forget(at)
 	}
+	if beforeState != g.State {
+		reportDevice(at.device, at.pairing, beforeState, g.State)
+	}
 	s.wake()
 	return g.at(now), nil
+}
+
+// reportDevice regista no rasto auditável o uso da câmara ou do microfone de
+// um celular - nunca a imagem nem o som, só que esteve em uso.
+func reportDevice(device, pairingID, before, after string) {
+	if before == after {
+		return
+	}
+	action := "session_ended"
+	if after == StateActive {
+		action = map[string]string{Camera: "camera_used", Microphone: "mic_used"}[device]
+	}
+	trace.Report(trace.Event{Channel: "phone_devices", Action: action, Direction: trace.In, Result: "ok",
+		PairingID: pairingID, Object: device, Details: map[string]any{"from": before, "to": after}})
 }
 
 // forget: o que se fez com a autorizacao anterior nao conta para a nova.

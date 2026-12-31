@@ -168,6 +168,7 @@ func (s *Service) update(ctx context.Context, id string, change func(p pairing.P
 		return Node{}, err
 	}
 	if before.ID != e.grant.ID || before.State != e.grant.State {
+		reportAgreement(s.kind, id, before, e.grant)
 		s.forgetUse(id)
 		s.follow(id, e.grant.State)
 	}

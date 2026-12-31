@@ -1,8 +1,7 @@
 package remotecontrol
 
-// Senha de acesso: cada no pode ter a sua, e quem a der controla este computador ou
-// projeta nele sem ninguem ter de aceitar. Pela rede so passa uma prova ligada ao pedido; aqui
-// guarda-se a chave derivada, nunca a senha.
+// Senha de acesso: cada no pode ter a sua, e quem a der controla este computador ou projeta nele sem ninguem
+// ter de aceitar. Pela rede so passa uma prova ligada ao pedido; aqui guarda-se a chave derivada, nunca a senha.
 
 import (
 	"context"
@@ -127,11 +126,13 @@ func (s *Service) checkPassword(ctx context.Context, p pairing.Pairing, m messag
 		return false, false, err
 	}
 	if !right {
+		reportAccess(s.kind, p.ID, false, byPIN, "senha ou PIN errado")
 		if pin != "" && !m.near {
 			return false, false, refusal{http.StatusForbidden, "senha errada; este PC não o vê como perto, por isso o PIN não serve: use a senha"}
 		}
 		return false, false, refusal{http.StatusForbidden, "senha ou PIN errado"}
 	}
+	reportAccess(s.kind, p.ID, true, byPIN, "")
 	return screen, byPIN, nil
 }
 

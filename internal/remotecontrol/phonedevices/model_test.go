@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"bindnet/backend/internal/trace"
 )
 
 // Valores de referência, calculados à parte (HMAC-SHA256).
@@ -91,5 +93,25 @@ func TestObserveIgnoresBrokenStatus(t *testing.T) {
 	s.Observe(json.RawMessage(`{"cards":{"n":{"camera":{"state":"on"}}}}`), now)
 	if !s.uses[slot{"n", Camera}].started {
 		t.Error("não viu a câmara no ar")
+	}
+}
+
+// Nunca o canal "remote-control" (com hífen): internal/trace recusa-o (clean.go).
+func TestReportDeviceGoesToTrace(t *testing.T) {
+	var got trace.Event
+	trace.SetSink(func(e trace.Event) { got = e })
+	defer trace.SetSink(func(trace.Event) {})
+	reportDevice(Camera, "n", StateNone, StateActive)
+	if got.Channel != "phone_devices" || got.Action != "camera_used" || got.Object != Camera {
+		t.Errorf("%+v", got)
+	}
+	reportDevice(Microphone, "n", StateActive, StateEnded)
+	if got.Action != "session_ended" || got.Object != Microphone {
+		t.Errorf("%+v", got)
+	}
+	got = trace.Event{}
+	reportDevice(Camera, "n", StateActive, StateActive)
+	if got.Action != "" {
+		t.Error("sem mudança de estado não devia registar nada")
 	}
 }
