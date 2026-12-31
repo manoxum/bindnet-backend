@@ -2,9 +2,11 @@ package limitstore
 
 import (
 	"database/sql"
+
+	"bindnet/backend/internal/hotspot/store/dbtx"
 )
 
-func GetDeviceLimits(db *sql.DB, mac string) (Limits, bool, error) {
+func GetDeviceLimits(db dbtx.Querier, mac string) (Limits, bool, error) {
 	var limits Limits
 	err := db.QueryRow(`
 		SELECT download_rate_value, download_rate_unit, upload_rate_value, upload_rate_unit,

@@ -3,13 +3,14 @@ package profilestore
 import (
 	"database/sql"
 
+	"bindnet/backend/internal/hotspot/store/dbtx"
 	"bindnet/backend/internal/hotspot/store/limitstore"
 )
 
 // DeviceProfileID devolve o perfil vinculado ao MAC, ou o Padrao se o
 // dispositivo nunca foi visto (sem linha em hotspot_device_info) ou a
 // coluna profile_id estiver nula.
-func DeviceProfileID(db *sql.DB, mac string) (string, error) {
+func DeviceProfileID(db dbtx.Querier, mac string) (string, error) {
 	var profileID sql.NullString
 	err := db.QueryRow(`SELECT profile_id FROM hotspot_device_info WHERE mac_address = $1`, mac).Scan(&profileID)
 	if err == sql.ErrNoRows {
@@ -32,7 +33,7 @@ func DeviceProfileID(db *sql.DB, mac string) (string, error) {
 // tiver configurado nada. Um override deixado de uma configuracao
 // antiga fica dormente/ignorado se o perfil vinculado deixar de ser
 // "custom".
-func EffectiveDeviceLimits(db *sql.DB, mac string) (limitstore.Limits, error) {
+func EffectiveDeviceLimits(db dbtx.Querier, mac string) (limitstore.Limits, error) {
 	profileID, err := DeviceProfileID(db, mac)
 	if err != nil {
 		return limitstore.Limits{}, err

@@ -2,7 +2,7 @@
 package trafficstore
 
 import (
-	"database/sql"
+	"bindnet/backend/internal/hotspot/store/dbtx"
 )
 
 // counterDelta trata um contador atual menor que o ultimo lido como
@@ -24,7 +24,7 @@ func counterDelta(last int64, current uint64) int64 {
 // store/quotastore/periods.go), sem reler nada mais. Nao acumula
 // download_bytes/upload_bytes aqui (colunas legadas, sem leitor Go daqui
 // pra frente - ver comentario em hotspot_device_traffic no schema.prisma).
-func RecordDeviceUsage(db *sql.DB, mac string, downloadCounter, uploadCounter uint64) (deltaDown, deltaUp int64, err error) {
+func RecordDeviceUsage(db dbtx.Querier, mac string, downloadCounter, uploadCounter uint64) (deltaDown, deltaUp int64, err error) {
 	traffic, err := ensureDeviceTrafficRow(db, mac)
 	if err != nil {
 		return 0, 0, err
@@ -50,7 +50,7 @@ func RecordDeviceUsage(db *sql.DB, mac string, downloadCounter, uploadCounter ui
 // acumula download_bytes/upload_bytes por compatibilidade com a coluna
 // existente, mas nada mais le esses dois campos (o limite/cota global
 // foi removido - ver RULE.md).
-func RecordGlobalUsage(db *sql.DB, downloadCounter, uploadCounter uint64) (deltaDown, deltaUp int64, err error) {
+func RecordGlobalUsage(db dbtx.Querier, downloadCounter, uploadCounter uint64) (deltaDown, deltaUp int64, err error) {
 	traffic, err := ensureGlobalTrafficRow(db)
 	if err != nil {
 		return 0, 0, err

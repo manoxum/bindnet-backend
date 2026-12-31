@@ -3,6 +3,8 @@ package trafficstore
 import (
 	"database/sql"
 	"time"
+
+	"bindnet/backend/internal/hotspot/store/dbtx"
 )
 
 // hotspotDeviceTraffic guarda so o que e genuinamente singular por
@@ -57,7 +59,7 @@ func GetOrCreateDeviceFwmark(db *sql.DB, mac string) (int, error) {
 // disso. Fazendo o SELECT primeiro, o INSERT (que ainda tem o
 // ON CONFLICT DO UPDATE como rede de seguranca pra corrida entre
 // goroutines) so roda uma vez por MAC genuinamente novo.
-func ensureDeviceTrafficRow(db *sql.DB, mac string) (hotspotDeviceTraffic, error) {
+func ensureDeviceTrafficRow(db dbtx.Querier, mac string) (hotspotDeviceTraffic, error) {
 	var t hotspotDeviceTraffic
 	err := db.QueryRow(`
 		SELECT mac_address, fwmark, last_download_counter, last_upload_counter
@@ -78,7 +80,7 @@ func ensureDeviceTrafficRow(db *sql.DB, mac string) (hotspotDeviceTraffic, error
 	return t, err
 }
 
-func ensureGlobalTrafficRow(db *sql.DB) (hotspotGlobalTraffic, error) {
+func ensureGlobalTrafficRow(db dbtx.Querier) (hotspotGlobalTraffic, error) {
 	var t hotspotGlobalTraffic
 	err := db.QueryRow(`
 		INSERT INTO hotspot_global_traffic (id)

@@ -71,7 +71,7 @@ func findProfile(q dbtx.Querier, id, lock string) (Profile, bool, error) {
 	return profile, true, nil
 }
 
-func GetProfileLimits(db *sql.DB, id string) (limitstore.Limits, bool, error) {
+func GetProfileLimits(db dbtx.Querier, id string) (limitstore.Limits, bool, error) {
 	var limits limitstore.Limits
 	err := db.QueryRow(`
 		SELECT download_rate_value, download_rate_unit, upload_rate_value, upload_rate_unit,

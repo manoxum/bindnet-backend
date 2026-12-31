@@ -4,6 +4,8 @@ package sessionstore
 import (
 	"database/sql"
 	"time"
+
+	"bindnet/backend/internal/hotspot/store/dbtx"
 )
 
 type DeviceSession struct {
@@ -45,7 +47,7 @@ func CloseStale(db *sql.DB, liveMacs []string) error {
 // com ou sem credito) ao total da sessao em aberto do MAC - no-op se
 // nao houver sessao aberta (nao deveria acontecer, ja que
 // reconcileDevice sempre chama EnsureOpen antes).
-func IncrementConsumption(db *sql.DB, mac string, amountBytes int64) error {
+func IncrementConsumption(db dbtx.Querier, mac string, amountBytes int64) error {
 	_, err := db.Exec(`
 		UPDATE hotspot_device_sessions
 		SET total_bytes = total_bytes + $2, updated_at = CURRENT_TIMESTAMP

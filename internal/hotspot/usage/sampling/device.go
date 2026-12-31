@@ -10,6 +10,7 @@ import (
 	"bindnet/backend/internal/hotspot/shaping"
 	"bindnet/backend/internal/hotspot/speed"
 	"bindnet/backend/internal/hotspot/store/credittrace"
+	"bindnet/backend/internal/hotspot/store/dbtx"
 	"bindnet/backend/internal/hotspot/store/limitstore"
 	"bindnet/backend/internal/hotspot/store/profilestore"
 	"bindnet/backend/internal/hotspot/store/sessionstore"
@@ -26,14 +27,16 @@ import (
 // mesmo speed.HistoryStore usado por dispositivo). Roda so aqui, a
 // 1s - reconcileGlobal (reconcile/loop.go, 15s) so decide
 // throttle/shaping a partir do acumulado ja atualizado por esta funcao,
-// nunca grava o delta de novo (ver comentario la).
-func reconcileGlobalUsage(db *sql.DB, worker *workerapi.Client, speedHistory *speed.HistoryStore) error {
+// nunca grava o delta de novo (ver comentario la). A escrita vai para "tx" -
+// a transacao unica do ciclo (ver sampleHotspotUsageOnce) - nunca para "db"
+// direto, para nao confirmar sozinha fora do resto do ciclo.
+func reconcileGlobalUsage(tx dbtx.Querier, worker *workerapi.Client, speedHistory *speed.HistoryStore) error {
 	ctx := context.Background()
 	download, upload, err := shaping.ReadStats(ctx, worker, "")
 	if err != nil {
 		return err
 	}
-	deltaDown, deltaUp, err := trafficstore.RecordGlobalUsage(db, download, upload)
+	deltaDown, deltaUp, err := trafficstore.RecordGlobalUsage(tx, download, upload)
 	if err != nil {
 		return err
 	}
@@ -47,12 +50,21 @@ func reconcileGlobalUsage(db *sql.DB, worker *workerapi.Client, speedHistory *sp
 // (reconcile/loop.go), que cuida so de shaping/bloqueio no ciclo de
 // 15s. Reaplicar shaping aqui tambem seria redundante (shaping.EnsureDevice
 // ja roda no ciclo de 15s) e caro demais pra rodar a cada segundo.
-func reconcileDeviceUsage(ctx context.Context, db *sql.DB, worker *workerapi.Client, creditTrace *credittrace.Client, speedHistory *speed.HistoryStore, mac, ip string) error {
+//
+// As quatro primeiras escritas (velocidade, sessao, limites efetivos) entram
+// na mesma "tx" do ciclo inteiro (ver sampleHotspotUsageOnce) - sao
+// incondicionais, a cada dispositivo, a cada segundo, exatamente o que
+// inundava a base de confirmacoes. quota/timelimit/credit ficam de fora de
+// proposito: so escrevem quando um limite e cruzado (muito mais raras) e
+// misturam chamada ao worker com escrita (credit.ledger.Debit grava tambem no
+// Mongo) - juntar isso a uma transacao Postgres so, seria um risco bem maior
+// que o ganho, por isso continuam em "db" direto, como antes.
+func reconcileDeviceUsage(ctx context.Context, tx dbtx.Querier, db *sql.DB, worker *workerapi.Client, creditTrace *credittrace.Client, speedHistory *speed.HistoryStore, mac, ip string) error {
 	download, upload, err := shaping.ReadStats(ctx, worker, mac)
 	if err != nil {
 		return err
 	}
-	deltaDown, deltaUp, err := trafficstore.RecordDeviceUsage(db, mac, download, upload)
+	deltaDown, deltaUp, err := trafficstore.RecordDeviceUsage(tx, mac, download, upload)
 	if err != nil {
 		return err
 	}
@@ -63,12 +75,12 @@ func reconcileDeviceUsage(ctx context.Context, db *sql.DB, worker *workerapi.Cli
 	// do limitstore.LimitType (ver sessions/routes.go) - debitar credito ou
 	// incrementar cota sao consequencias separadas, tratadas abaixo.
 	if totalDelta := deltaDown + deltaUp; totalDelta != 0 {
-		if err := sessionstore.IncrementConsumption(db, mac, totalDelta); err != nil {
+		if err := sessionstore.IncrementConsumption(tx, mac, totalDelta); err != nil {
 			return err
 		}
 	}
 
-	limits, err := profilestore.EffectiveDeviceLimits(db, mac)
+	limits, err := profilestore.EffectiveDeviceLimits(tx, mac)
 	if err != nil {
 		return err
 	}

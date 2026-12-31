@@ -62,7 +62,15 @@ func (g *usageSamplingGate) observe(now time.Time, running bool) {
 	g.idleUntil = now.Add(usageSamplingIdleRecheck)
 }
 
-// sampleHotspotUsageOnce devolve se o hotspot estava no ar.
+// sampleHotspotUsageOnce devolve se o hotspot estava no ar. As escritas do
+// ciclo inteiro (velocidade global e, por dispositivo, velocidade, sessao e
+// limites efetivos - ver reconcileGlobalUsage/reconcileDeviceUsage) vao
+// todas numa unica transacao, confirmada uma so vez no fim - antes desta
+// mudanca eram varias confirmacoes avulsas por dispositivo, a cada segundo.
+// Um erro de rede/worker nunca chega a tocar a transacao (as funcoes
+// devolvem antes disso); um erro de SQL de verdade (raro) perde as escritas
+// do ciclo inteiro no rollback - o ciclo seguinte, 1s depois, corrige
+// sozinho, por isso nao se tenta recuperar aqui.
 func sampleHotspotUsageOnce(ctx context.Context, db *sql.DB, worker *workerapi.Client, creditTrace *credittrace.Client, speedHistory *speed.HistoryStore) bool {
 	var status struct {
 		Running bool `json:"running"`
@@ -75,7 +83,14 @@ func sampleHotspotUsageOnce(ctx context.Context, db *sql.DB, worker *workerapi.C
 		return false
 	}
 
-	if err := reconcileGlobalUsage(db, worker, speedHistory); err != nil {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		log.Printf("[backend] amostragem de trafego: nao abriu transacao do ciclo: %v", err)
+		return true
+	}
+	defer tx.Rollback() // no-op depois de Commit; so desfaz se algo abaixo sair sem commitar.
+
+	if err := reconcileGlobalUsage(tx, worker, speedHistory); err != nil {
 		log.Printf("[backend] amostragem de trafego global falhou: %v", err)
 	}
 
@@ -89,9 +104,13 @@ func sampleHotspotUsageOnce(ctx context.Context, db *sql.DB, worker *workerapi.C
 	}
 
 	for _, client := range clients {
-		if err := reconcileDeviceUsage(ctx, db, worker, creditTrace, speedHistory, client.MAC, client.IP); err != nil {
+		if err := reconcileDeviceUsage(ctx, tx, db, worker, creditTrace, speedHistory, client.MAC, client.IP); err != nil {
 			log.Printf("[backend] amostragem de trafego do dispositivo %s falhou: %v", client.MAC, err)
 		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		log.Printf("[backend] amostragem de trafego: ciclo inteiro perdido, a transacao nao confirmou: %v", err)
 	}
 	return true
 }
