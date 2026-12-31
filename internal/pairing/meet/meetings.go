@@ -3,6 +3,7 @@ package meet
 import (
 	"context"
 	"errors"
+	"net"
 	"net/netip"
 	"time"
 
@@ -125,4 +126,18 @@ func (s *Service) Cancel(id string) {
 		m.cancel()
 		delete(s.meetings, id)
 	}
+}
+
+func listen(port int) (net.PacketConn, error) {
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
+	if err != nil && port != 0 {
+		conn, err = net.ListenUDP("udp4", nil)
+	}
+	return conn, err
+}
+
+func (s *Service) show() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.shown = time.Now()
 }

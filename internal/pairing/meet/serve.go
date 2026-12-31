@@ -12,14 +12,14 @@ import (
 	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing/behind"
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/meet/linklog"
 	"bindnet/backend/internal/pairing/sealed"
 )
 
 const (
-	prefix  = "/_bindnet/pairing"
-	maxBody = 64 << 10
-	// maxAtOnce pedidos de quem ainda nao provou nada.
-	maxAtOnce = 6
+	prefix    = "/_bindnet/pairing"
+	maxBody   = 64 << 10
+	maxAtOnce = 6 // pedidos ao mesmo tempo de quem ainda nao provou nada
 )
 
 // introductions apresentam os agentes dos dois, com pedidos assinados.
@@ -28,7 +28,7 @@ var acceptedRoute = regexp.MustCompile(`^/[0-9a-f-]{36}/accept$`)
 
 // serve atende os fios que o outro lado abre.
 func (s *Service) serve(l *link) {
-	handler, turns := traced(l, s.handler(l)), make(chan struct{}, maxAtOnce)
+	handler, turns := linklog.Traced(about(l), s.handler(l)), make(chan struct{}, maxAtOnce)
 	for {
 		stream, err := l.conn.Accept(context.Background())
 		if err != nil {
@@ -103,7 +103,7 @@ func (s *Service) inbox(l *link, steps http.Handler, w http.ResponseWriter, r *h
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, m := range s.meetings {
-		if m.at.Addr() == at && (m.State == Seeking || m.State == Received) {
+		if m.expects(at, l.peer.Fingerprint) && (m.State == Seeking || m.State == Received) {
 			m.PeerName, m.PairingID = l.peer.NodeName, request.ID
 			m.end(Received, "")
 		}

@@ -1,0 +1,111 @@
+package byid_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"bindnet/backend/internal/pairing/bindnetid"
+	"bindnet/backend/internal/pairing/meet/byid"
+)
+
+const (
+	ana  = "0123456789abcdef0123456789abcdef"
+	rui  = "fedcba9876543210fedcba9876543210"
+	eve  = "00112233445566778899aabbccddeeff"
+	wait = 30 * time.Second
+)
+
+func TestFindsByIDAndOnlyThenSaysWhoItIs(t *testing.T) {
+	w := newWorld()
+	target, seeker := w.node(t, ana, "203.0.113.7"), w.node(t, rui, "198.51.100.9")
+	target.Sync(context.Background(), true)
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	met, err := seeker.Find(ctx, bindnetid.Of(ana))
+	if err != nil || !met.Searching || met.Peer.Fingerprint != ana || met.Peer.NodeName != "no-"+ana[:4] {
+		t.Fatal(met.Peer, err)
+	}
+	select {
+	case got := <-target.met:
+		if got.Searching || got.Peer.Fingerprint != rui || got.Peer.NodeName != "no-"+rui[:4] {
+			t.Fatal(got.Peer)
+		}
+	case <-ctx.Done():
+		t.Fatal("o alvo não soube")
+	}
+	// A ligacao fica para quem a usa: nenhum fio da apresentacao a espera.
+	speaks(t, met.Conn, target.last)
+}
+
+// Procurando-se os dois, cada um fica com o outro: achou-o, ou foi procurado por ele (e o
+// pedido que chega acaba a procura).
+func TestBothSearchingEachOther(t *testing.T) {
+	w := newWorld()
+	a, b := w.node(t, ana, "203.0.113.7"), w.node(t, rui, "198.51.100.9")
+	a.Sync(context.Background(), true)
+	b.Sync(context.Background(), true)
+	ctx, cancel := context.WithTimeout(context.Background(), wait)
+	defer cancel()
+	out := make(chan string, 2)
+	reach := func(n *node, other string) {
+		searching, stop := context.WithCancel(ctx)
+		defer stop()
+		found := make(chan byid.Met, 1)
+		go func() {
+			if met, err := n.Find(searching, bindnetid.Of(other)); err == nil {
+				found <- met
+			}
+		}()
+		select {
+		case met := <-found:
+			out <- met.Peer.Fingerprint
+		case met := <-n.met:
+			out <- met.Peer.Fingerprint
+		case <-ctx.Done():
+			out <- "ninguém"
+		}
+	}
+	go reach(a, rui)
+	go reach(b, ana)
+	first, second := <-out, <-out
+	if !(first == ana && second == rui || first == rui && second == ana) {
+		t.Fatal(first, second)
+	}
+}
+
+// Quem esta desligado nao se encontra, e quem so publica um endereco nao recebe nada.
+func TestOffIsNotFound(t *testing.T) {
+	w := newWorld()
+	target, seeker := w.node(t, ana, "203.0.113.7"), w.node(t, rui, "198.51.100.9")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := seeker.Find(ctx, bindnetid.Of(ana)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	if len(target.met) != 0 {
+		t.Fatal("o alvo desligado atendeu")
+	}
+}
+
+// Um estranho que se faz passar (sem o fingerprint) nao recebe o nome de quem procura.
+func TestAWrongIDGetsNothing(t *testing.T) {
+	w := newWorld()
+	seeker := w.node(t, rui, "198.51.100.9")
+	heard := w.impostor(t, eve, "192.0.2.200", bindnetid.Of(ana))
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	if _, err := seeker.Find(ctx, bindnetid.Of(ana)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal(err)
+	}
+	var said string
+	select {
+	case said = <-heard:
+	case <-time.After(wait):
+		t.Fatal("o impostor não foi procurado")
+	}
+	if said != `{"want":"`+bindnetid.Of(ana)+`"}`+"\n" {
+		t.Fatalf("enviou %q", said)
+	}
+}

@@ -125,3 +125,26 @@ func (s *Service) near(at netip.AddrPort) bool {
 	}
 	return false
 }
+
+// meetingAt e a procura deste endereco. Um NAT que muda de porta mostra outra: vale entao a
+// unica procura desse IP.
+func (s *Service) meetingAt(from netip.AddrPort) *meeting {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var same []*meeting
+	for _, m := range s.meetings {
+		if m.State != Seeking {
+			continue
+		}
+		if m.at == from {
+			return m
+		}
+		if m.at.Addr() == from.Addr() {
+			same = append(same, m)
+		}
+	}
+	if len(same) == 1 {
+		return same[0]
+	}
+	return nil
+}

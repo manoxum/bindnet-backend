@@ -2,63 +2,22 @@ package meet
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"maps"
 	"net/netip"
 	"time"
 
-	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/meet/byid"
+	"bindnet/backend/internal/pairing/meet/greet"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/punch"
 	"bindnet/backend/internal/pairing/reverse"
 )
 
-const (
-	helloWait = 5 * time.Second
-	maxHello  = 4 << 10
-)
-
-// hello e a primeira coisa que cada lado diz. Wants: a pessoa deste lado tambem pediu.
-type hello struct {
-	reverse.Hello
-	Wants bool `json:"wants,omitempty"`
-	// Phone: e um telefone. So pede; nao recebe pedidos nem se prova pelo TLS.
-	Phone bool `json:"phone,omitempty"`
-}
+type hello = greet.Hello // o que cada lado diz primeiro
 
 type closer struct{ conn *punch.Conn }
 
 func (c closer) Close() error { c.conn.Close(); return nil }
-
-func exchange(ctx context.Context, conn *punch.Conn, mine hello, first bool) (peer hello, err error) {
-	open := conn.Accept
-	if first {
-		open = conn.Open
-	}
-	stream, err := open(ctx)
-	if err != nil {
-		return peer, err
-	}
-	defer stream.Close()
-	_ = stream.SetDeadline(time.Now().Add(helloWait))
-	say := func() error { return json.NewEncoder(stream).Encode(mine) }
-	hear := func() error { return json.NewDecoder(io.LimitReader(stream, maxHello)).Decode(&peer) }
-	steps := []func() error{hear, say}
-	if first {
-		steps = []func() error{say, hear}
-	}
-	for _, step := range steps {
-		if err := step(); err != nil {
-			return peer, err
-		}
-	}
-	if !protocol.FingerprintPattern.MatchString(peer.Fingerprint) {
-		return peer, model.ErrNotFound
-	}
-	peer.NodeName = model.CleanName(peer.NodeName)
-	return peer, nil
-}
 
 const (
 	reload   = 5 * time.Second
@@ -141,4 +100,51 @@ func (s *Service) pokePhones() {
 			s.socket.Poke(at)
 		}
 	}
+}
+
+// newFinder liga a procura pelo ID a este socket e a estes encontros.
+func (s *Service) newFinder() *byid.Finder {
+	return &byid.Finder{
+		Me: s.self,
+		Punch: func(ctx context.Context) (byid.Seeker, netip.AddrPort, error) {
+			own, err := s.look(ctx)
+			if err != nil {
+				return nil, own, err
+			}
+			socket, _, err := s.open(ctx)
+			return socket, own, err
+		},
+		// Alguem procurou este ID: so fica a ligacao, e o pedido aceita-se no painel.
+		Met: func(met byid.Met) {
+			if s.unproven() >= maxStrangers {
+				met.Conn.Close()
+				return
+			}
+			s.joined(met.Conn, "", hello{Hello: met.Peer}, nil, met.Dialed)
+		},
+	}
+}
+
+func (s *Service) self(ctx context.Context) (reverse.Hello, error) {
+	me, err := s.Identity(ctx)
+	if err != nil {
+		return reverse.Hello{}, err
+	}
+	return s.says(me), nil
+}
+
+func (s *Service) says(me protocol.Identity) reverse.Hello {
+	return reverse.Hello{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Version: s.Behind.Version, MinCompatible: s.Behind.MinCompatible}
+}
+
+// unproven conta as ligacoes de quem ainda nao provou quem e.
+func (s *Service) unproven() (count int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for l := range s.links {
+		if l.wire == nil && l.phone == "" {
+			count++
+		}
+	}
+	return count
 }

@@ -2,13 +2,16 @@ package meet
 
 import (
 	"context"
-	"net/netip"
 	"strings"
 	"time"
 
+	"bindnet/backend/internal/pairing/bindnetid"
+	"bindnet/backend/internal/pairing/meet/greet"
+	"bindnet/backend/internal/pairing/meet/linklog"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/punch"
 	"bindnet/backend/internal/pairing/reverse"
+	"bindnet/backend/internal/trace"
 )
 
 const (
@@ -46,6 +49,9 @@ func (p *pace) allow(now time.Time, most int) bool {
 // accepted recebe uma ligacao que o outro lado abriu.
 func (s *Service) accepted(conn *punch.Conn) {
 	from := conn.Remote()
+	if !s.known(from) && s.meetingAt(from) == nil && s.finder.Accept(conn) {
+		return // um candidato da procura pelo ID, que se apresenta por passos
+	}
 	expected := s.known(from) || s.meetingAt(from) != nil
 	s.mu.Lock()
 	strangers, same := 0, 0
@@ -67,7 +73,7 @@ func (s *Service) accepted(conn *punch.Conn) {
 
 // introduce troca o que cada um diz de si e segue conforme o que ja houver entre os dois.
 func (s *Service) introduce(conn *punch.Conn, dialed bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), helloWait)
+	ctx, cancel := context.WithTimeout(context.Background(), greet.Wait)
 	defer cancel()
 	me, err := s.Identity(ctx)
 	if err != nil {
@@ -75,8 +81,8 @@ func (s *Service) introduce(conn *punch.Conn, dialed bool) {
 		return
 	}
 	m := s.meetingAt(conn.Remote())
-	mine := hello{Hello: reverse.Hello{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Version: s.Behind.Version, MinCompatible: s.Behind.MinCompatible}, Wants: m != nil}
-	peer, err := exchange(ctx, conn, mine, dialed)
+	mine := hello{Hello: s.says(me), Wants: m != nil}
+	peer, err := greet.Exchange(ctx, conn, mine, dialed)
 	if err != nil || peer.Fingerprint == me.Fingerprint {
 		conn.Close()
 		if err == nil && m != nil {
@@ -84,12 +90,17 @@ func (s *Service) introduce(conn *punch.Conn, dialed bool) {
 		}
 		return
 	}
+	s.joined(conn, me.Fingerprint, peer, m, dialed)
+}
+
+// joined segue com quem ja se apresentou; own e o fingerprint deste no.
+func (s *Service) joined(conn *punch.Conn, own string, peer hello, m *meeting, dialed bool) {
 	l := &link{conn: conn, peer: peer, since: time.Now()}
 	l.over = s.Ways.Reverse.Meet(peer.Hello, strings.ReplaceAll(model.NewID(), "-", ""), conn.Remote().String(), conn.Open, closer{conn})
 	s.mu.Lock()
 	s.links[l] = true
 	s.mu.Unlock()
-	opened(l)
+	about(l).Opened()
 	if !dialed {
 		s.phoneLink(l, s.phones.At(conn.Remote()))
 	}
@@ -105,7 +116,7 @@ func (s *Service) introduce(conn *punch.Conn, dialed bool) {
 	s.change(m, func() {
 		m.PeerName = peer.NodeName
 		// Pediram os dois: segue um so pedido, sempre o do mesmo lado.
-		if peer.Wants && me.Fingerprint > peer.Fingerprint {
+		if peer.Wants && own > peer.Fingerprint {
 			m.end(Received, "")
 		} else {
 			m.end(Sending, "")
@@ -116,6 +127,10 @@ func (s *Service) introduce(conn *punch.Conn, dialed bool) {
 
 func (s *Service) ask(l *link, m *meeting) {
 	p, err := s.Issue(context.Background(), l.over.Name(), nil, m.terms)
+	if err == nil && m.byID != "" && bindnetid.Of(p.PeerFingerprint) != m.byID {
+		_ = s.End(context.Background(), p.ID)
+		err = errOtherID
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if m.PairingID = p.ID; err != nil {
@@ -125,25 +140,9 @@ func (s *Service) ask(l *link, m *meeting) {
 	m.State = Asked
 }
 
-// meetingAt e a procura deste endereco. Um NAT que muda de porta mostra outra: vale entao a
-// unica procura desse IP.
-func (s *Service) meetingAt(from netip.AddrPort) *meeting {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	var same []*meeting
-	for _, m := range s.meetings {
-		if m.State != Seeking {
-			continue
-		}
-		if m.at == from {
-			return m
-		}
-		if m.at.Addr() == from.Addr() {
-			same = append(same, m)
-		}
-	}
-	if len(same) == 1 {
-		return same[0]
-	}
-	return nil
+// about e a ligacao l como o rasto a regista.
+func about(l *link) linklog.Link {
+	return linklog.Link{At: l.conn.Remote(), Name: l.peer.NodeName, Version: l.peer.Version, Phone: l.peer.Phone}
 }
+
+func closed(l *link) { trace.Report(about(l).Event("disconnected")) }

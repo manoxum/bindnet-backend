@@ -62,6 +62,7 @@ func New(db *sql.DB, caPEM string, onChange func()) *Engine {
 	gate := &access.Gate{Node: n, Relay: relays}
 	act, back := &actions.Actions{Node: n}, &behind.Behind{Node: n, Gate: gate}
 	direct := &meet.Service{Node: n, Behind: back, Issue: act.Issue, Server: func(ctx context.Context) (string, error) { return stun.Load(ctx, db) }}
+	direct.End = func(ctx context.Context, id string) error { _, err := act.End(ctx, id); return err }
 	return &Engine{Node: n, Actions: act, Meet: direct, Reconciler: reconciler, Phones: &mobile.Phones{Node: n, Direct: direct}, Relay: relays,
 		Gate: gate, Behind: back, Inbound: &inbound.Inbound{Node: n, Sync: reconciler, Relay: relays, PhoneAsked: direct.PhoneAsked}, SSH: &meshssh.SSH{Node: n}}
 }

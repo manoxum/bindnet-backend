@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/meet/linklog"
 	"bindnet/backend/internal/pairing/meet/phones"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/reverse"
@@ -98,7 +99,7 @@ func (s *Service) bind(l *link, p model.Pairing) {
 	s.Ways.Reverse.Bind(p.ID, media.P2P, wire)
 	s.keep(p.ID, l.conn.Remote())
 	s.tell(l, Linked, "")
-	ready(p, l)
+	linklog.Ready(about(l), p)
 	s.Changed()
 }
 

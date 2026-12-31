@@ -3,13 +3,12 @@ package meet
 import (
 	"context"
 	"errors"
-	"log"
-	"net/http"
 	"net/netip"
 	"time"
 
+	"bindnet/backend/internal/pairing/bindnetid"
+	"bindnet/backend/internal/pairing/meet/byid"
 	"bindnet/backend/internal/pairing/model"
-	"bindnet/backend/internal/trace"
 )
 
 // Estados de um encontro, tal como o painel os mostra.
@@ -28,8 +27,18 @@ var (
 	errTooMany  = errors.New("já anda à procura de outros Bindnets; espere ou cancele")
 	errSilence  = "o outro Bindnet não respondeu em 5 minutos. Confirme que ele está atualizado, com a página do endereço P2P aberta, e que colou lá o endereço deste. Para tentar de novo, cancele nos dois, espere um minuto, copie outra vez os endereços (mudam de vez em quando) e comece pelo que corre em Docker"
 	symmetric   = "a rede deste computador usa outra porta para cada destino (NAT simétrico, comum em dados móveis): o outro lado só o consegue encontrar se a rede dele aceitar qualquer porta. Se não resultar, use outra rede ou um gateway https://"
+	errNobody   = errors.New("ninguém respondeu por esse ID em 5 minutos. Confirme o ID e que o outro Bindnet está atualizado, ligado, com «Encontrar pelo ID pela internet» e a «Internet direta» ligadas. Com NAT simétrico (dados móveis) ou sem UDP não resulta: use um gateway https://")
+	errOtherID  = errors.New("quem respondeu não tem o ID escrito; o pedido foi cancelado")
 	sameNetwork = "os dois saem pelo mesmo endereço público: se estiverem na mesma rede, use antes o IP local e a porta, por exemplo 192.168.1.20:8531"
 )
+
+// Discoverable diz se este Bindnet se deixa encontrar pelo ID na internet, e
+// SetDiscoverable muda-o (Run apanha a mudanca em segundos).
+func (s *Service) Discoverable(ctx context.Context) bool { return byid.Enabled(ctx, s.DB) }
+
+func (s *Service) SetDiscoverable(ctx context.Context, on bool) error {
+	return byid.SetEnabled(ctx, s.DB, on)
+}
 
 // View e o que o painel mostra de um encontro.
 type View struct {
@@ -46,6 +55,7 @@ type View struct {
 type meeting struct {
 	View
 	at     netip.AddrPort
+	byID   string // o ID procurado na DHT; "" num endereco colado
 	terms  model.Terms
 	cancel context.CancelFunc
 	ended  time.Time
@@ -57,48 +67,77 @@ func (m *meeting) end(state, message string) {
 	m.cancel()
 }
 
-// direct e a linha do rasto de uma ligacao pela internet direta.
-func direct(l *link, action string) trace.Event {
-	from := l.conn.Remote()
-	return trace.Event{Channel: "p2p", Action: action, Direction: trace.In, Result: "ok", Object: l.peer.NodeName,
-		DeviceName: l.peer.NodeName, IP: from.Addr().String(), AppVersion: l.peer.Version,
-		Details: map[string]any{"port": int(from.Port()), "phone": l.peer.Phone}}
-}
-
-func opened(l *link) {
-	log.Printf("[backend] ligacao direta com %s em %s", l.peer.NodeName, l.conn.Remote())
-	trace.Report(direct(l, "connected"))
-}
-
-func ready(p model.Pairing, l *link) {
-	log.Printf("[backend] internet direta com %s pronta", p.PeerName)
-	e := direct(l, "linked")
-	e.PairingID = p.ID
-	trace.Report(e)
-}
-
-func closed(l *link) {
-	e := direct(l, "disconnected")
-	e.PairingID = l.id // so a goroutine de tend o escreve, e e ela que fecha
-	e.Details["seconds"] = int64(time.Since(l.since).Seconds())
-	trace.Report(e)
-}
-
-// traced regista o que se entrega por uma ligacao direta, que nao passa pelas
-// rotas do backend. Os GET passam intactos: viram tunel.
-func traced(l *link, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			next.ServeHTTP(w, r)
-			return
+// StartByID procura o Bindnet de id na DHT publica e pede-lhe o emparelhamento.
+func (s *Service) StartByID(ctx context.Context, id string, terms model.Terms) (View, error) {
+	if err := terms.Validate(); err != nil {
+		return View{}, err
+	}
+	s.defaults()
+	if _, err := s.look(ctx); err != nil { // sem internet direta nao ha por onde
+		return View{}, err
+	}
+	searching, cancel := context.WithTimeout(context.Background(), patience)
+	m := &meeting{View: View{ID: model.NewID(), Address: id, State: Seeking}, terms: terms, cancel: cancel, byID: id}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	active := 0
+	for old, one := range s.meetings {
+		switch {
+		case one.State == Seeking && one.byID == id:
+			one.end(Failed, "recomeçada")
+			delete(s.meetings, old)
+		case one.State == Seeking:
+			active++
+		case time.Since(one.ended) > history:
+			delete(s.meetings, old)
 		}
-		said := &status{ResponseWriter: w}
-		next.ServeHTTP(said, r)
-		e := direct(l, "posted")
-		e.Object = r.URL.Path
-		if said.code >= 400 {
-			e.Result = "refused"
+	}
+	if active >= maxMeetings {
+		cancel()
+		return View{}, errTooMany
+	}
+	s.meetings[m.ID] = m
+	go s.searchByID(searching, m)
+	return m.View, nil
+}
+
+func (s *Service) searchByID(ctx context.Context, m *meeting) {
+	met, err := s.finder.Find(ctx, m.byID)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = errNobody
 		}
-		trace.Report(e)
-	})
+		s.change(m, func() { m.end(Failed, err.Error()) })
+		return
+	}
+	s.mu.Lock()
+	wanted := m.State == Seeking
+	m.at = met.Conn.Remote()
+	s.mu.Unlock()
+	if !wanted {
+		met.Conn.Close()
+		return
+	}
+	me, err := s.Identity(ctx)
+	if err != nil {
+		met.Conn.Close()
+		return
+	}
+	// Procurando-se os dois, segue um so pedido (ver joined).
+	s.joined(met.Conn, me.Fingerprint, hello{Hello: met.Peer, Wants: met.Both}, m, met.Dialed)
+}
+
+// expects: quem pede desse IP, ou com o ID procurado, e quem se esperava.
+func (m *meeting) expects(at netip.Addr, fingerprint string) bool {
+	return m.at.Addr() == at || m.byID != "" && m.byID == bindnetid.Of(fingerprint)
+}
+
+// searching: ha uma procura pelo ID; com s.mu.
+func (s *Service) searching() bool {
+	for _, m := range s.meetings {
+		if m.State == Seeking && m.byID != "" {
+			return true
+		}
+	}
+	return false
 }

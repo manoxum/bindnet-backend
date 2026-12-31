@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/behind"
+	"bindnet/backend/internal/pairing/meet/byid"
 	"bindnet/backend/internal/pairing/meet/phones"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/node"
@@ -46,6 +47,8 @@ type Service struct {
 	Issue func(ctx context.Context, address string, extra []string, terms model.Terms) (model.Pairing, error)
 	// Server e o servidor STUN em uso; "" com a internet direta desligada.
 	Server func(context.Context) (string, error)
+	// End cancela um pedido que foi parar a quem nao tem o ID procurado.
+	End func(ctx context.Context, id string) error
 	// Listen abre o socket, se puder na porta port, e Resolve da os enderecos do
 	// servidor. So os testes os mudam.
 	Listen  func(port int) (net.PacketConn, error)
@@ -65,14 +68,7 @@ type Service struct {
 	seeking  map[string]context.CancelFunc // emparelhamentos a voltar a ligar
 	arrivals pace
 	phones   phones.Book
-}
-
-func listen(port int) (net.PacketConn, error) {
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
-	if err != nil && port != 0 {
-		conn, err = net.ListenUDP("udp4", nil)
-	}
-	return conn, err
+	finder   *byid.Finder // procura pelo ID (ver view.go)
 }
 
 // open da o socket, abrindo-o se for preciso, e o servidor em uso.
@@ -107,12 +103,6 @@ func (s *Service) open(ctx context.Context) (*punch.Socket, string, error) {
 	s.socket = socket
 	s.mu.Unlock()
 	return socket, server, nil
-}
-
-func (s *Service) show() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.shown = time.Now()
 }
 
 func (s *Service) look(ctx context.Context) (netip.AddrPort, error) {

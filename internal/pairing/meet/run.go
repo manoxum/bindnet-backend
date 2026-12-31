@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"time"
 
+	"bindnet/backend/internal/pairing/meet/byid"
 	"bindnet/backend/internal/pairing/punch"
 )
 
@@ -18,6 +19,7 @@ func (s *Service) defaults() {
 		if s.Resolve == nil {
 			s.Resolve = punch.Servers
 		}
+		s.finder = s.newFinder()
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.meetings, s.links, s.seeking = map[string]*meeting{}, map[*link]bool{}, map[string]context.CancelFunc{}
@@ -29,11 +31,13 @@ func (s *Service) Run(ctx context.Context) {
 	s.defaults()
 	s.restore(ctx)
 	defer s.stop()
+	defer s.finder.Sync(ctx, false)
 	var asked, refreshed, loaded, poked time.Time
 	for {
 		if time.Since(loaded) > reload {
 			loaded = time.Now()
 			s.loadPhones(ctx)
+			s.finder.Sync(ctx, byid.Enabled(ctx, s.DB))
 		}
 		if s.needed() {
 			if time.Since(asked) > serverAt {
@@ -65,7 +69,7 @@ func (s *Service) Run(ctx context.Context) {
 func (s *Service) needed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return time.Since(s.shown) < shownFor || s.waiting() || len(s.links) > 0 || len(s.kept.Peers) > 0 || s.phones.Showing() || s.phones.Any()
+	return s.finder.On() || time.Since(s.shown) < shownFor || s.waiting() || s.searching() || len(s.links) > 0 || len(s.kept.Peers) > 0 || s.phones.Showing() || s.phones.Any()
 }
 
 // rest fecha o socket, se entretanto ninguem o voltou a querer.
@@ -128,10 +132,11 @@ func (s *Service) listening() bool {
 	return time.Since(s.shown) < shownFor || s.waiting() || s.phones.Showing()
 }
 
-// waiting: alguem espera por um encontro; com s.mu.
+// waiting: alguem espera por um encontro num endereco colado; com s.mu. Procurar pelo ID
+// nao abre a porta a estranhos.
 func (s *Service) waiting() bool {
 	for _, m := range s.meetings {
-		if m.State == Seeking {
+		if m.State == Seeking && m.byID == "" {
 			return true
 		}
 	}

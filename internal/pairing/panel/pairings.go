@@ -7,6 +7,7 @@ import (
 	"bindnet/backend/internal/auth"
 	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/engine"
+	"bindnet/backend/internal/pairing/meet"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 	"bindnet/backend/internal/pairing/respond"
@@ -49,7 +50,12 @@ func registerPairingRoutes(mux *http.ServeMux, admin *auth.Administrator, e *eng
 		var p model.Pairing
 		var err error
 		if id, ok := bindnetid.Parse(input.Address); ok {
-			p, err = issueByID(r.Context(), e, id, input.Terms)
+			var found *meet.View
+			if p, found, err = issueByID(r.Context(), e, id, input.Terms); err == nil && found != nil {
+				record(r, "mesh_meeting_started", found.ID)
+				respond.JSON(w, http.StatusAccepted, map[string]any{"meeting": found})
+				return
+			}
 		} else {
 			p, err = e.Actions.Issue(r.Context(), input.Address, input.Channels, input.Terms)
 		}
