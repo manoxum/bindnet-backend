@@ -42,4 +42,5 @@ func (s *Service) Reap(ctx context.Context) {
 	}
 	s.up = false
 	log.Printf("[backend] %s: parado por falta de uso", s.Name)
+	reportStop(s.Name)
 }

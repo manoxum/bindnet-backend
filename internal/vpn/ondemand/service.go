@@ -57,6 +57,7 @@ func (s *Service) Ensure(ctx context.Context) {
 	}
 	if err := s.Worker.Call(ctx, http.MethodPost, "/containers/"+s.Name+"/start", nil, nil); err != nil {
 		log.Printf("[backend] %s: o worker nao o arrancou: %v", s.Name, err)
+		reportStart(s.Name, false)
 		return
 	}
 	log.Printf("[backend] %s: arrancado a pedido", s.Name)
@@ -66,11 +67,13 @@ func (s *Service) Ensure(ctx context.Context) {
 		select {
 		case <-deadline.Done():
 			log.Printf("[backend] %s: arrancou mas ainda nao responde", s.Name)
+			reportStart(s.Name, false)
 			return
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
 	s.up, s.checked = true, s.clock()
+	reportStart(s.Name, true)
 }
 
 // Running diz se o contentor esta ligado, sem o arrancar nem contar como uso.
