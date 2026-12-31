@@ -113,15 +113,30 @@ func TestAWrongIDGetsNothing(t *testing.T) {
 	}
 }
 
-// Quem pede a procura sabe onde ela parou.
+// Quem pede a procura sabe onde ela parou; enderecos inventados nao sao um anuncio.
 func TestTheSearchSaysHowFarItGot(t *testing.T) {
 	w := newWorld()
+	w.dht.Lie()
 	seeker := w.node(t, rui, "198.51.100.9")
-	said := make(chan string, 16)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	_, _ = seeker.Find(ctx, bindnetid.Of(ana), func(step string) { said <- step })
-	if first, second := <-said, <-said; !strings.Contains(first, "a publicar") || !strings.Contains(second, "ainda não se anunciou") {
-		t.Fatal(first, second)
+	said := []string{}
+	_, _ = seeker.Find(ctx, bindnetid.Of(ana), func(step string) { said = append(said, step) })
+	if len(said) != 2 || !strings.Contains(said[0], "a publicar") || !strings.Contains(said[1], "ainda não se anunciou") {
+		t.Fatal(said)
+	}
+}
+
+// Os inventados tambem nao tapam o lugar do verdadeiro.
+func TestFindsAmongInventedAddresses(t *testing.T) {
+	w := newWorld()
+	w.dht.Lie()
+	target, seeker := w.node(t, ana, "203.0.113.7"), w.node(t, rui, "198.51.100.9")
+	target.Sync(context.Background(), true)
+	time.Sleep(2 * time.Second) // batendo aos inventados, os lugares esgotavam-se aqui
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if met, err := seeker.Find(ctx, bindnetid.Of(ana), quiet); err != nil || met.Peer.Fingerprint != ana {
+		t.Fatal(met.Peer, err)
 	}
 }

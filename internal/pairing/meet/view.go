@@ -7,7 +7,6 @@ import (
 	"net/netip"
 	"time"
 
-	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/meet/byid"
 	"bindnet/backend/internal/pairing/model"
 )
@@ -28,7 +27,7 @@ var (
 	errTooMany  = errors.New("já anda à procura de outros Bindnets; espere ou cancele")
 	errSilence  = "o outro Bindnet não respondeu em 5 minutos. Confirme que ele está atualizado, com a página do endereço P2P aberta, e que colou lá o endereço deste. Para tentar de novo, cancele nos dois, espere um minuto, copie outra vez os endereços (mudam de vez em quando) e comece pelo que corre em Docker"
 	symmetric   = "a rede deste computador usa outra porta para cada destino (NAT simétrico, comum em dados móveis): o outro lado só o consegue encontrar se a rede dele aceitar qualquer porta. Se não resultar, use outra rede ou um gateway https://"
-	errNobody   = errors.New("não se ligou a esse ID em 5 minutos; se a rede não deixar, use um gateway https://.")
+	errNobody   = errors.New("não se ligou a esse ID em 5 minutos. Há redes que não deixam ligar diretamente (sobretudo dados móveis e operadoras que partilham o IP entre clientes): ligue um dos dois a outra rede, ou use um gateway https://.")
 	errOtherID  = errors.New("quem respondeu não tem o ID escrito; o pedido foi cancelado")
 	sameNetwork = "os dois saem pelo mesmo endereço público: se estiverem na mesma rede, use antes o IP local e a porta, por exemplo 192.168.1.20:8531"
 )
@@ -59,7 +58,9 @@ type meeting struct {
 	byID   string // o ID procurado na DHT; "" num endereco colado
 	terms  model.Terms
 	cancel context.CancelFunc
-	ended  time.Time
+	// symmetric: o NAT deste computador da outra porta a cada destino.
+	symmetric bool
+	ended     time.Time
 }
 
 // end acaba a procura; com s.mu.
@@ -99,7 +100,7 @@ func (s *Service) StartByID(ctx context.Context, id string, terms model.Terms) (
 	}
 	s.meetings[m.ID] = m
 	go s.searchByID(searching, m)
-	go s.logNAT(searching)
+	go s.checkNAT(searching, m)
 	return m.View, nil
 }
 
@@ -109,7 +110,10 @@ func (s *Service) searchByID(ctx context.Context, m *meeting) {
 		s.change(m, func() {
 			text := err.Error()
 			if errors.Is(err, context.DeadlineExceeded) {
-				text = errNobody.Error() + " Último passo: " + m.Message
+				text = errNobody.Error() + " Último passo: " + m.Message + "."
+				if m.symmetric {
+					text += " Além disso, " + symmetric + "."
+				}
 				log.Printf("[backend] pelo ID: 5 minutos sem resultado; último passo: %s", m.Message)
 			}
 			m.end(Failed, text)
@@ -131,11 +135,6 @@ func (s *Service) searchByID(ctx context.Context, m *meeting) {
 	}
 	// Procurando-se os dois, segue um so pedido (ver joined).
 	s.joined(met.Conn, me.Fingerprint, hello{Hello: met.Peer, Wants: met.Both}, m, met.Dialed)
-}
-
-// expects: quem pede desse IP, ou com o ID procurado, e quem se esperava.
-func (m *meeting) expects(at netip.Addr, fingerprint string) bool {
-	return m.at.Addr() == at || m.byID != "" && m.byID == bindnetid.Of(fingerprint)
 }
 
 // searching: ha uma procura pelo ID; com s.mu.

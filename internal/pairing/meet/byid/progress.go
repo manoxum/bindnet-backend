@@ -17,6 +17,7 @@ const (
 	unannounced
 	trying
 	silent
+	sameHouse
 	otherPort
 	oneWay
 	punched
@@ -27,7 +28,8 @@ var steps = map[step]string{
 	starting:    "a publicar o pedido na rede pública",
 	unannounced: "o outro ainda não se anunciou: confirme o ID e que lá estão ligados a «Internet direta» e «Encontrar pelo ID pela internet»",
 	trying:      "há endereços anunciados para esse ID; a tentar ligar",
-	silent:      "há endereços anunciados, mas nenhum respondeu: o outro pode estar desligado, ou uma das redes não deixa ligar diretamente",
+	silent:      "o outro anunciou-se há menos de meia hora, mas não respondeu: pode ter sido desligado, ou uma das redes não deixa ligar diretamente",
+	sameHouse:   "o outro sai para a internet pelo mesmo endereço público que este: se estão na mesma rede, use o IP local dele, por exemplo 192.168.1.20:8531",
 	otherPort:   "o outro lado responde por outra porta a cada destino (NAT simétrico): a rede dele não deixa ligar diretamente",
 	oneWay:      "encontrado, mas a rede não deixa ligar diretamente: as mensagens só passam num sentido",
 	punched:     "encontrado e ligado; a confirmar o ID",

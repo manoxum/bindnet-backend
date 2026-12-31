@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"time"
 
+	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 )
@@ -140,4 +141,9 @@ func (s *Service) show() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.shown = time.Now()
+}
+
+// expects: quem pede desse IP, ou com o ID procurado, e quem se esperava.
+func (m *meeting) expects(at netip.Addr, fingerprint string) bool {
+	return m.at.Addr() == at || m.byID != "" && m.byID == bindnetid.Of(fingerprint)
 }

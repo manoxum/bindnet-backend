@@ -136,6 +136,9 @@ func (f *Finder) chase(ctx context.Context, socket Seeker, own netip.AddrPort, p
 			f.mu.Unlock()
 			if !taken && ctx.Err() == nil {
 				to, why := failed(err)
+				if to == silent && at.Addr() == own.Addr() { // poucos routers devolvem para dentro
+					to = sameHouse
+				}
 				trace("furo expirou com %s: %s", masked(at), why)
 				f.reach(owner, to)
 			}

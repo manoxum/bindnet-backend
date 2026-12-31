@@ -16,7 +16,7 @@ func (c *Client) announce(ctx context.Context, known map[netip.AddrPort]*found, 
 	}
 	slices.SortFunc(list, nearest)
 	done := make(chan error)
-	list = list[:min(len(list), closest)]
+	list = list[:min(len(list), spread)]
 	for _, f := range list {
 		go func() {
 			// implied_port 0: vale a porta que se diz, a do socket do punch.

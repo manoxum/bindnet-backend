@@ -27,6 +27,23 @@ func TestOneAnnouncesAndTheOtherFindsIt(t *testing.T) {
 	}
 }
 
+// Os mais proximos da chave aceitam o anuncio e nao o guardam: ha de ficar noutros.
+func TestAnnouncesPastNodesThatForget(t *testing.T) {
+	world, key := dhttest.New(), dht.Hash{1, 2, 3}
+	world.Forget(key, 12)
+	a := dht.New(world.Listen(netip.MustParseAddrPort("203.0.113.7:1111")))
+	b := dht.New(world.Listen(netip.MustParseAddrPort("198.51.100.9:2222")))
+	defer a.Close()
+	defer b.Close()
+	if _, err := a.Lookup(context.Background(), world.Bootstrap(), key, 40001); err != nil {
+		t.Fatal(err)
+	}
+	at := netip.MustParseAddrPort("203.0.113.7:40001")
+	if r, err := b.Lookup(context.Background(), world.Bootstrap(), key, 0); err != nil || r.Votes[at] < 2 {
+		t.Fatal(r, err)
+	}
+}
+
 func TestBadAddressesFromStrangersAreDropped(t *testing.T) {
 	world, key := dhttest.New(), dht.Hash{9}
 	for _, bad := range []string{"127.0.0.1:5000", "192.168.1.1:5000", "10.0.0.1:5000", "100.64.0.1:5000", "224.0.0.1:5000", "0.1.2.3:5000", "203.0.113.5:53"} {

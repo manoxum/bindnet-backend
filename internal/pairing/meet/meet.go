@@ -106,12 +106,13 @@ func (s *Service) open(ctx context.Context) (*punch.Socket, string, error) {
 	return socket, server, nil
 }
 
-// logNAT diz no diario se o NAT deste computador e simetrico.
-func (s *Service) logNAT(ctx context.Context) {
+// checkNAT ve se o NAT deste computador e simetrico, para o diario e para quem procura.
+func (s *Service) checkNAT(ctx context.Context, m *meeting) {
 	if socket, server, err := s.open(ctx); err != nil {
 		return
 	} else if servers, err := s.Resolve(ctx, server); err == nil && socket.Changes(ctx, servers) {
 		log.Print("[backend] pelo ID: este computador tem NAT simétrico (outra porta a cada destino)")
+		s.change(m, func() { m.symmetric = true })
 	}
 }
 

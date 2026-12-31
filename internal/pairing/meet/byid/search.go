@@ -95,6 +95,7 @@ func (f *Finder) Find(ctx context.Context, id string, report func(string)) (Met,
 func (f *Finder) hunt(s *search, failed chan<- error) {
 	presence, knocks := keys(s.id)
 	var log changes
+	var seen dht.Sightings
 	for {
 		socket, own, err := f.Punch(s.ctx)
 		if err == nil {
@@ -109,11 +110,12 @@ func (f *Finder) hunt(s *search, failed chan<- error) {
 		if err == nil {
 			result, lost := f.lookup(s.ctx, presence, 0)
 			if err = lost; err == nil {
-				log.trace("presenca", "li %d candidatos para o ID procurado", len(result.Peers))
-				if len(result.Peers) == 0 {
+				sure := seen.Sure(result, time.Now())
+				log.trace("presenca", "li %d endereços para o ID procurado, %d confirmados", len(result.Peers), len(sure))
+				if len(sure) == 0 {
 					f.reach(s, unannounced)
 				}
-				f.chase(s.ctx, socket, own, result.Peers, s)
+				f.chase(s.ctx, socket, own, sure, s)
 			}
 		}
 		if err != nil && s.ctx.Err() == nil {

@@ -1,19 +1,21 @@
 package dht
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"net/netip"
-	"slices"
 )
 
 const (
-	alpha      = 4
-	maxQueries = 48
-	closest    = 8
-	maxPeers   = 32
-	maxKnown   = 128
+	alpha      = 8
+	maxQueries = 96
+	// closest e spread: na rede real, dos 8 mais proximos que aceitam um anuncio muitos nao
+	// o guardam (medido: 0 a 3 guardavam, e uma chave em cada quatro ficava sem nenhuma
+	// copia). Anuncia-se a mais nos do que o BEP 5 pede, e le-se ate mais longe.
+	closest  = 16
+	spread   = 24
+	maxPeers = 32
+	maxKnown = 128
 )
 
 // ErrNoNetwork: nenhum no respondeu.
@@ -27,6 +29,12 @@ type found struct {
 	distance    Hash
 }
 
+// vote e quem disse um endereco: varias portas do mesmo computador valem um so.
+type vote struct {
+	by netip.Addr
+	at netip.AddrPort
+}
+
 type answer struct {
 	of  *found
 	r   reply
@@ -36,9 +44,10 @@ type answer struct {
 // Result e o que se soube de uma volta pela DHT.
 type Result struct {
 	Peers    []netip.AddrPort
-	Answered int        // nos que responderam
-	Accepted int        // nos que aceitaram o anuncio
-	Seen     netip.Addr // o IP por que a DHT nos ve, se o disser
+	Votes    map[netip.AddrPort]int // por quantos computadores diferentes cada um foi dito
+	Answered int                    // nos que responderam
+	Accepted int                    // nos que aceitaram o anuncio
+	Seen     netip.Addr             // o IP por que a DHT nos ve, se o disser
 }
 
 // Lookup procura quem se anunciou sob key, partindo dos nos de bootstrap. Com port,
@@ -48,7 +57,7 @@ func (c *Client) Lookup(ctx context.Context, bootstrap []netip.AddrPort, key Has
 	for _, at := range bootstrap {
 		known[at] = &found{node: node{at: at}, boot: true}
 	}
-	result, seen := Result{Peers: []netip.AddrPort{}}, map[netip.AddrPort]bool{}
+	result, votes := Result{Peers: []netip.AddrPort{}, Votes: map[netip.AddrPort]int{}}, map[vote]bool{}
 	answers, flying, sent := make(chan answer), 0, 0
 	for {
 		for ; flying < alpha && sent < maxQueries && ctx.Err() == nil; flying, sent = flying+1, sent+1 {
@@ -80,14 +89,16 @@ func (c *Client) Lookup(ctx context.Context, bootstrap []netip.AddrPort, key Has
 		}
 		a.of.answered, a.of.token, a.of.distance = true, a.r.token, distance(a.r.id, key)
 		for _, at := range a.r.peers {
-			if !seen[at] && len(result.Peers) < maxPeers {
-				seen[at], result.Peers = true, append(result.Peers, at)
+			if result.Votes[at] == 0 && len(result.Peers) >= maxPeers || votes[vote{a.of.at.Addr(), at}] {
+				continue
+			}
+			votes[vote{a.of.at.Addr(), at}] = true
+			if result.Votes[at]++; result.Votes[at] == 1 {
+				result.Peers = append(result.Peers, at)
 			}
 		}
 		for _, n := range a.r.nodes {
-			if known[n.at] == nil && len(known) < maxKnown {
-				known[n.at] = &found{node: n, distance: distance(n.id, key)}
-			}
+			learn(known, n, key)
 		}
 	}
 	if result.Answered == 0 {
@@ -97,41 +108,4 @@ func (c *Client) Lookup(ctx context.Context, bootstrap []netip.AddrPort, key Has
 		result.Accepted = c.announce(ctx, known, key, port)
 	}
 	return result, ctx.Err()
-}
-
-func distance(a, b Hash) (d Hash) {
-	for i := range d {
-		d[i] = a[i] ^ b[i]
-	}
-	return d
-}
-
-func nearest(a, b *found) int { return bytes.Compare(a.distance[:], b.distance[:]) }
-
-// pick da o proximo a perguntar: os de entrada primeiro, depois os mais chegados; nil
-// quando os mais chegados ja foram todos perguntados.
-func pick(known map[netip.AddrPort]*found) *found {
-	list := []*found{}
-	for _, f := range known {
-		if f.boot && !f.asked {
-			return f
-		}
-		if !f.boot {
-			list = append(list, f)
-		}
-	}
-	slices.SortFunc(list, nearest)
-	live := 0
-	for _, f := range list {
-		if !f.asked {
-			return f
-		}
-		if f.answered {
-			live++
-		}
-		if live == closest {
-			break
-		}
-	}
-	return nil
 }

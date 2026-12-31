@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/bindnetid"
+	"bindnet/backend/internal/pairing/dht"
 	"bindnet/backend/internal/pairing/punch"
 )
 
@@ -14,6 +15,7 @@ func (f *Finder) watch(ctx context.Context) {
 	var announced time.Time
 	var said netip.AddrPort
 	var log changes
+	var seen dht.Sightings
 	for {
 		me, err := f.Me(ctx)
 		socket, own, lost := f.Punch(ctx)
@@ -35,8 +37,9 @@ func (f *Finder) watch(ctx context.Context) {
 				}
 			}
 			result, err := f.lookup(ctx, knocks, 0)
-			log.trace("batidas", "li %d candidatos a procurar-me (%v)", len(result.Peers), err)
-			f.chase(ctx, socket, own, result.Peers, nil)
+			sure := seen.Sure(result, time.Now())
+			log.trace("batidas", "li %d endereços a procurar-me, %d confirmados (%v)", len(result.Peers), len(sure), err)
+			f.chase(ctx, socket, own, sure, nil)
 		}
 		select {
 		case <-ctx.Done():

@@ -19,11 +19,13 @@ type Network struct {
 	nodes   map[netip.AddrPort]dht.Hash
 	stored  map[netip.AddrPort]map[dht.Hash][]netip.AddrPort
 	clients map[netip.AddrPort]*conn
+	liar    netip.AddrPort // ver liars.go
+	forgets map[netip.AddrPort]bool
 }
 
 // New faz uma DHT com os seus nos.
 func New() *Network {
-	n := &Network{nodes: map[netip.AddrPort]dht.Hash{}, stored: map[netip.AddrPort]map[dht.Hash][]netip.AddrPort{}, clients: map[netip.AddrPort]*conn{}}
+	n := &Network{nodes: map[netip.AddrPort]dht.Hash{}, stored: map[netip.AddrPort]map[dht.Hash][]netip.AddrPort{}, clients: map[netip.AddrPort]*conn{}, forgets: map[netip.AddrPort]bool{}}
 	for i := range size {
 		at := netip.AddrPortFrom(netip.AddrFrom4([4]byte{192, 0, 2, byte(i + 1)}), 6881)
 		n.nodes[at], n.stored[at] = sha1.Sum([]byte{byte(i)}), map[dht.Hash][]netip.AddrPort{}
@@ -90,7 +92,7 @@ func (n *Network) answer(from, to netip.AddrPort, packet []byte) []byte {
 				peer = netip.AddrPort{}
 			}
 		}
-		if peer.IsValid() {
+		if peer.IsValid() && !n.forgets[to] {
 			n.stored[to][key] = append(n.stored[to][key], peer)
 		}
 	default:
@@ -105,6 +107,9 @@ func (n *Network) answer(from, to netip.AddrPort, packet []byte) []byte {
 			values := []any{}
 			for _, p := range n.stored[to][key] {
 				values = append(values, pack(p))
+			}
+			if to == n.liar {
+				values = append(values, invented())
 			}
 			body["token"], body["values"] = "t"+from.Addr().String(), values
 		}
