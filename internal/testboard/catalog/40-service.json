@@ -19,7 +19,7 @@
   {"id": "wake-unlock-nodes", "title": "Acender e desbloquear computadores Linux, Windows e Mac", "status": "todo", "howTo": "Depois do telefone."},
   {"id": "build-faster", "title": "Geração dos instaladores mais rápida", "status": "done", "howTo": "Comparar o tempo de gerar os instaladores."},
   {"id": "tray-stays-open", "title": "Menu do ícone que não se fecha sozinho", "status": "done", "howTo": "No Windows, abrir o menu do ícone e deixá-lo aberto mais de 30 s, também dentro de um submenu: não se fecha nem muda. Depois de fechar, mostra os pedidos e os computadores atuais."},
-  {"id": "hotspot-native-clients", "title": "Clientes do hotspot na janela do programa, com «Desligar» sem bloquear", "status": "done", "howTo": "Com um aparelho no hotspot, abrir Hotspot na janela do Linux. «Desligar»: sai da rede e consegue voltar a entrar, sem ficar nos bloqueados. Experimentar também cortar e repor a internet, o perfil, o nome, bloquear, desbloquear e o código QR."},
+  {"id": "hotspot-native-clients", "title": "Clientes do hotspot na janela do programa, com «Desligar» sem bloquear", "status": "done", "howTo": "Com um aparelho no hotspot, abrir Hotspot na janela do Linux e na do Windows. «Desligar»: sai da rede e consegue voltar a entrar, sem ficar nos bloqueados. Experimentar também cortar e repor a internet, o perfil, o nome, bloquear, desbloquear e o código QR."},
   {"id": "windows-window-modes", "title": "Janela do Windows em três modos: rápido, compacto e completo", "status": "done", "howTo": "No Windows, carregar no ícone e mudar de modo no cimo da janela. O rápido fica junto ao relógio e fecha ao carregar fora. Abrir um nó, um ficheiro recebido e uma pasta."}
  ]
 }
