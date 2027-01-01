@@ -27,7 +27,7 @@ func (s *Service) ResetAttempts(ctx context.Context, id string) (Node, error) {
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()
-	if _, err := s.db.ExecContext(ctx, `UPDATE mesh_remote_password SET failures = 0, locked_until = NULL WHERE pairing_id = $1::uuid`, id); err != nil {
+	if err := s.users.ResetAttempts(ctx, id); err != nil {
 		return Node{}, err
 	}
 	s.wake()

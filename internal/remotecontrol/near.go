@@ -5,8 +5,6 @@ package remotecontrol
 
 import (
 	"context"
-	"database/sql"
-	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -90,18 +88,18 @@ func (h restoreHost) Near(r *http.Request, p pairing.Pairing) bool {
 func (h restoreHost) Tunnelled(r *http.Request) bool { return h.pairings.Tunnelled(r) }
 
 func (h restoreHost) Secret(ctx context.Context, id string) (has, locked bool, err error) {
-	var until sql.NullTime
-	err = h.s.db.QueryRowContext(ctx, `SELECT locked_until FROM mesh_remote_password WHERE pairing_id = $1::uuid`, id).Scan(&until)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, false, nil
-	}
-	return err == nil, until.Valid && time.Now().Before(until.Time), err
+	all, err := h.s.passwords(ctx)
+	one, has := all[id]
+	return has, one.locked != nil, err
 }
 
 // Check e a verificacao de sempre, com as mesmas tentativas erradas e o mesmo bloqueio. So se
 // chega aqui ao alcance; o PIN so vale quando a propria ligacao o mostra.
 func (h restoreHost) Check(ctx context.Context, p pairing.Pairing, subject, proof string, pin bool) error {
-	_, _, err := h.s.checkPassword(ctx, p, message{GrantID: subject, Proof: proof, near: pin})
+	u, _, err := h.s.checkPassword(ctx, p, message{GrantID: subject, Proof: proof, near: pin})
+	if err == nil {
+		err = h.s.covers(ctx, u.Rights, p.ID)
+	}
 	return err
 }
 

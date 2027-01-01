@@ -71,7 +71,7 @@ func TestCentralPassword(t *testing.T) {
 	if err != nil || len(all) != 1 || all[0].Name != "equipa 2" {
 		t.Fatal(all, err)
 	}
-	if err := b.DeletePassword(ctx, saved.ID); err != nil {
+	if err := b.DeleteUser(ctx, saved.ID); err != nil {
 		t.Fatal(err)
 	}
 	if node(t, b).Password {

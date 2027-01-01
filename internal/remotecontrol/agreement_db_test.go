@@ -16,6 +16,7 @@ import (
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/remotecontrol/proof"
 	"bindnet/backend/internal/remotecontrol/sound"
+	"bindnet/backend/internal/remotecontrol/users"
 )
 
 const pairID = "11111111-2222-4333-8444-555555555555"
@@ -91,7 +92,7 @@ func pair(t *testing.T) (a, b *Service, pa, pb *fakePeers) {
 		t.Fatal(err)
 	}
 	for _, f := range []*fakePeers{pa, pb} {
-		if _, err := f.db.Exec(`DELETE FROM mesh_session_media`); err != nil {
+		if _, err := f.db.Exec(`DELETE FROM mesh_session_media; DELETE FROM panel_config WHERE key = 'remote_standard_agreement'`); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -244,7 +245,7 @@ func TestPasswordGivesControlWithoutAsking(t *testing.T) {
 	}
 
 	// Depois de muitos erros nem a senha certa passa, por um tempo.
-	for range maxFailures {
+	for range users.MaxFailures {
 		_, _ = a.Request(ctx, pairID, terms, "senha-errada")
 	}
 	if _, err := a.Request(ctx, pairID, terms, "senha-certa-1"); err == nil {

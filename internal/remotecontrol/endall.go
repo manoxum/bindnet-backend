@@ -19,25 +19,24 @@ import (
 type EndedAll struct {
 	Sessions int `json:"sessions"`
 	Requests int `json:"requests"`
-	// Passwords: nos que deixaram de ter senha para controlar este computador.
+	// Passwords: utilizadores remotos que ficaram suspensos.
 	Passwords int      `json:"passwords"`
 	Nodes     []string `json:"nodes"`
 }
 
 // EndAll encerra os acordos de controle e de ecra externo, cancela os pedidos e
-// desliga as senhas dos nos e a camara e o micro dos celulares (com uma, o outro voltava a entrar sem ninguem aceitar).
+// suspende os utilizadores remotos e a camara e o micro dos celulares (com uma, o outro voltava a entrar sem ninguem aceitar).
 // Uma falha num no nao poupa os outros.
 func (s *Service) EndAll(ctx context.Context) (EndedAll, error) {
 	out := EndedAll{Nodes: []string{}}
 	// Os dois: um pedido com senha a meio, de qualquer tipo, tem de dar por ela apagada.
 	s.saving.Lock()
 	s.display.saving.Lock()
-	result, failure := s.db.ExecContext(ctx, `DELETE FROM mesh_remote_password`)
+	suspended, failure := s.users.SuspendAll(ctx)
 	s.display.saving.Unlock()
 	s.saving.Unlock()
 	if failure == nil {
-		count, _ := result.RowsAffected()
-		out.Passwords = int(count)
+		out.Passwords = suspended
 	}
 	// Um pedido com senha ja conferido pode ainda estar a gravar: ve-se de novo.
 	for range 3 {

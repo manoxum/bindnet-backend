@@ -16,6 +16,7 @@ import (
 	"bindnet/backend/internal/remotecontrol/restore"
 	"bindnet/backend/internal/remotecontrol/resume"
 	"bindnet/backend/internal/remotecontrol/stun"
+	"bindnet/backend/internal/remotecontrol/users"
 )
 
 // Peers e o que se usa dos emparelhamentos.
@@ -46,6 +47,8 @@ type Service struct {
 
 	db    *sql.DB
 	peers Peers
+	// users sao os utilizadores remotos; a mesma lista nos dois tipos de sessao.
+	users *users.Store
 
 	// guard conta uma senha errada de cada vez; e o mesmo nos dois tipos de sessao.
 	guard *sync.Mutex
@@ -58,15 +61,15 @@ type Service struct {
 	// screenPins: «Projetar neste monitor» (BindScreen), só do lado do controle.
 	screenPins map[string]screenPin
 	uses       map[string]use // so para os acordos de uma sessao
-	proofs  map[string]offered
-	debugs  debugAsks
-	status  json.RawMessage
-	seenAt  time.Time
-	bridges agentlink.Bridges // ligacoes pelo gateway abertas agora
+	proofs     map[string]offered
+	debugs     debugAsks
+	status     json.RawMessage
+	seenAt     time.Time
+	bridges    agentlink.Bridges // ligacoes pelo gateway abertas agora
 }
 
 func newKind(kind Kind, db *sql.DB, peers Peers) *Service {
-	return &Service{kind: kind, db: db, peers: peers, changed: make(chan struct{}), views: map[string]int{}, screenPins: map[string]screenPin{}, uses: map[string]use{},
+	return &Service{kind: kind, db: db, peers: peers, users: users.New(db), changed: make(chan struct{}), views: map[string]int{}, screenPins: map[string]screenPin{}, uses: map[string]use{},
 		guard: &sync.Mutex{}, proofs: map[string]offered{}}
 }
 
@@ -190,7 +193,7 @@ func (s *Service) Nodes(ctx context.Context) ([]Node, error) {
 	}
 	secrets := map[string]nodePassword{}
 	if s.kind == Control {
-		secrets, err = passwords(ctx, s.db)
+		secrets, err = s.passwords(ctx)
 	}
 	for now, i := time.Now(), 0; i < len(entries); i++ {
 		if entries[i].pairing.Live(now) {

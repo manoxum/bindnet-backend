@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"bindnet/backend/internal/remotecontrol/users"
 )
 
 func TestTheOwnerResetsTheAttemptsOfABlockedNode(t *testing.T) {
@@ -13,7 +15,7 @@ func TestTheOwnerResetsTheAttemptsOfABlockedNode(t *testing.T) {
 	if _, err := b.SetPassword(ctx, pairID, "senha-certa-1", false); err != nil {
 		t.Fatal(err)
 	}
-	for range maxFailures {
+	for range users.MaxFailures {
 		_, _ = a.Request(ctx, pairID, terms, "senha-errada")
 		_, _ = a.End(ctx, pairID)
 	}
@@ -45,10 +47,10 @@ func TestAPINFromFarIsNotCounted(t *testing.T) {
 	if _, err := b.SetPassword(ctx, pairID, "senha-certa-1", false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.db.ExecContext(ctx, `UPDATE mesh_remote_password SET pin_key = 'ab' WHERE pairing_id = $1::uuid`, pairID); err != nil {
+	if _, err := b.db.ExecContext(ctx, `UPDATE mesh_remote_user_node SET pin_key = 'ab' WHERE pairing_id = $1::uuid`, pairID); err != nil {
 		t.Fatal(err)
 	}
-	for range maxFailures + 1 {
+	for range users.MaxFailures + 1 {
 		if _, err := a.Request(ctx, pairID, Terms{Mode: ModeSend, Minutes: 60}, "482913"); err == nil {
 			t.Fatal("o PIN abriu de longe")
 		}

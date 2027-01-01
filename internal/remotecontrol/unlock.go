@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/remotecontrol/users"
 )
 
 // live e o emparelhamento com uma sessao de pe e a chave do acordo que o agente usa.
@@ -30,7 +31,11 @@ func (h restoreHost) Unlock(ctx context.Context, id, entry, proof string, near b
 	p, grant, err := h.live(ctx, id)
 	if err == nil {
 		p.SharedKey = controlKey(p.SharedKey, grant)
-		_, _, err = h.s.checkPassword(ctx, p, message{GrantID: entry, Proof: proof, near: near})
+		var u users.User
+		u, _, err = h.s.checkPassword(ctx, p, message{GrantID: entry, Proof: proof, near: near})
+		if err == nil {
+			err = h.s.covers(ctx, u.Rights, id)
+		}
 	}
 	if err != nil {
 		return statusOf(err), err

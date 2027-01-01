@@ -7,6 +7,7 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/remotecontrol/proof"
+	"bindnet/backend/internal/remotecontrol/users"
 )
 
 func TestPasswordOpensTheExternalDisplayToo(t *testing.T) {
@@ -33,7 +34,7 @@ func TestPasswordOpensTheExternalDisplayToo(t *testing.T) {
 		t.Fatal("projetar nao da o controle")
 	}
 	// Os erros contam-se em conjunto: mudar de sessao nao da mais tentativas.
-	for i := range maxFailures {
+	for i := range users.MaxFailures {
 		s := []*Service{a, a.Displays()}[i%2]
 		_, _ = s.End(ctx, pairID)
 		_, _ = s.Request(ctx, pairID, project, "senha-errada")

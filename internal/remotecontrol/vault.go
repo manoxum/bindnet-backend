@@ -1,33 +1,28 @@
 package remotecontrol
 
-// Senhas centrais: criam-se a parte e ligam-se a um ou varios nos. Cada ligacao
-// grava a chave derivada daquele no (a mesma conta de sempre, por isso quem pede
-// nao muda). Para ligar mais nos depois, guarda-se a senha; a API nunca a devolve.
+// As rotas das senhas de antes, para os programas que ainda nao conhecem os utilizadores remotos: sao os mesmos.
 
 import (
 	"context"
-	"database/sql"
-	"encoding/hex"
 	"errors"
-	"slices"
-	"strings"
+	"net/http"
 	"time"
-	"unicode/utf8"
 
-	"bindnet/backend/internal/pairing"
-	"bindnet/backend/internal/remotecontrol/proof"
-	"bindnet/backend/internal/strength"
+	"bindnet/backend/internal/audit"
+	"bindnet/backend/internal/auth"
+	"bindnet/backend/internal/permissions"
+	"bindnet/backend/internal/remotecontrol/users"
+	"bindnet/backend/internal/remotecontrol/users/agreement"
 )
 
-// AccessPassword e uma senha central, sem o segredo.
+// AccessPassword e um utilizador visto como uma senha central.
 type AccessPassword struct {
-	ID     string   `json:"id"`
-	Name   string   `json:"name"`
-	Screen bool     `json:"screen"`
-	Nodes  []string `json:"nodes"`
-	// O que tem: um PIN, uma senha, ou os dois.
-	HasPIN      bool `json:"hasPin"`
-	HasPassword bool `json:"hasPassword"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Screen      bool     `json:"screen"`
+	Nodes       []string `json:"nodes"` // de onde entra agora; nenhum se estiver suspenso
+	HasPIN      bool     `json:"hasPin"`
+	HasPassword bool     `json:"hasPassword"`
 }
 
 // PasswordInput cria ou altera uma senha; Password e PIN vazios mantem os atuais.
@@ -39,118 +34,117 @@ type PasswordInput struct {
 	Nodes    []string `json:"nodes"`
 }
 
-// ListPasswords lista as senhas com os nos ligados a cada uma.
-func (s *Service) ListPasswords(ctx context.Context) ([]AccessPassword, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT a.id::text, a.name, a.screen, a.pin <> '', a.secret <> '',
-		COALESCE(string_agg(l.pairing_id::text, ','), '') FROM mesh_access_password a
-		LEFT JOIN mesh_remote_password l ON l.password_id = a.id GROUP BY a.id ORDER BY a.name`)
-	all := []AccessPassword{}
-	if err != nil {
-		return all, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p AccessPassword
-		var nodes string
-		if err := rows.Scan(&p.ID, &p.Name, &p.Screen, &p.HasPIN, &p.HasPassword, &nodes); err != nil {
-			return all, err
-		}
-		p.Nodes = []string{}
-		if nodes != "" {
-			p.Nodes = strings.Split(nodes, ",")
-		}
-		all = append(all, p)
-	}
-	return all, rows.Err()
-}
-
-// SavePassword cria (id vazio) ou altera uma senha e refaz as suas ligacoes.
-func (s *Service) SavePassword(ctx context.Context, id string, in PasswordInput) (AccessPassword, error) {
-	out := AccessPassword{Name: strings.TrimSpace(in.Name), Screen: in.Screen, Nodes: []string{}}
-	if out.Name == "" || utf8.RuneCountInString(out.Name) > 60 {
-		return out, errors.New("dê um nome à senha (até 60 caracteres)")
-	}
-	switch {
-	case id == "" && in.Password == "" && in.PIN == "":
-		return out, errors.New("escreva um PIN, uma senha, ou os dois")
-	case in.Password != "" && strength.Password(in.Password) != nil:
-		return out, strength.Password(in.Password)
-	case in.PIN != "" && strength.PIN(in.PIN) != nil:
-		return out, strength.PIN(in.PIN)
-	}
-	entries, err := s.load(ctx)
-	if err != nil {
-		return out, err
-	}
-	linked, err := passwords(ctx, s.db)
-	if err != nil {
-		return out, err
-	}
-	for _, node := range in.Nodes {
-		if !slices.ContainsFunc(entries, func(e entry) bool { return e.pairing.ID == node }) {
-			return out, pairing.ErrNotFound
-		}
-		waiting := slices.ContainsFunc(entries, func(e entry) bool { return e.pairing.ID == node && !e.pairing.Live(time.Now()) })
-		if waiting && (id == "" || linked[node].id != id) {
-			return out, errNotTrusted
-		}
-		if !slices.Contains(out.Nodes, node) {
+func (s *Service) asPassword(ctx context.Context, u users.User) (AccessPassword, error) {
+	out := AccessPassword{ID: u.ID, Name: u.Name, Screen: u.Rights.Screen, Nodes: []string{}, HasPIN: u.HasPIN, HasPassword: u.HasPassword}
+	live, err := s.live(ctx)
+	for node := range live {
+		if u.Enters(node) {
 			out.Nodes = append(out.Nodes, node)
 		}
 	}
-	s.saving.Lock()
-	defer s.saving.Unlock()
-	tx, err := s.db.BeginTx(ctx, nil)
+	return out, err
+}
+
+// ListPasswords lista as senhas com os nos de onde cada uma entra.
+func (s *Service) ListPasswords(ctx context.Context) ([]AccessPassword, error) {
+	everyone, err := s.users.List(ctx)
+	all := []AccessPassword{}
+	for _, u := range everyone {
+		one, err := s.asPassword(ctx, u)
+		if err != nil {
+			return all, err
+		}
+		all = append(all, one)
+	}
+	return all, err
+}
+
+// SavePassword cria (id vazio) ou altera. O que esta vista nao mostra do utilizador fica como estava.
+func (s *Service) SavePassword(ctx context.Context, id string, in PasswordInput) (AccessPassword, error) {
+	if id == "" && in.Password == "" && in.PIN == "" {
+		return AccessPassword{}, errors.New("escreva um PIN, uma senha, ou os dois")
+	}
+	before, found, err := s.users.Find(ctx, id)
 	if err != nil {
-		return out, err
+		return AccessPassword{}, err
 	}
-	defer func() { _ = tx.Rollback() }()
-	secret, pin := in.Password, in.PIN
-	if id == "" {
-		err = tx.QueryRowContext(ctx, `INSERT INTO mesh_access_password (name, secret, screen, pin) VALUES ($1, $2, $3, $4)
-			RETURNING id::text`, out.Name, secret, out.Screen, pin).Scan(&out.ID)
-	} else {
-		err = tx.QueryRowContext(ctx, `UPDATE mesh_access_password SET name = $2, screen = $3,
-			secret = COALESCE(NULLIF($4, ''), secret), pin = COALESCE(NULLIF($5, ''), pin) WHERE id::text = $1 RETURNING id::text, secret, pin`,
-			id, out.Name, out.Screen, secret, pin).Scan(&out.ID, &secret, &pin)
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return out, errors.New("esta senha já não existe")
-	}
+	live, err := s.live(ctx)
 	if err != nil {
-		return out, err
+		return AccessPassword{}, err
 	}
-	out.HasPIN, out.HasPassword = pin != "", secret != ""
-	if _, err := tx.ExecContext(ctx, `DELETE FROM mesh_remote_password WHERE password_id::text = $1`, out.ID); err != nil {
-		return out, err
+	next := before.Input()
+	next.Name, next.Password, next.PIN = in.Name, in.Password, in.PIN
+	if !found || next.Before {
+		next.Before, next.Screen = true, in.Screen
+	} else if in.Screen != before.Rights.Screen {
+		next.Agreement, next.Own[agreement.Screen] = users.OwnAgreement, map[bool]string{true: permissions.On, false: permissions.Off}[in.Screen]
 	}
-	for _, node := range out.Nodes {
-		// Um no tem uma so senha: a ligacao nova substitui a que houvesse.
-		if _, err := tx.ExecContext(ctx, `INSERT INTO mesh_remote_password (pairing_id, access_key, screen, password_id, pin_key)
-			VALUES ($1::uuid, $2, $3, $4::uuid, $5) ON CONFLICT (pairing_id) DO UPDATE SET access_key = EXCLUDED.access_key,
-			screen = EXCLUDED.screen, password_id = EXCLUDED.password_id, pin_key = EXCLUDED.pin_key, failures = 0, locked_until = NULL,
-			updated_at = CURRENT_TIMESTAMP`, node, derived(secret, node), out.Screen, out.ID, derived(pin, node)); err != nil {
-			return out, err
+	// Quem entra de qualquer no so passa a uma lista se lhe tirarem algum; suspenso, so volta a entrar com nos escolhidos.
+	next.Enabled = !found || before.Enabled || len(in.Nodes) > 0
+	if !before.AnyNode || before.Enabled && len(in.Nodes) < len(live) {
+		if before.Enabled || len(in.Nodes) > 0 || !found {
+			next.AnyNode, next.Nodes = false, in.Nodes
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return out, err
+	saved, err := s.SaveUser(ctx, id, next)
+	if err != nil {
+		return AccessPassword{}, err
 	}
-	s.wake()
-	return out, nil
+	return s.asPassword(ctx, saved)
 }
 
-// DeletePassword apaga a senha e, com ela, as suas ligacoes.
-func (s *Service) DeletePassword(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM mesh_access_password WHERE id::text = $1`, id)
-	s.wake()
-	return err
+// SetPassword define a senha so de um no (vazia: tira-lhe todo o acesso que nao seja de qualquer no).
+func (s *Service) SetPassword(ctx context.Context, id, password string, screen bool) (Node, error) {
+	e, err := s.find(ctx, id)
+	if err != nil {
+		return Node{}, err
+	}
+	err = s.changing(ctx, func() error {
+		if password == "" {
+			return s.users.Unlink(ctx, id)
+		}
+		if !e.pairing.Live(time.Now()) {
+			return users.ErrNotTrusted
+		}
+		return s.users.SetOnly(ctx, id, e.pairing.PeerName, password, screen)
+	})
+	if err != nil {
+		return Node{}, err
+	}
+	node := newNode(e.pairing, e.grant, time.Now())
+	node.Password, node.PasswordScreen = password != "", password != "" && screen
+	return node, nil
 }
 
-// derived e o que se guarda por no; sem segredo, nada.
-func derived(secret, node string) string {
-	if secret == "" {
-		return ""
+// registerVault sao as rotas das senhas centrais (so com sessao).
+func registerVault(mux *http.ServeMux, admin *auth.Administrator, s *Service, aud *audit.Client) {
+	record := func(r *http.Request, event, id string) {
+		user, _ := auth.SessionUser(r, admin)
+		aud.Record(r.Context(), event, user, map[string]any{"section": "remote-control", "password": id})
 	}
-	return hex.EncodeToString(proof.Key(secret, node))
+	mux.HandleFunc("GET /api/remote-control/passwords", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		all, err := s.ListPasswords(r.Context())
+		reply(w, all, err)
+	}))
+	save := auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		var input PasswordInput
+		if !decode(w, r, &input) {
+			return
+		}
+		saved, err := s.SavePassword(r.Context(), r.PathValue("id"), input)
+		if err == nil {
+			record(r, "remote_control_password_saved", saved.ID)
+		}
+		reply(w, saved, err)
+	})
+	mux.HandleFunc("POST /api/remote-control/passwords", save)
+	mux.HandleFunc("PUT /api/remote-control/passwords/{id}", save)
+	mux.HandleFunc("DELETE /api/remote-control/passwords/{id}", auth.RequireSession(admin, func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		err := s.DeleteUser(r.Context(), id)
+		if err == nil {
+			record(r, "remote_control_password_deleted", id)
+		}
+		reply(w, map[string]bool{"ok": true}, err)
+	}))
 }

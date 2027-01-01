@@ -78,6 +78,9 @@ var tables = []table{
 	{name: "mesh_remote_control"},
 	{name: "mesh_access_password"}, // antes de mesh_remote_password, que a refere
 	{name: "mesh_remote_password"},
+	{name: "mesh_remote_user_node"},
+	{name: "mesh_remote_attempts"},
+	{name: "mesh_remote_user_entry", where: "FALSE"}, // quem abriu as sessoes de agora
 	{name: "mesh_external_display"},
 	// Todas as que referem mesh_pairings tem de estar aqui: o TRUNCATE falha se
 	// faltar uma, e nada se restaura. As passageiras vao sem linhas.

@@ -9,6 +9,7 @@ import (
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/remotecontrol/history"
 	"bindnet/backend/internal/remotecontrol/stun"
+	"bindnet/backend/internal/remotecontrol/users/panel"
 )
 
 func reply(w http.ResponseWriter, value any, err error) {
@@ -74,6 +75,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *Service, p
 		reply(w, node, err)
 	}))
 	registerVault(mux, admin, s, aud)
+	panel.RegisterRoutes(mux, admin, s.users, s.standard, s, aud)
 	registerAttempts(mux, admin, s, aud)
 	registerSpeed(mux, admin, s, aud)
 	registerGuests(mux, admin, s, aud)

@@ -9,6 +9,7 @@ import (
 
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/permissions"
+	"bindnet/backend/internal/remotecontrol/users"
 )
 
 // receive trata uma mensagem ja autenticada do outro no.
@@ -27,28 +28,26 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 	if m.Action == "request" && !permissions.Allowed(ctx, s.db, p.ID, p.Mobile, map[bool]string{false: permissions.ControlRequest, true: permissions.DisplayRequest}[s.kind == Display]) {
 		return given, refusal{http.StatusForbidden, "este nó não aceita pedidos destes seus: o dono desligou-os nas permissões"}
 	}
-	unlocked, byPIN := m.Action == "request" && m.Proof != "", false
+	unlocked, byPIN, who := m.Action == "request" && m.Proof != "", false, users.User{}
 	if unlocked {
 		if s.kind == Control && terms.Mode == ModeSend {
 			return given, refusal{http.StatusBadRequest, "a senha só dá acesso para controlar este computador"}
 		}
-		screen, pin, err := s.checkPassword(ctx, p, m)
+		found, pin, err := s.checkPassword(ctx, p, m)
 		if err != nil {
 			return given, err
 		}
-		byPIN = pin
-		// Mostrar o ecra daqui no outro no e ve-lo; receber o dele nao.
-		if s.kind == Display && terms.Mode != ModeReceive && !screen {
-			return given, refusal{http.StatusForbidden, "a senha deste nó não inclui ver o ecrã; peça sem senha"}
+		who, byPIN = found, pin
+		if terms, err = s.kind.given(terms, who.Rights); err != nil {
+			return given, err
 		}
-		terms.Screen = s.kind == Display || terms.Screen && screen
 	}
 	stale := refusal{http.StatusConflict, "este pedido de controle já não vale"}
 	title, text, before := "", "", s.offered(p.ID, m.GrantID)
 	_, err := s.update(ctx, p.ID, func(_ pairing.Pairing, g *Grant) error {
-		// A senha pode ter sido retirada (ou tudo encerrado) depois de conferida:
-		// aqui ja se esta sob o mesmo trinco de quem a apaga.
-		if unlocked && !s.holdsPassword(ctx, p.ID) {
+		// O utilizador pode ter sido suspenso ou mudado (ou tudo encerrado) depois de conferido:
+		// aqui ja se esta sob o mesmo trinco de quem o altera.
+		if unlocked && !s.stillAllowed(ctx, who.ID, p.ID, terms) {
 			return stale
 		}
 		if handled, took, err := s.answered(ctx, p, m, terms, g); err != nil || handled {
@@ -115,8 +114,11 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 			if unlocked {
 				g.activate(terms, "left", time.Now())
 				g.Near = byPIN
+				if err := s.openedBy(ctx, who, p.ID, g); err != nil {
+					return err
+				}
 				given = accepted{Accepted: true, Near: g.Near, Terms: g.Terms}
-				title, text = s.kind.title(map[bool]string{false: "Entrou com senha: ", true: "Entrou com PIN: "}[byPIN]), p.PeerName+" não precisou de confirmação."
+				title, text = s.kind.title(map[bool]string{false: "Entrou com senha: ", true: "Entrou com PIN: "}[byPIN]), "«"+who.Name+"», a partir de "+p.PeerName+", não precisou de confirmação."
 			}
 		case "accept":
 			if g.State == StateActive && g.ID == m.GrantID {
@@ -164,12 +166,6 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 		s.peers.Notify(title, text, m.Action == "request")
 	}
 	return given, err
-}
-
-func (s *Service) holdsPassword(ctx context.Context, id string) bool {
-	var held bool
-	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mesh_remote_password WHERE pairing_id = $1::uuid)`, id).Scan(&held)
-	return err == nil && held
 }
 
 // meet junta dois pedidos cruzados no mesmo sentido: fica o mais estreito de
