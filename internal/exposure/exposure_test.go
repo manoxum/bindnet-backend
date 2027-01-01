@@ -40,3 +40,22 @@ func TestPrepareRejectsInactiveService(t *testing.T) {
 		t.Fatal("nenhum site de exposicao devia ter sido gravado")
 	}
 }
+
+// Uma zona declarada so num site desligado nao esconde o site ativo do mesmo nome.
+func TestPrepareIgnoresZoneOfDisabledSite(t *testing.T) {
+	root := t.TempDir()
+	for path, names := range map[string]string{"sites-available/old": "*.kaxa.local.com kaxa.local.com", "sites-available/kaxa": "kaxa.local.com", "sites-enabled/kaxa": "kaxa.local.com"} {
+		file := filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(file), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte("server { listen 443 ssl; server_name "+names+"; }"), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Service{root: root, ensureCert: func(string, []string) error { return nil }}
+	wildcard, err := s.prepare(context.Background(), "kaxa.local.com", "kaxa.xcosta.bnet.com", []string{"xcosta.bnet.com"}, map[string]bool{})
+	if err != nil || wildcard {
+		t.Fatalf("zona = %v, erro = %v", wildcard, err)
+	}
+}

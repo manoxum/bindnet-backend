@@ -101,6 +101,15 @@ func (s *Service) prepare(ctx context.Context, service, fqdn string, zones []str
 	if !ok {
 		return false, fmt.Errorf("%w: %s não é um serviço local do nginx-ui", ErrInvalid, service)
 	}
+	active, originTLS, err := sites.Info(s.root, service, wildcard)
+	if err == nil && wildcard && !active {
+		// So um site desligado declara a zona (*.servico): conta o que atende o proprio nome.
+		wildcard = false
+		active, originTLS, err = sites.Info(s.root, service, false)
+	}
+	if err != nil {
+		return false, err
+	}
 	if isExposureName(s.root, service) {
 		return false, fmt.Errorf("%w: %s já é uma exposição na malha", ErrInvalid, service)
 	}
@@ -114,10 +123,6 @@ func (s *Service) prepare(ctx context.Context, service, fqdn string, zones []str
 		return false, err
 	} else if used {
 		return false, fmt.Errorf("%w: %s já é atendido por outro site do nginx", ErrConflict, fqdn)
-	}
-	active, originTLS, err := sites.Info(s.root, service, wildcard)
-	if err != nil {
-		return false, err
 	}
 	if !active {
 		return false, fmt.Errorf("%w: %s não está ativo no nginx (sites-enabled)", ErrInvalid, service)
