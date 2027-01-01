@@ -141,7 +141,7 @@ func (s *Service) Look(ctx context.Context) (netip.AddrPort, error) {
 		moved := s.own != own
 		s.own = own
 		s.mu.Unlock()
-		if moved {
+		if moved || socket.Stale() {
 			go s.checkNAT(context.WithoutCancel(ctx), nil)
 		}
 	}

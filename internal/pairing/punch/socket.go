@@ -46,6 +46,7 @@ type Socket struct {
 	replies pace // so o le o ciclo de read
 
 	steady   atomic.Bool   // ver Steady
+	checked  atomic.Int64  // ver Stale
 	sweeping chan struct{} // a vez de varrer
 	eager    atomic.Int32  // procuras deste lado a varrer ou a espera
 	laps     laps.Count

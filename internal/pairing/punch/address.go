@@ -15,8 +15,13 @@ import (
 const (
 	askEach  = 400 * time.Millisecond
 	askTotal = 2 * time.Second
-	// otherPort e a segunda porta do servidor que se usa sem se escolher nenhum.
+	// otherHost e outro endereco do mesmo fornecedor do servidor que se usa sem se escolher
+	// nenhum: compara-se com ele a porta de fora. otherPort e o recurso se ele nao responder;
+	// ha redes que deitam fora o UDP para a porta 53.
+	otherHost = "turn.cloudflare.com"
 	otherPort = 53
+	// recheck: de quanto em quanto tempo se volta a ver um NAT que nao se viu estavel.
+	recheck = 5 * time.Minute
 )
 
 // ErrSilent: nem o servidor STUN responde.
@@ -67,7 +72,7 @@ func (s *Socket) Address(ctx context.Context, server netip.AddrPort) (netip.Addr
 	}
 }
 
-// Servers sao os enderecos do servidor STUN. O segundo serve para ver se o NAT muda de
+// Servers sao os enderecos do servidor STUN. Os seguintes servem para ver se o NAT muda de
 // porta com o destino (ver Changes).
 func Servers(ctx context.Context, server string) ([]netip.AddrPort, error) {
 	host, text, err := net.SplitHostPort(server)
@@ -87,7 +92,10 @@ func Servers(ctx context.Context, server string) ([]netip.AddrPort, error) {
 		found = append(found, netip.AddrPortFrom(ip.Unmap(), uint16(port)))
 	}
 	if len(found) == 1 && server == stun.Default {
-		found = append(found, netip.AddrPortFrom(ips[0].Unmap(), otherPort))
+		if others, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", otherHost); err == nil && len(others) > 0 && others[0].Unmap() != found[0].Addr() {
+			found = append(found, netip.AddrPortFrom(others[0].Unmap(), uint16(port)))
+		}
+		found = append(found, netip.AddrPortFrom(found[0].Addr(), otherPort))
 	}
 	return found, nil
 }
@@ -101,6 +109,7 @@ func (s *Socket) Changes(ctx context.Context, servers []netip.AddrPort) bool {
 
 // Mapping diz o mesmo e se foi possivel sabe-lo.
 func (s *Socket) Mapping(ctx context.Context, servers []netip.AddrPort) (changes, known bool) {
+	s.checked.Store(time.Now().UnixNano())
 	if len(servers) < 2 {
 		return false, false
 	}
@@ -108,10 +117,20 @@ func (s *Socket) Mapping(ctx context.Context, servers []netip.AddrPort) (changes
 	if err != nil {
 		return false, false
 	}
-	second, err := s.Address(ctx, servers[1])
-	if err != nil {
-		return false, false
+	// O primeiro que responder chega: sem segunda resposta nunca se varria (ver Steady).
+	for _, other := range servers[1:] {
+		second, err := s.Address(ctx, other)
+		if err != nil {
+			continue
+		}
+		s.steady.Store(first == second)
+		return first != second, true
 	}
-	s.steady.Store(first == second)
-	return first != second, true
+	return false, false
+}
+
+// Stale: nao se sabe se o NAT e estavel e ha muito que nao se pergunta. Uma falha ou um
+// "outra porta" passageiros nao podem deixar este lado sem varrer para sempre.
+func (s *Socket) Stale() bool {
+	return !s.steady.Load() && time.Since(time.Unix(0, s.checked.Load())) > recheck
 }
