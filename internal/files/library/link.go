@@ -53,7 +53,16 @@ func serveFile(w http.ResponseWriter, r *http.Request, svc *storage.Service, loa
 		http.NotFound(w, r)
 		return
 	}
-	if err == nil {
+	if err == nil && r.URL.Query().Get("view") != "" {
+		body, failed := svc.Blobs.Open(storage.Bucket, file.ObjectKey)
+		if failed == nil {
+			defer body.Close()
+			svc.KeepSent(r.Context(), file)
+			serveView(w, r, file, body)
+			return
+		}
+		err = failed
+	} else if err == nil {
 		err = svc.Serve(r.Context(), w, file)
 	}
 	if err != nil {

@@ -1,6 +1,7 @@
 {
  "area": "Ficheiros, área de transferência e janelas",
  "items": [
+  {"id": "public-file-page", "title": "Link público de um ficheiro: ver e descarregar na página nova", "status": "done", "howTo": "Abrir num telefone e num computador os links de uma fotografia, um vídeo, um PDF, um texto e um programa. Ver cada um, saltar a meio do vídeo e descarregar pelo orbe. Desligar quem partilha: a página avisa e volta sozinha."},
   {"id": "clipboard-text", "title": "Copiar e colar texto entre todos os nós, em cadeia", "status": "installed", "howTo": "Copiar num computador e colar noutro, e desse num terceiro.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z"}]},
   {"id": "clipboard-every-copy", "title": "Cada cópia chega logo a todos os outros computadores, sem passar o rato", "status": "done", "howTo": "Em cada computador copiar um texto, uma captura de ecrã e um ficheiro pequeno, sem mexer o rato para os outros, e colar nos outros dois. Uma senha copiada de um gestor de senhas não deve chegar."},
   {"id": "clipboard-files", "title": "Copiar e colar ficheiros entre Linux e Windows", "status": "installed", "howTo": "Ligar a permissão nos dois lados e colar ficheiros nos dois sentidos.", "seed": [{"result": "works", "at": "2026-12-28T12:00:00Z"}]},

@@ -44,3 +44,14 @@ func CleanName(name string) string {
 	}
 	return name
 }
+
+// Visible tira os caracteres que mudam a direcao do texto: serviam para esconder
+// a extensao de um programa.
+func Visible(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 || r == 0x200e || r == 0x200f {
+			return -1
+		}
+		return r
+	}, name)
+}

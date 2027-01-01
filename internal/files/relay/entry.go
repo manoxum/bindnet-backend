@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"bindnet/backend/internal/files/naming"
+	"bindnet/backend/internal/files/pages"
 	"bindnet/backend/internal/files/relay/hub"
-	"bindnet/backend/internal/files/relay/viewer"
 	"bindnet/backend/internal/files/storage"
 	"bindnet/backend/internal/platform/requestip"
 )
@@ -52,7 +52,7 @@ func serveRelayEntry(w http.ResponseWriter, r *http.Request, svc *Service, share
 	start, end, partial := parseRange(r.Header.Get("Range"), entry.Size)
 	display := naming.CleanName(name)
 	view := r.URL.Query().Get("view") != ""
-	kind := viewer.PreviewKind(display)
+	kind := pages.PreviewKind(display)
 	if view && kind == "" {
 		http.Error(w, "sem pre-visualizacao para este tipo de ficheiro", http.StatusUnsupportedMediaType)
 		return
@@ -64,12 +64,8 @@ func serveRelayEntry(w http.ResponseWriter, r *http.Request, svc *Service, share
 	disposition := "attachment"
 	h := w.Header()
 	if view {
-		// Pre-visualizacao: tipo fixo pela extensao (texto sempre como text/plain,
-		// nunca HTML) e, exceto no PDF, uma CSP que anula qualquer script do conteudo.
-		contentType, disposition = viewer.ViewContentType(display, kind), "inline"
-		if kind != "pdf" {
-			h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; sandbox")
-		}
+		contentType, disposition = pages.ViewContentType(display, kind), "inline"
+		pages.Harmless(h, kind)
 	}
 	h.Set("Content-Type", contentType)
 	h.Set("Content-Length", strconv.FormatInt(end-start, 10))

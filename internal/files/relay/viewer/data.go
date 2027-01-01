@@ -14,7 +14,7 @@ import (
 func dataOf(s *hub.Share) viewerData {
 	d := viewerData{Name: s.Name, Folder: s.Kind == "folder", Items: s.Items, Size: naming.HumanSize(s.SizeBytes), Downloads: s.Downloads, Online: s.Online, Rev: s.Rev, Files: []viewerFile{}}
 	for i, e := range s.Entries {
-		d.Files = append(d.Files, viewerFile{I: i, Path: e.Path, Size: naming.HumanSize(e.Size), Bytes: e.Size, Kind: PreviewKind(e.Path)})
+		d.Files = append(d.Files, viewerFile{I: i, Path: e.Path, Size: naming.HumanSize(e.Size), Bytes: e.Size, Kind: pages.PreviewKind(e.Path)})
 	}
 	first := plural(s.Items, "ficheiro")
 	if !d.Folder {

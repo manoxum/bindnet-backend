@@ -18,6 +18,14 @@ func (s *Service) Keep(ctx context.Context, key, name string, size int64, direct
 	}
 }
 
+// KeepSent guarda a copia do que sai, descarregado ou so visto. O que e area de
+// transferencia de um celular nunca se guarda.
+func (s *Service) KeepSent(ctx context.Context, f File) {
+	if s.keeper != nil && s.keeper.Enabled() && !s.isClipboard(ctx, f.ID) {
+		s.Keep(ctx, f.ObjectKey, f.Name, f.SizeBytes, "out")
+	}
+}
+
 // isClipboard: na duvida (base sem resposta) conta como texto copiado.
 func (s *Service) isClipboard(ctx context.Context, id string) bool {
 	if id == "" {

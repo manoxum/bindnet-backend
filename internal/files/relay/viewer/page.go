@@ -5,7 +5,7 @@ import (
 	"html/template"
 	"net/http"
 
-	"bindnet/backend/internal/files/pages"
+	"bindnet/backend/internal/files/pages/single"
 	"bindnet/backend/internal/files/relay/hub"
 )
 
@@ -55,16 +55,16 @@ type viewerPageData struct {
 // ServePage mostra a pagina de descarga e pre-visualizacao de uma partilha (ou «indisponivel»).
 func ServePage(w http.ResponseWriter, s *hub.Share) {
 	if s == nil {
-		pages.Render(w, pages.File, http.StatusNotFound, pages.Data{Title: "Link indisponível", Gone: true})
+		single.ServeGone(w)
+		return
+	}
+	if s.Kind != "folder" {
+		single.Serve(w, single.File{Name: s.Name, Bytes: s.SizeBytes, Downloads: s.Downloads, Live: true, Online: s.Online, Rev: s.Rev})
 		return
 	}
 	d := dataOf(s)
 	raw, _ := json.Marshal(d) // escapa < > & : seguro dentro de <script>
 	page := viewerPageData{Title: s.Name, Name: s.Name, Icon: "📁", Action: "⬇ Descarregar tudo (.zip)", CSS: viewerCSS, Data: template.JS(raw), Script: viewerScript, Chips: d.Chips}
-	if !d.Folder {
-		page.Icon, _ = pages.IconFor(s.Name)
-		page.Action = "⬇ Descarregar"
-	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'")

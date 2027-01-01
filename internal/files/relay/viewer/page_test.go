@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"bindnet/backend/internal/files/pages"
 	"bindnet/backend/internal/files/relay/hub"
 )
 
@@ -19,7 +20,7 @@ func TestViewerPageRenders(t *testing.T) {
 
 func TestPreviewKind(t *testing.T) {
 	for name, want := range map[string]string{"a.PNG": "image", "v.mp4": "video", "s.mp3": "audio", "d.pdf": "pdf", "n.json": "text", "x.exe": "", "semext": ""} {
-		if got := PreviewKind(name); got != want {
+		if got := pages.PreviewKind(name); got != want {
 			t.Errorf("previewKind(%q) = %q, want %q", name, got, want)
 		}
 	}
@@ -30,5 +31,14 @@ func TestPreviewKind(t *testing.T) {
 func TestViewerCSSKeepsHiddenElementsHidden(t *testing.T) {
 	if !strings.Contains(string(viewerCSS), "[hidden]{display:none!important}") {
 		t.Fatal("o CSS da pagina do link tem de esconder os elementos com o atributo hidden")
+	}
+}
+
+// Um so ficheiro tem a sua pagina, com o estado do aparelho de quem partilha.
+func TestSingleFileHasItsOwnPage(t *testing.T) {
+	rec := httptest.NewRecorder()
+	ServePage(rec, &hub.Share{Name: "foto.png", Kind: "file", Items: 1, SizeBytes: 10, Entries: []hub.Entry{{Path: "foto.png", Size: 10}}})
+	if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, `"live":true,"online":false`) || strings.Contains(body, `id="view"`) {
+		t.Fatal(rec.Code)
 	}
 }

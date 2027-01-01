@@ -1,13 +1,14 @@
-package viewer
+package pages
 
 import (
 	"mime"
+	"net/http"
 	"path/filepath"
 	"strings"
 )
 
 // Pre-visualizacao direta na pagina do link: imagem, video, audio, PDF e texto.
-// O conteudo continua a vir em fluxo da aba dona, com `?view=1` (sem entrar no
+// O conteudo vem com `?view=1` (sem entrar no
 // historico) e com o tipo decidido aqui pela extensao, nunca pelo ficheiro.
 
 var previewExts = map[string]string{
@@ -53,4 +54,13 @@ func ViewContentType(name, kind string) string {
 		return t
 	}
 	return "application/octet-stream"
+}
+
+// Harmless impede que o conteudo mostrado corra seja o que for. O PDF fica sem
+// a CSP, que impediria o browser de o abrir.
+func Harmless(h http.Header, kind string) {
+	h.Set("X-Content-Type-Options", "nosniff")
+	if kind != "pdf" {
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; sandbox")
+	}
 }

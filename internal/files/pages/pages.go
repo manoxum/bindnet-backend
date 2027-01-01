@@ -22,12 +22,6 @@ type Data struct {
 	Script                        template.JS
 }
 
-var File = template.Must(template.New("file").Parse(Head + `
-{{if .Gone}}<div class="gone"><div class="icon">🔒</div><h1>Link indisponível</h1><p class="sub">Este ficheiro já não está partilhado ou o link foi renovado.</p></div>
-{{else}}<div class="icon">{{.Icon}}</div><h1>{{.Name}}</h1><p class="sub">Alguém partilhou este ficheiro consigo.</p>
-<div class="chips"><span class="chip">{{.Size}}</span><span class="chip">{{.Kind}}</span>{{if .Downloads}}<span class="chip">{{.Downloads}} descarga(s)</span>{{end}}</div>
-<a class="btn" id="dl" href="?download=1">⬇ Descarregar</a>{{end}}` + Tail))
-
 // WantsHTML: um browser a abrir o link ve a pagina; curl/wget e o `?download=1`
 // continuam a receber o ficheiro diretamente.
 func WantsHTML(r *http.Request) bool {
@@ -50,7 +44,7 @@ func IconFor(name string) (string, string) {
 		{"📦", "Arquivo", ".zip .rar .7z .tar .gz .tgz"},
 		{"📊", "Folha de cálculo", ".xls .xlsx .csv .ods"},
 		{"📝", "Documento", ".doc .docx .odt .txt .md .rtf .pdf"},
-		{"📱", "Aplicação", ".apk .ipa .exe .msi .dmg .deb"},
+		{"📱", "Aplicação", ".apk .ipa .exe .msi .dmg .deb .rpm .appimage .run .bat .cmd .com .ps1 .scr .jar .vbs .lnk .hta .msix"},
 	}
 	for _, g := range groups {
 		for _, e := range strings.Fields(g.exts) {

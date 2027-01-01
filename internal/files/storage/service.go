@@ -59,10 +59,7 @@ func (s *Service) Serve(ctx context.Context, w http.ResponseWriter, f File) erro
 		return err
 	}
 	defer file.Close()
-	// O que e area de transferencia de um celular nunca se guarda.
-	if s.keeper != nil && s.keeper.Enabled() && !s.isClipboard(ctx, f.ID) {
-		s.Keep(ctx, f.ObjectKey, f.Name, f.SizeBytes, "out")
-	}
+	s.KeepSent(ctx, f)
 	_, _ = s.DB.ExecContext(ctx, `UPDATE shared_files SET downloads = downloads + 1 WHERE id = $1`, f.ID)
 	w.Header().Set("Content-Type", f.ContentType)
 	w.Header().Set("Content-Length", fmt.Sprint(f.SizeBytes))
