@@ -20,6 +20,7 @@
   {"id": "share-all-local-one-node", "title": "Partilhar todos os serviços locais só com um computador", "status": "done", "howTo": "No acordo, marcar «Também todos os meus serviços locais» e abrir um serviço no outro computador; um terceiro não o vê."},
   {"id": "mesh-local-names", "title": "Abrir os serviços de outro computador com o nome *.local.com", "status": "installed", "howTo": "No cartão de serviços do outro computador, com este Linux a partilhar todos os serviços locais, abrir kaxafirme.local.com no Windows Finanças sem escolher nada. Desligar «Abrir tudo também como *.local.com» e ver que deixa de abrir."},
   {"id": "windows-one-loopback", "title": "Serviços de outro Bindnet abrem no navegador do Windows", "status": "doing", "howTo": "No Windows Finanças, sem registo DNS manual, abrir kaxafirme.xcosta.bnet.com no Edge."},
+  {"id": "node-agreement-entry", "title": "Quem já pode entrar aqui, no topo do nó", "status": "done", "howTo": "Com outro computador a controlar este, abrir o nó dele: a faixa aparece no topo em todos os separadores. Encerrar pelo «×». Em Acordo, entrar sem esperar com o PIN ou a senha de um utilizador remoto."},
   {"id": "node-page-redesign", "title": "Novo desenho da página de um nó", "status": "done", "howTo": "Abrir um nó em Nós. Passar por Resumo, Acordo, Serviços e Ligação; abrir um canal, marcar um favorito e ver o menu «…». Repetir no celular."}
  ]
 }
