@@ -57,7 +57,7 @@ func (s *Socket) sweep(ctx context.Context, t *target, to netip.AddrPort) {
 		return
 	}
 	ports := around(to.Port())
-	for lap := 0; t.why != laps.Stranger || lap == 0; lap++ {
+	for lap := 0; !t.why.Unasked() || lap == 0; lap++ {
 		if lap >= sweepLaps && !pause(ctx, sweepRests) {
 			return
 		}

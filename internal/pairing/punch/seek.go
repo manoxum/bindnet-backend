@@ -52,6 +52,12 @@ func (s *Socket) Answer(ctx context.Context, to netip.AddrPort, every func() tim
 	return s.seek(ctx, to, every, laps.Stranger)
 }
 
+// Introduced responde a quem um no emparelhado apresentou: uma volta so, como a estranhos, mas com
+// conta propria, para os enderecos falsos da rede publica nao lhe gastarem a vez.
+func (s *Socket) Introduced(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*Conn, error) {
+	return s.seek(ctx, to, every, laps.Introduced)
+}
+
 func (s *Socket) seek(ctx context.Context, to netip.AddrPort, every func() time.Duration, why laps.Who) (*Conn, error) {
 	t := &target{id: newNonce(), heard: make(chan heard, 1), why: why}
 	s.mu.Lock()

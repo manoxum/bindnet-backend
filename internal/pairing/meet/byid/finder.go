@@ -28,6 +28,7 @@ type Seeker interface {
 	Seek(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*punch.Conn, error)
 	Again(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*punch.Conn, error)
 	Answer(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*punch.Conn, error)
+	Introduced(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*punch.Conn, error)
 }
 
 // Met e uma ligacao ja apresentada.
@@ -53,7 +54,7 @@ type Finder struct {
 	Listen                              func() (net.PacketConn, error)
 	Bootstrap                           func(context.Context) []netip.AddrPort
 	WatchEach, SearchEach, Settle, Span time.Duration
-	DirectFirst                         time.Duration // avanco da ligacao direta sobre a malha
+	DirectFirst                         time.Duration // quanto se segura o fio da malha para uma direta
 
 	mu       sync.Mutex
 	client   *dht.Client

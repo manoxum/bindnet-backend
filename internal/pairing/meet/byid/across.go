@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	// directFirst: sabido pela malha por onde a internet ve o outro, da-se este tempo ao
-	// furo (com a varredura) antes de a ligacao seguir pelos nos do meio.
+	// directFirst: quando so serve uma ligacao direta, o fio da malha fica aberto este tempo,
+	// que e enquanto o outro lado tambem bate. Os que aceitam a malha nao esperam por isto.
 	directFirst = 20 * time.Second
 	askEach     = 30 * time.Second
 	overWait    = time.Minute
@@ -59,14 +59,14 @@ func (f *Finder) cross(s *search) bool {
 	f.reach(s, across)
 	if socket != nil && at.IsValid() {
 		f.chase(s.ctx, socket, own, []netip.AddrPort{at}, s)
-		select {
-		case <-s.ctx.Done():
-			stream.Close()
-			return true
-		case <-time.After(f.DirectFirst):
-		}
 	}
-	if s.direct || !relays { // so se queria trocar os enderecos
+	if s.direct || !relays { // so se queriam trocar os enderecos
+		if socket != nil && at.IsValid() {
+			select {
+			case <-s.ctx.Done():
+			case <-time.After(f.DirectFirst):
+			}
+		}
 		stream.Close()
 		return false
 	}
@@ -88,11 +88,19 @@ func (f *Finder) Called(stream io.ReadWriteCloser, at netip.AddrPort) {
 	ctx, cancel := context.WithTimeout(context.Background(), overWait)
 	defer cancel()
 	if socket, own, err := f.Punch(ctx); err == nil && at.IsValid() {
-		f.chase(ctx, socket, own, []netip.AddrPort{at}, nil)
+		// Sem ctx: continua a bater depois de a malha servir, ate Span.
+		f.chase(context.Background(), introduced{socket}, own, []netip.AddrPort{at}, nil)
 	}
 	if conn, err := punch.Over(ctx, stream, false); err == nil {
 		f.present(conn, nil, false)
 	}
+}
+
+// introduced: o endereco veio de um no emparelhado, e nao de estranhos na rede publica.
+type introduced struct{ Seeker }
+
+func (i introduced) Answer(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*punch.Conn, error) {
+	return i.Introduced(ctx, to, every)
 }
 
 func (s *search) say(to step) {

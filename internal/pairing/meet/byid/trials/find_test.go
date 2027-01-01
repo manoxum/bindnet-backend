@@ -1,4 +1,4 @@
-package byid_test
+package trials
 
 import (
 	"context"

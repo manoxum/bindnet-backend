@@ -24,6 +24,9 @@ func TestLapsAreLimited(t *testing.T) {
 	if sent := count(Stranger, ip, 0); sent != MaxStrange {
 		t.Fatal("voltas a estranhos:", sent)
 	}
+	if sent := count(Introduced, ip, 0); sent != MaxStrange {
+		t.Fatal("os estranhos gastaram as voltas de quem a malha apresentou:", sent)
+	}
 	if sent := count(Known, same, 0); sent != 1 {
 		t.Fatal("as voltas a um par perdido nao ficaram espalhadas:", sent)
 	}

@@ -1,4 +1,4 @@
-package byid_test
+package trials
 
 import (
 	"context"
@@ -37,10 +37,13 @@ type node struct {
 
 const mobile = "203.0.113.99" // o IP de quem esta atras do NAT simetrico de uma operadora
 
+// other e outro assim: entre os dois nao ha furo possivel.
+const other = "203.0.113.98"
+
 func socket(t *testing.T, s *punch.Socket, w world, ip string) netip.AddrPort {
 	t.Helper()
 	kind := punchtest.Restricted
-	if ip == mobile {
+	if ip == mobile || ip == other {
 		kind = punchtest.Symmetric
 	}
 	if err := s.Start(w.net.Listen(ip, kind)); err != nil {
@@ -111,25 +114,6 @@ func (w world) impostor(t *testing.T, fingerprint, ip, id string) <-chan string 
 
 func (w world) listen(ip string) func() (net.PacketConn, error) {
 	return func() (net.PacketConn, error) { return w.dht.Listen(netip.MustParseAddrPort(ip + ":1111")), nil }
-}
-
-func speaks(t *testing.T, from *punch.Conn, accepted <-chan *punch.Conn) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	to := <-accepted
-	out, err := from.Open(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { _, _ = io.WriteString(out, "ola"); out.Close() }()
-	in, err := to.Accept(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := io.ReadAll(in); err != nil || string(got) != "ola" {
-		t.Fatal(string(got), err)
-	}
 }
 
 // Um dos dois atras de um NAT simetrico: so a varredura do outro encontra a porta verdadeira.
