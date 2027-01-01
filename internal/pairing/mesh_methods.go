@@ -57,6 +57,13 @@ func (s *Service) MediaChanged(p Pairing) {
 // DialPeer abre uma ligacao de bytes ao outro no pela ligacao direta, por uma que ele tenha
 // aberto ate aqui, ou pelo gateway dele.
 func (s *Service) DialPeer(ctx context.Context, p Pairing, suffix, name string) (io.ReadWriteCloser, error) {
+	// Uma ligacao que passa por outros nos so serve se o gateway dele nao responder.
+	last := p.PeerGateway != "" && s.e.Meet.Up(p.ID) && !s.e.Meet.Direct(p.ID)
+	if last {
+		if stream, err := protocol.Upgrade(ctx, p.PeerGateway, s.e.Node.PanelPort, p, suffix, name, 15*time.Second); err == nil {
+			return stream, nil
+		}
+	}
 	stream, err := s.e.Meet.Dial(ctx, p, suffix, name)
 	if err == nil {
 		return stream, nil
@@ -66,7 +73,7 @@ func (s *Service) DialPeer(ctx context.Context, p Pairing, suffix, name string) 
 			return stream, nil
 		}
 	}
-	if p.PeerGateway == "" {
+	if p.PeerGateway == "" || last {
 		return nil, err
 	}
 	return protocol.Upgrade(ctx, p.PeerGateway, s.e.Node.PanelPort, p, suffix, name, 15*time.Second)

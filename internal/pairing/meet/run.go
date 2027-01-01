@@ -20,6 +20,9 @@ func (s *Service) defaults() {
 			s.Resolve = punch.Servers
 		}
 		s.finder = s.newFinder()
+		if s.Tune != nil {
+			s.Tune(s.finder)
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.meetings, s.links, s.seeking = map[string]*meeting{}, map[*link]bool{}, map[string]context.CancelFunc{}
@@ -53,7 +56,7 @@ func (s *Service) Run(ctx context.Context) {
 			}
 			if time.Since(refreshed) > refresh {
 				refreshed = time.Now()
-				go func() { _, _ = s.look(ctx) }()
+				go func() { _, _ = s.Look(ctx) }()
 			}
 		} else {
 			s.rest()
@@ -115,7 +118,7 @@ func (s *Service) stop() {
 // enquanto alguem o estiver a ver. "" com a internet direta desligada.
 func (s *Service) Address(ctx context.Context) (string, error) {
 	s.show()
-	own, err := s.look(ctx)
+	own, err := s.Look(ctx)
 	if errors.Is(err, ErrOff) {
 		return "", nil
 	}

@@ -48,6 +48,7 @@ try() { # try <nome> <se passa> <opcoes do NAT de a> <colam os dois> [quem cola 
   ip netns exec b-router iptables -t nat -A POSTROUTING -o wan -j MASQUERADE
   ip netns exec a-router iptables -F INPUT
   [ "${6:-fecha}" = aberto ] || ip netns exec a-router iptables -A INPUT -i wan -m conntrack ! --ctstate ESTABLISHED,RELATED -j DROP
+  export PATIENCE="${7:-12}"
   dir=$(mktemp -d /run/ensaio.XXXXXX)
   ip netns exec a env ROLE=a DIR="$dir" SEEK=1 LATE="$([ "${5:-}" = a ] && echo 3 || echo 0)" /out/nat.test -test.v -test.run TestRole > "$dir/a.log" 2>&1 & one=$!
   ip netns exec b env ROLE=b DIR="$dir" SEEK=$4 LATE="$([ "${5:-}" = b ] && echo 3 || echo 0)" /out/nat.test -test.v -test.run TestRole > "$dir/b.log" 2>&1 & two=$!
@@ -62,5 +63,7 @@ try "os dois colam, a mais tarde" sim "" 1 a
 try "router de a sem firewall, a cola primeiro" sim "" 1 b aberto
 try "router de a sem firewall, a cola depois" nao "" 1 a aberto
 try "so um cola" nao "" 0
+# Portas ao acaso em todas as 64 mil: nem a varredura. Num bloco por cliente, como nas operadoras, sim.
 try "um dos NAT e simetrico" nao "--random-fully" 1
+try "um dos NAT e simetrico, num bloco de portas" sim "-p udp --to-ports 31744-32255 --random-fully" 1 "" "" 40
 exit $failed

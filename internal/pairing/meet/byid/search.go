@@ -16,7 +16,8 @@ type search struct {
 	ctx    context.Context
 	found  chan *offer
 	step   step         // com Finder.mu
-	report func(string) // o passo, para quem pediu
+	report func(string) // o passo, para quem pediu; nil se ninguem esta a espera
+	direct bool         // so serve uma ligacao sem ninguem pelo meio
 }
 
 // offer e um candidato que ja deu o ID pedido, a espera de se saber se e o unico.
@@ -30,9 +31,18 @@ type offer struct {
 // Find procura o Bindnet de id ate ctx acabar. Devolve a ligacao ja apresentada. Antes de
 // o outro dar o ID nada se envia alem do proprio ID; com dois fingerprints, nenhum.
 func (f *Finder) Find(ctx context.Context, id string, report func(string)) (Met, error) {
+	return f.find(ctx, &search{id: id, report: report})
+}
+
+// FindDirect faz o mesmo sem aceitar uma ligacao que passe por outros nos.
+func (f *Finder) FindDirect(ctx context.Context, id string) (Met, error) {
+	return f.find(ctx, &search{id: id, direct: true})
+}
+
+func (f *Finder) find(ctx context.Context, s *search) (Met, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	s := &search{id: id, ctx: ctx, found: make(chan *offer), report: report}
+	s.ctx, s.found = ctx, make(chan *offer)
 	f.mu.Lock()
 	f.defaults()
 	f.searches[s] = true
@@ -48,8 +58,11 @@ func (f *Finder) Find(ctx context.Context, id string, report func(string)) (Met,
 		}
 	}()
 	failed := make(chan error, 1)
-	report(steps[starting])
+	s.say(starting)
 	go f.hunt(s, failed)
+	if f.Via != nil {
+		go f.across(s)
+	}
 	offers := []*offer{}
 	refuse := func() {
 		for _, o := range offers {
@@ -84,6 +97,7 @@ func (f *Finder) Find(ctx context.Context, id string, report func(string)) (Met,
 					return *met, nil
 				}
 			case <-ctx.Done():
+				go first.late()
 				return Met{}, ctx.Err()
 			}
 			refuse()
@@ -119,9 +133,11 @@ func (f *Finder) hunt(s *search, failed chan<- error) {
 			}
 		}
 		if err != nil && s.ctx.Err() == nil {
-			trace("procura falhou: %v", err)
-			failed <- err
-			return
+			log.trace("falha", "procura na rede pública falhou: %v", err)
+			if f.Via == nil {
+				failed <- err
+				return
+			}
 		}
 		select {
 		case <-s.ctx.Done():

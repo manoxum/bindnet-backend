@@ -8,6 +8,7 @@ import (
 
 	"bindnet/backend/internal/pairing/meet/byid"
 	"bindnet/backend/internal/pairing/meet/greet"
+	"bindnet/backend/internal/pairing/meet/rules"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/punch"
 	"bindnet/backend/internal/pairing/reverse"
@@ -105,9 +106,10 @@ func (s *Service) pokePhones() {
 // newFinder liga a procura pelo ID a este socket e a estes encontros.
 func (s *Service) newFinder() *byid.Finder {
 	return &byid.Finder{
-		Me: s.self,
+		Me:  s.self,
+		Via: rules.Across(s.DB, s.Via),
 		Punch: func(ctx context.Context) (byid.Seeker, netip.AddrPort, error) {
-			own, err := s.look(ctx)
+			own, err := s.Look(ctx)
 			if err != nil {
 				return nil, own, err
 			}
@@ -125,26 +127,21 @@ func (s *Service) newFinder() *byid.Finder {
 	}
 }
 
-func (s *Service) self(ctx context.Context) (reverse.Hello, error) {
-	me, err := s.Identity(ctx)
+// Invite abre a janela do QR e devolve o endereco a meter nele; "" sem internet direta.
+func (s *Service) Invite(ctx context.Context) string {
+	s.defaults()
+	s.phones.Open()
+	own, err := s.Look(ctx)
 	if err != nil {
-		return reverse.Hello{}, err
+		return ""
 	}
-	return s.says(me), nil
+	return own.String()
 }
+
+// Show segura a janela do QR aberta, e Hide fecha-a.
+func (s *Service) Show() { s.phones.Keep() }
+func (s *Service) Hide() { s.phones.Close() }
 
 func (s *Service) says(me protocol.Identity) reverse.Hello {
 	return reverse.Hello{Fingerprint: me.Fingerprint, NodeName: me.NodeName, Version: s.Behind.Version, MinCompatible: s.Behind.MinCompatible}
-}
-
-// unproven conta as ligacoes de quem ainda nao provou quem e.
-func (s *Service) unproven() (count int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for l := range s.links {
-		if l.wire == nil && l.phone == "" {
-			count++
-		}
-	}
-	return count
 }

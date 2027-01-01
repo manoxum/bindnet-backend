@@ -14,6 +14,7 @@ package meet
 import (
 	"context"
 	"errors"
+	"io"
 	"log"
 	"net"
 	"net/netip"
@@ -22,6 +23,7 @@ import (
 
 	"bindnet/backend/internal/pairing/behind"
 	"bindnet/backend/internal/pairing/meet/byid"
+	"bindnet/backend/internal/pairing/meet/greet"
 	"bindnet/backend/internal/pairing/meet/phones"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/node"
@@ -50,10 +52,13 @@ type Service struct {
 	Server func(context.Context) (string, error)
 	// End cancela um pedido que foi parar a quem nao tem o ID procurado.
 	End func(ctx context.Context, id string) error
+	// Via procura um ID pelos nos ja emparelhados; nil sem isso.
+	Via func(ctx context.Context, id string, own netip.AddrPort) (stream io.ReadWriteCloser, at netip.AddrPort, relays bool, err error)
 	// Listen abre o socket, se puder na porta port, e Resolve da os enderecos do
-	// servidor. So os testes os mudam.
+	// servidor. Tune afina a procura pelo ID. So os testes os mudam.
 	Listen  func(port int) (net.PacketConn, error)
 	Resolve func(ctx context.Context, server string) ([]netip.AddrPort, error)
+	Tune    func(*byid.Finder)
 
 	opening sync.Mutex // um socket de cada vez
 
@@ -67,7 +72,7 @@ type Service struct {
 	links    map[*link]bool
 	kept     kept
 	seeking  map[string]context.CancelFunc // emparelhamentos a voltar a ligar
-	arrivals pace
+	arrivals greet.Pace
 	phones   phones.Book
 	finder   *byid.Finder // procura pelo ID (ver view.go)
 }
@@ -106,17 +111,22 @@ func (s *Service) open(ctx context.Context) (*punch.Socket, string, error) {
 	return socket, server, nil
 }
 
-// checkNAT ve se o NAT deste computador e simetrico, para o diario e para quem procura.
+// checkNAT ve se o NAT deste computador e simetrico: para o diario, para o furo (punch.Steady)
+// e para quem procura (m, se houver).
 func (s *Service) checkNAT(ctx context.Context, m *meeting) {
 	if socket, server, err := s.open(ctx); err != nil {
 		return
-	} else if servers, err := s.Resolve(ctx, server); err == nil && socket.Changes(ctx, servers) {
-		log.Print("[backend] pelo ID: este computador tem NAT simétrico (outra porta a cada destino)")
-		s.change(m, func() { m.symmetric = true })
+	} else if servers, err := s.Resolve(ctx, server); err == nil {
+		changes, known := socket.Mapping(ctx, servers)
+		log.Printf("[backend] pelo ID: NAT deste computador: outra porta a cada destino: %t (sabido: %t)", changes, known)
+		if m != nil && changes {
+			s.change(m, func() { m.symmetric = true })
+		}
 	}
 }
 
-func (s *Service) look(ctx context.Context) (netip.AddrPort, error) {
+// Look da o endereco por onde a internet ve este computador.
+func (s *Service) Look(ctx context.Context) (netip.AddrPort, error) {
 	socket, server, err := s.open(ctx)
 	if err != nil {
 		return netip.AddrPort{}, err
@@ -128,23 +138,12 @@ func (s *Service) look(ctx context.Context) (netip.AddrPort, error) {
 	own, err := socket.Address(ctx, servers[0])
 	if err == nil {
 		s.mu.Lock()
+		moved := s.own != own
 		s.own = own
 		s.mu.Unlock()
+		if moved {
+			go s.checkNAT(context.WithoutCancel(ctx), nil)
+		}
 	}
 	return own, err
 }
-
-// Invite abre a janela do QR e devolve o endereco a meter nele; "" sem internet direta.
-func (s *Service) Invite(ctx context.Context) string {
-	s.defaults()
-	s.phones.Open()
-	own, err := s.look(ctx)
-	if err != nil {
-		return ""
-	}
-	return own.String()
-}
-
-// Show segura a janela do QR aberta, e Hide fecha-a.
-func (s *Service) Show() { s.phones.Keep() }
-func (s *Service) Hide() { s.phones.Close() }

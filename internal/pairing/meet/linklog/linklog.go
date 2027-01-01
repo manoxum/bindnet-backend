@@ -12,27 +12,38 @@ import (
 
 // Link e quem esta do outro lado de uma ligacao.
 type Link struct {
-	At            netip.AddrPort
+	At            netip.AddrPort // vazio pela malha
 	Name, Version string
 	Phone         bool
 }
 
 // Event e a linha do rasto de uma ligacao pela internet direta.
 func (l Link) Event(action string) trace.Event {
-	return trace.Event{Channel: "p2p", Action: action, Direction: trace.In, Result: "ok", Object: l.Name,
-		DeviceName: l.Name, IP: l.At.Addr().String(), AppVersion: l.Version,
-		Details: map[string]any{"port": int(l.At.Port()), "phone": l.Phone}}
+	e := trace.Event{Channel: "p2p", Action: action, Direction: trace.In, Result: "ok", Object: l.Name, DeviceName: l.Name,
+		AppVersion: l.Version, Details: map[string]any{"port": int(l.At.Port()), "phone": l.Phone, "mesh": !l.At.IsValid()}}
+	if l.At.IsValid() {
+		e.IP = l.At.Addr().String()
+	}
+	return e
+}
+
+// way: sem endereco, a ligacao passa por outros nos da malha.
+func (l Link) way() string {
+	if l.At.IsValid() {
+		return "direta (" + l.At.String() + ")"
+	}
+	return "pela malha"
 }
 
 // Opened: abriu-se.
 func (l Link) Opened() {
-	log.Printf("[backend] ligacao direta com %s em %s", l.Name, l.At)
+	log.Printf("[backend] ligacao %s com %s", l.way(), l.Name)
 	trace.Report(l.Event("connected"))
 }
 
 // Ready: provado quem la esta, passa a usar-se.
 func Ready(l Link, p model.Pairing) {
-	log.Printf("[backend] internet direta com %s pronta", p.PeerName)
+	log.Printf("[backend] ligacao %s com %s pronta", l.way(), p.PeerName)
 	e := l.Event("linked")
 	e.PairingID = p.ID
 	trace.Report(e)
@@ -46,23 +57,24 @@ func Traced(l Link, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		said := &recorded{ResponseWriter: w}
+		said := &Recorded{ResponseWriter: w}
 		next.ServeHTTP(said, r)
 		e := l.Event("posted")
 		e.Object = r.URL.Path
-		if said.code >= 400 {
+		if said.Code >= 400 {
 			e.Result = "refused"
 		}
 		trace.Report(e)
 	})
 }
 
-type recorded struct {
+// Recorded lembra com que codigo se respondeu.
+type Recorded struct {
 	http.ResponseWriter
-	code int
+	Code int
 }
 
-func (s *recorded) WriteHeader(code int) {
-	s.code = code
+func (s *Recorded) WriteHeader(code int) {
+	s.Code = code
 	s.ResponseWriter.WriteHeader(code)
 }

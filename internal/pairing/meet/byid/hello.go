@@ -14,7 +14,7 @@ import (
 // caminho de quem diz logo o nome; false deixa-a a quem chamou.
 func (f *Finder) Accept(conn *punch.Conn) bool {
 	f.mu.Lock()
-	c := f.table.all[conn.Remote()]
+	c := f.table.at(conn.Remote())
 	ok := c != nil && (c.busy || time.Since(c.last) < again)
 	f.mu.Unlock()
 	if ok {

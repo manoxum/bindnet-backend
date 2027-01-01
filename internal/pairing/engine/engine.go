@@ -11,6 +11,7 @@ import (
 	"bindnet/backend/internal/pairing/behind"
 	"bindnet/backend/internal/pairing/inbound"
 	"bindnet/backend/internal/pairing/meet"
+	"bindnet/backend/internal/pairing/meet/via"
 	"bindnet/backend/internal/pairing/meshssh"
 	"bindnet/backend/internal/pairing/mobile"
 	"bindnet/backend/internal/pairing/model"
@@ -33,6 +34,7 @@ type Engine struct {
 	SSH        *meshssh.SSH
 	Behind     *behind.Behind
 	Meet       *meet.Service
+	Across     *via.Via
 	// Locate procura Bindnets na rede (ver SetLocator); serve para resolver um ID.
 	Locate model.Locator
 }
@@ -62,8 +64,10 @@ func New(db *sql.DB, caPEM string, onChange func()) *Engine {
 	gate := &access.Gate{Node: n, Relay: relays}
 	act, back := &actions.Actions{Node: n}, &behind.Behind{Node: n, Gate: gate}
 	direct := &meet.Service{Node: n, Behind: back, Issue: act.Issue, Server: func(ctx context.Context) (string, error) { return stun.Load(ctx, db) }}
+	across := &via.Via{Node: n, On: direct.Helps, Own: direct.Look, Called: direct.Called}
+	direct.Via = across.Ask
 	direct.End = func(ctx context.Context, id string) error { _, err := act.End(ctx, id); return err }
-	return &Engine{Node: n, Actions: act, Meet: direct, Reconciler: reconciler, Phones: &mobile.Phones{Node: n, Direct: direct}, Relay: relays,
+	return &Engine{Node: n, Actions: act, Meet: direct, Across: across, Reconciler: reconciler, Phones: &mobile.Phones{Node: n, Direct: direct}, Relay: relays,
 		Gate: gate, Behind: back, Inbound: &inbound.Inbound{Node: n, Sync: reconciler, Relay: relays, PhoneAsked: direct.PhoneAsked}, SSH: &meshssh.SSH{Node: n}}
 }
 
@@ -74,4 +78,8 @@ func (e *Engine) RegisterPeerRoutes(mux *http.ServeMux) {
 		e.Behind = new(behind.Behind)
 	}
 	e.Behind.RegisterPeerRoutes(mux)
+	if e.Across == nil {
+		e.Across = new(via.Via)
+	}
+	e.Across.RegisterPeerRoutes(mux)
 }

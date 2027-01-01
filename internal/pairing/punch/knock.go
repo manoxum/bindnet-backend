@@ -6,6 +6,8 @@ import (
 	"net/netip"
 	"sync/atomic"
 	"time"
+
+	"bindnet/backend/internal/pairing/punch/laps"
 )
 
 // Uma batida abre o NAT deste lado para o endereco do outro e pergunta se de la se ouve.
@@ -49,9 +51,35 @@ func readKnock(packet []byte) (k knock, ok bool) {
 // target e um endereco que este no procura.
 type target struct {
 	id    nonce
-	heard chan bool // true: e este que liga
+	heard chan heard
+	why   laps.Who
 	// para o registo: chegou algo desse endereco, ou do mesmo IP por outra porta
 	got, elsewhere atomic.Bool
+}
+
+// heard: as batidas passam nos dois sentidos com quem esta em at.
+type heard struct {
+	at   netip.AddrPort
+	mine bool // e este que liga
+}
+
+// seeks da a procura a que pertence o que chega de from: a desse endereco ou, se o NAT do
+// outro lado mudou de porta, a desse IP. echo escolhe entre varias; sem ele, a de numero
+// mais baixo, sempre a mesma. Com s.mu.
+func (s *Socket) seeks(from netip.AddrPort, echo *nonce) *target {
+	if t := s.targets[from]; t != nil && (echo == nil || t.id == *echo) {
+		return t
+	}
+	var found *target
+	for at, t := range s.targets {
+		if at.Addr() != from.Addr() || echo != nil && t.id != *echo {
+			continue
+		}
+		if found == nil || bytes.Compare(t.id[:], found.id[:]) < 0 {
+			found = t
+		}
+	}
+	return found
 }
 
 func (s *Socket) knocked(from netip.AddrPort, k knock) {
@@ -60,15 +88,14 @@ func (s *Socket) knocked(from netip.AddrPort, k knock) {
 		return
 	}
 	s.mu.Lock()
-	t := s.targets[from]
+	var echo *nonce
+	if k.kind != ask {
+		echo = &k.echo
+	}
+	t := s.seeks(from, echo)
 	if t != nil {
 		t.got.Store(true)
-	} else {
-		for at, other := range s.targets {
-			if at.Addr() == from.Addr() {
-				other.elsewhere.Store(true)
-			}
-		}
+		t.elsewhere.Store(s.targets[from] != t)
 	}
 	s.mu.Unlock()
 	if k.kind == ask {
@@ -84,12 +111,12 @@ func (s *Socket) knocked(from netip.AddrPort, k knock) {
 		s.send(reply.bytes(), from)
 		return
 	}
-	if t == nil || k.echo != t.id {
+	if t == nil {
 		return
 	}
 	// Procurando-se os dois, liga so um: o de numero mais baixo.
 	select {
-	case t.heard <- k.kind == listening || bytes.Compare(t.id[:], k.mine[:]) < 0:
+	case t.heard <- heard{from, k.kind == listening || bytes.Compare(t.id[:], k.mine[:]) < 0}:
 	default:
 	}
 }

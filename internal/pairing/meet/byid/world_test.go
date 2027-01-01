@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/dht/dhttest"
 	"bindnet/backend/internal/pairing/meet/byid"
 	"bindnet/backend/internal/pairing/punch"
@@ -17,14 +18,16 @@ import (
 	"bindnet/backend/internal/pairing/reverse"
 )
 
-var stunServer = netip.MustParseAddrPort("192.0.2.53:3478")
+var stunServer, stunOther = netip.MustParseAddrPort("192.0.2.53:3478"), netip.MustParseAddrPort("192.0.2.54:3478")
 
 type world struct {
 	net *punchtest.Internet
 	dht *dhttest.Network
 }
 
-func newWorld() world { return world{punchtest.New(stunServer.String()), dhttest.New()} }
+func newWorld() world {
+	return world{punchtest.New(stunServer.String(), stunOther.String()), dhttest.New()}
+}
 
 type node struct {
 	*byid.Finder
@@ -32,9 +35,15 @@ type node struct {
 	last chan *punch.Conn
 }
 
+const mobile = "203.0.113.99" // o IP de quem esta atras do NAT simetrico de uma operadora
+
 func socket(t *testing.T, s *punch.Socket, w world, ip string) netip.AddrPort {
 	t.Helper()
-	if err := s.Start(w.net.Listen(ip, punchtest.Restricted)); err != nil {
+	kind := punchtest.Restricted
+	if ip == mobile {
+		kind = punchtest.Symmetric
+	}
+	if err := s.Start(w.net.Listen(ip, kind)); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
@@ -42,6 +51,7 @@ func socket(t *testing.T, s *punch.Socket, w world, ip string) netip.AddrPort {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.Mapping(context.Background(), []netip.AddrPort{stunServer, stunOther})
 	return own
 }
 
@@ -119,5 +129,22 @@ func speaks(t *testing.T, from *punch.Conn, accepted <-chan *punch.Conn) {
 	}
 	if got, err := io.ReadAll(in); err != nil || string(got) != "ola" {
 		t.Fatal(string(got), err)
+	}
+}
+
+// Um dos dois atras de um NAT simetrico: so a varredura do outro encontra a porta verdadeira.
+func TestFindsAcrossASymmetricNAT(t *testing.T) {
+	for name, ips := range map[string][2]string{"o procurado": {mobile, "198.51.100.9"}, "quem procura": {"203.0.113.7", mobile}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld()
+			target, seeker := w.node(t, ana, ips[0]), w.node(t, rui, ips[1])
+			target.Sync(t.Context(), true)
+			met, err := seeker.Find(t.Context(), bindnetid.Of(ana), quiet)
+			if err != nil {
+				t.Fatal(err)
+			}
+			speaks(t, met.Conn, target.last)
+		})
 	}
 }

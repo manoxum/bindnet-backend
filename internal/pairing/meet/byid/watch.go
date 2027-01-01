@@ -2,7 +2,10 @@ package byid
 
 import (
 	"context"
+	"crypto/sha1"
+	"database/sql"
 	"net/netip"
+	"strings"
 	"time"
 
 	"bindnet/backend/internal/pairing/bindnetid"
@@ -67,4 +70,43 @@ func (f *Finder) arrived(conn *punch.Conn, c *candidate, dialed bool) {
 		c.busy, c.last = false, time.Now()
 	}()
 	f.present(conn, s, dialed)
+}
+
+// at da o candidato desse endereco ou, se o NAT dele mudou de porta, o que se procura nesse IP.
+func (t *table) at(from netip.AddrPort) *candidate {
+	if c := t.all[from]; c != nil {
+		return c
+	}
+	for one, c := range t.all {
+		if one.Addr() == from.Addr() && c.busy && !c.taken {
+			return c
+		}
+	}
+	return nil
+}
+
+// keys sao a chave de presenca e a de batidas do ID.
+func keys(id string) (presence, knocks dht.Hash) {
+	number := strings.ReplaceAll(id, " ", "")
+	return sha1.Sum([]byte("bindnet-dht-v1:" + number)), sha1.Sum([]byte("bindnet-dht-v1:knock:" + number))
+}
+
+// key: em panel_config; sem linha esta desligado.
+const key = "pairing_find_by_id"
+
+// Enabled: o dono ligou «Encontrar pelo ID pela internet».
+func Enabled(ctx context.Context, db *sql.DB) bool {
+	var value string
+	return db.QueryRowContext(ctx, `SELECT value FROM panel_config WHERE key = $1`, key).Scan(&value) == nil && value == "true"
+}
+
+// SetEnabled grava a escolha.
+func SetEnabled(ctx context.Context, db *sql.DB, on bool) error {
+	value := "false"
+	if on {
+		value = "true"
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO panel_config (key, value, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP)
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`, key, value)
+	return err
 }

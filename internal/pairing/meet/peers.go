@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/meet/rules"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/sealed"
@@ -35,7 +35,7 @@ func (s *Service) between(ctx context.Context, l *link) (p model.Pairing, paired
 		case one.PeerFingerprint != l.peer.Fingerprint || one.Mobile:
 		case owes(one):
 			s.Ways.Reverse.Asked(one.ID, l.over) // o aviso, assinado, segue por aqui (ver reconcile)
-		case one.Live(time.Now()) && s.allowed(ctx, one.ID):
+		case one.Live(time.Now()) && s.accepts(ctx, one.ID, l):
 			return one, true, false
 		case !one.ConfirmExpired(time.Now()) && slices.Contains([]string{model.StatePendingIn, model.StatePendingOut, model.StateConfirming}, one.State):
 			pending = true
@@ -44,11 +44,13 @@ func (s *Service) between(ctx context.Context, l *link) (p model.Pairing, paired
 	return p, false, pending
 }
 
-// allowed: o dono aceita a internet direta em alguma sessao com este no.
-func (s *Service) allowed(ctx context.Context, id string) bool {
-	rules, err := media.Get(ctx, s.DB, id)
-	return err == nil && slices.Contains(slices.Concat(rules.Services, rules.Control, rules.Display), media.P2P)
+// accepts: o dono aceita, em alguma sessao com este no, o meio por que l conta.
+func (s *Service) accepts(ctx context.Context, id string, l *link) bool {
+	return rules.Accepts(ctx, s.DB, id, l.medium())
 }
+
+// medium: uma ligacao que passa por outros nos conta como gateway.
+func (l *link) medium() string { return rules.Medium(l.conn.Relayed()) }
 
 func (s *Service) paired(ctx context.Context, fingerprint string) bool {
 	active, err := s.ActiveWith(ctx, fingerprint)
@@ -58,43 +60,32 @@ func (s *Service) paired(ctx context.Context, fingerprint string) bool {
 // Up: ha agora uma ligacao direta provada a este no.
 func (s *Service) Up(id string) bool { return s.proved(id) != nil }
 
+// Direct diz o mesmo de uma ligacao sem outros nos pelo meio.
+func (s *Service) Direct(id string) bool {
+	l := s.proved(id)
+	return l != nil && !l.conn.Relayed()
+}
+
 func (s *Service) proved(id string) *link {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for l := range s.links {
-		if l.wire != nil && l.id == id {
-			return l
-		}
-	}
-	return nil
+	return s.best(id)
 }
 
-// presents: o dono aceita a internet direta na sessao que por aqui se apresenta. A ligacao
-// de apresentacao tambem leva dados quando se aceita o gateway: uma sessao que so aceite
-// esse nao pode vir por aqui.
-func (s *Service) presents(ctx context.Context, id, suffix string) bool {
-	rules, err := media.Get(ctx, s.DB, id)
-	if err != nil {
-		return false
-	}
-	if suffix == "/services" {
-		return slices.Contains(rules.Services, media.P2P)
-	}
-	direct := false
-	for _, accepted := range [][]string{rules.Control, rules.Display} {
-		if slices.Contains(accepted, media.P2P) {
-			direct = true
-		} else if slices.Contains(accepted, media.Gateway) {
-			return false
+// best prefere a ligacao sem ninguem pelo meio; com s.mu.
+func (s *Service) best(id string) (found *link) {
+	for l := range s.links {
+		if l.wire != nil && l.id == id && (found == nil || found.conn.Relayed()) {
+			found = l
 		}
 	}
-	return direct
+	return found
 }
 
 // Dial abre, pela ligacao direta, um fio a uma rota assinada do outro no.
 func (s *Service) Dial(ctx context.Context, p model.Pairing, suffix, name string) (io.ReadWriteCloser, error) {
 	l := s.proved(p.ID)
-	if l == nil || !s.presents(ctx, p.ID, suffix) {
+	if l == nil || !rules.Presents(ctx, s.DB, p.ID, suffix, l.medium()) {
 		return nil, ErrNoLink
 	}
 	return l.upgrade(ctx, p, suffix, name)
@@ -116,6 +107,9 @@ func (l *link) upgrade(ctx context.Context, p model.Pairing, suffix, name string
 
 // near: ha uma ligacao aberta a este endereco, ainda que por provar (a de um aviso).
 func (s *Service) near(at netip.AddrPort) bool {
+	if !at.IsValid() { // so se conhece pela malha
+		return false
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for l := range s.links {
@@ -129,6 +123,9 @@ func (s *Service) near(at netip.AddrPort) bool {
 // meetingAt e a procura deste endereco. Um NAT que muda de porta mostra outra: vale entao a
 // unica procura desse IP.
 func (s *Service) meetingAt(from netip.AddrPort) *meeting {
+	if !from.IsValid() { // pela malha nao ha endereco: a procura pelo ID apresenta-se sozinha
+		return nil
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var same []*meeting

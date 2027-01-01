@@ -76,7 +76,11 @@ func TestComputerRequestsPhone(t *testing.T) {
 		defer func() { app.SharedKey = shared }()
 		return app.Call(mux, "POST", "/accept", protocol.AcceptMessage{Fingerprint: phoneID, NodeName: "Pixel", PublicKey: app.PublicKey, CA: app.Me.CA, Consume: true, Channels: []string{"10.0.0.9:80"}, Nonce: nonce})
 	}
-	if w := accept("00"+shared[2:], app.Handshake.Nonce); w.Code != http.StatusUnauthorized {
+	wrong := "00" + shared[2:]
+	if wrong == shared { // uma em cada 256 chaves ja comeca assim
+		wrong = "ff" + shared[2:]
+	}
+	if w := accept(wrong, app.Handshake.Nonce); w.Code != http.StatusUnauthorized {
 		t.Fatalf("assinatura errada = %d", w.Code)
 	}
 	if w := accept(shared, ""); w.Code != http.StatusUpgradeRequired {

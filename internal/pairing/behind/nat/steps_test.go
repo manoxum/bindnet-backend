@@ -116,3 +116,26 @@ func linked(t *testing.T, a, b *side, id string) {
 		t.Fatal(failed)
 	}
 }
+
+// own e o unico servico que s expoe.
+func own(t *testing.T, s *side) (name string) {
+	t.Helper()
+	if err := s.Node.DB.QueryRow(`SELECT fqdn FROM mesh_exposures`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+func confirm(t *testing.T, asks, gets *side, id string) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := gets.Actions.Accept(ctx, id, terms(own(t, gets))); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "a aceitacao nao chegou", func() bool { return state(t, asks, id).State == model.StateConfirming })
+	for _, s := range []*side{asks, gets} {
+		if _, err := s.Actions.Confirm(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

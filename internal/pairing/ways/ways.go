@@ -100,7 +100,8 @@ func (w *Ways) Paths(ctx context.Context, p model.Pairing, allow func(medium str
 				return
 			}
 		}
-		if !opened(media.Gateway) {
+		through := w.Reverse.Last(p.ID, media.Gateway) // por outros nos: so se o gateway dele falhar
+		if !through && !opened(media.Gateway) {
 			return
 		}
 		for _, channel := range gateways {
@@ -111,7 +112,7 @@ func (w *Ways) Paths(ctx context.Context, p model.Pairing, allow func(medium str
 				return
 			}
 		}
-		if tired && !opened(media.P2P) {
+		if tired && !opened(media.P2P) || through && !opened(media.Gateway) {
 			return
 		}
 		local(resting)

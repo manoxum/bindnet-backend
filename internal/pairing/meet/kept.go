@@ -1,50 +1,33 @@
 package meet
 
 import (
-	"bindnet/backend/internal/pairing/store"
 	"context"
-	"encoding/json"
 	"maps"
 	"net/netip"
 	"time"
+
+	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/meet/again"
+	"bindnet/backend/internal/pairing/meet/keeping"
+	"bindnet/backend/internal/pairing/meet/rules"
+	"bindnet/backend/internal/pairing/punch"
+	"bindnet/backend/internal/pairing/store"
 )
 
-// key: em panel_config, os enderecos dos emparelhados e a porta deste (muitos NAT repetem-na).
-const key = "pairing_direct_links"
-
-// Depois de cair procura-se depressa; a seguir, o bastante para segurar a porta no NAT.
-const (
-	quickFor = 2 * time.Minute
-	slowly   = 5 * time.Second
-)
-
-type kept struct {
-	Port   int                       `json:"port"`
-	Peers  map[string]netip.AddrPort `json:"peers"`
-	Phones map[string]netip.AddrPort `json:"phones,omitempty"`
-}
+type kept = keeping.Kept
 
 func (s *Service) restore(ctx context.Context) {
-	var text string
-	var saved kept
-	if s.DB.QueryRowContext(ctx, `SELECT value FROM panel_config WHERE key = $1`, key).Scan(&text) != nil || json.Unmarshal([]byte(text), &saved) != nil {
-		return
+	if saved, ok := keeping.Load(ctx, s.DB); ok {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.kept = saved
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.kept = saved
 }
 
 // save grava o que mudou; com change a falso nada se escreve.
 func (s *Service) save(change func(*kept) bool) {
 	s.mu.Lock()
-	next := kept{s.kept.Port, maps.Clone(s.kept.Peers), maps.Clone(s.kept.Phones)}
-	if next.Peers == nil {
-		next.Peers = map[string]netip.AddrPort{}
-	}
-	if next.Phones == nil {
-		next.Phones = map[string]netip.AddrPort{}
-	}
+	next := s.kept.Copy()
 	if s.socket != nil {
 		next.Port = s.socket.Port()
 	}
@@ -54,14 +37,16 @@ func (s *Service) save(change func(*kept) bool) {
 	}
 	s.kept = next
 	s.mu.Unlock()
-	text, _ := json.Marshal(next)
-	_, _ = s.DB.Exec(`INSERT INTO panel_config (key, value, updated_at) VALUES ($1, $2, CURRENT_TIMESTAMP)
-ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`, key, string(text))
+	keeping.Save(s.DB, next)
 }
 
 func (s *Service) keep(id string, at netip.AddrPort) {
 	s.save(func(k *kept) bool {
-		same := k.Peers[id] == at && k.Port == s.kept.Port
+		old, known := k.Peers[id]
+		if !at.IsValid() { // pela malha: lembra-se o no, sem perder o ultimo endereco dele
+			at = old
+		}
+		same := known && old == at && k.Port == s.kept.Port
 		k.Peers[id] = at
 		return !same
 	})
@@ -108,7 +93,7 @@ func (s *Service) reopen(ctx context.Context) {
 		return len(k.Peers) != before
 	})
 	for id, at := range peers {
-		wanted := ids[id] && s.allowed(ctx, id) && !s.Up(id) && !s.near(at)
+		wanted := ids[id] && s.wants(ctx, id) && !s.near(at)
 		s.mu.Lock()
 		stop := s.seeking[id]
 		switch {
@@ -124,17 +109,23 @@ func (s *Service) reopen(ctx context.Context) {
 	}
 }
 
+// wants: este no ainda nao tem a melhor ligacao que o dono aceita com id. A que passa por
+// outros nos serve, mas continua-se a tentar uma direta.
+func (s *Service) wants(ctx context.Context, id string) bool {
+	if rules.Accepts(ctx, s.DB, id, media.P2P) {
+		return !s.Direct(id)
+	}
+	return rules.Accepts(ctx, s.DB, id, media.Gateway) && !s.Up(id)
+}
+
 func (s *Service) again(ctx context.Context, id string, at netip.AddrPort) {
-	if socket, _, err := s.open(ctx); err == nil {
-		started := time.Now()
-		conn, err := socket.Seek(ctx, at, func() time.Duration {
-			if time.Since(started) < quickFor {
-				return knockFor
-			}
-			return slowly
-		})
-		if err == nil {
+	if p, err := store.Get(ctx, s.DB, id); err == nil {
+		peer := again.Peer{Fingerprint: p.PeerFingerprint, At: at, Finder: s.finder, Seek: s.seekAt,
+			Relays: func() bool { return !s.Up(id) }, Wants: func() bool { return s.wants(ctx, id) }}
+		if conn, met := peer.Round(ctx); conn != nil {
 			s.introduce(conn, true)
+		} else if met != nil { // quem respondeu ainda tem de se provar (tend)
+			s.joined(met.Conn, "", hello{Hello: met.Peer}, nil, met.Dialed)
 		}
 	}
 	select { // deixa a ligacao provar-se antes de voltar a procurar
@@ -147,4 +138,12 @@ func (s *Service) again(ctx context.Context, id string, at netip.AddrPort) {
 	if ctx.Err() == nil {
 		delete(s.seeking, id)
 	}
+}
+
+func (s *Service) seekAt(ctx context.Context, at netip.AddrPort, every time.Duration) (*punch.Conn, error) {
+	socket, _, err := s.open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return socket.Again(ctx, at, func() time.Duration { return every })
 }

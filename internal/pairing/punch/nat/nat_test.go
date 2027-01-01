@@ -17,8 +17,6 @@ import (
 	"bindnet/backend/internal/pairing/punch/punchtest"
 )
 
-const patience = 12 * time.Second
-
 var servers = []netip.AddrPort{netip.MustParseAddrPort("192.0.2.53:3478"), netip.MustParseAddrPort("192.0.2.54:3478")}
 
 func TestRole(t *testing.T) {
@@ -29,7 +27,7 @@ func TestRole(t *testing.T) {
 		for _, at := range servers {
 			go stun(t, at)
 		}
-		time.Sleep(time.Minute)
+		time.Sleep(3 * time.Minute)
 	default:
 		side(t, os.Getenv("ROLE"), os.Getenv("DIR"))
 	}
@@ -60,13 +58,15 @@ func side(t *testing.T, me, dir string) {
 		t.Fatal(err)
 	}
 	defer socket.Close()
+	patience, _ := time.ParseDuration(os.Getenv("PATIENCE") + "s")
 	ctx, cancel := context.WithTimeout(context.Background(), patience)
 	defer cancel()
 	own, err := socket.Address(ctx, servers[0])
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%s e %s por fora; simetrico: %v", me, own, socket.Changes(ctx, servers))
+	changes, _ := socket.Mapping(ctx, servers)
+	t.Logf("%s e %s por fora; simetrico: %v", me, own, changes)
 	if err := os.WriteFile(filepath.Join(dir, me+".tmp"), []byte(own.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}

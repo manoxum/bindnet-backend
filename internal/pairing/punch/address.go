@@ -95,13 +95,23 @@ func Servers(ctx context.Context, server string) ([]netip.AddrPort, error) {
 // Changes diz se o NAT deste computador da outra porta a cada destino (simetrico): o
 // endereco que o STUN mostra nao e o que o outro no veria. Na duvida, false.
 func (s *Socket) Changes(ctx context.Context, servers []netip.AddrPort) bool {
+	changes, known := s.Mapping(ctx, servers)
+	return known && changes
+}
+
+// Mapping diz o mesmo e se foi possivel sabe-lo.
+func (s *Socket) Mapping(ctx context.Context, servers []netip.AddrPort) (changes, known bool) {
 	if len(servers) < 2 {
-		return false
+		return false, false
 	}
 	first, err := s.Address(ctx, servers[0])
 	if err != nil {
-		return false
+		return false, false
 	}
 	second, err := s.Address(ctx, servers[1])
-	return err == nil && first != second
+	if err != nil {
+		return false, false
+	}
+	s.steady.Store(first == second)
+	return first != second, true
 }

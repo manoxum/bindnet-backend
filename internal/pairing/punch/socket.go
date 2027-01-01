@@ -12,8 +12,10 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"bindnet/backend/internal/pairing/punch/laps"
 	"bindnet/backend/internal/remotecontrol/stun"
 
 	"github.com/quic-go/quic-go"
@@ -42,6 +44,11 @@ type Socket struct {
 	targets map[netip.AddrPort]*target
 	asked   map[[stun.IDSize]byte]chan netip.AddrPort
 	replies pace // so o le o ciclo de read
+
+	steady   atomic.Bool   // ver Steady
+	sweeping chan struct{} // a vez de varrer
+	eager    atomic.Int32  // procuras deste lado a varrer ou a espera
+	laps     laps.Count
 }
 
 // Start poe o socket a trabalhar sobre conn, que passa a ser dele.
@@ -51,6 +58,7 @@ func (s *Socket) Start(conn net.PacketConn) error {
 		return err
 	}
 	s.targets, s.asked, s.replies.burst = map[netip.AddrPort]*target{}, map[[stun.IDSize]byte]chan netip.AddrPort{}, maxReplies
+	s.sweeping = make(chan struct{}, 1)
 	s.ctx, s.cancel = context.WithCancel(context.Background())
 	// Pede-se sempre primeiro que provem o endereco, sem guardar nada: um falso nao ocupa lugar.
 	s.quic = &quic.Transport{Conn: conn, VerifySourceAddress: func(net.Addr) bool { return true }, ConnContext: s.admit}
@@ -84,7 +92,7 @@ func (s *Socket) Port() int { return int(addrPort(s.quic.Conn.LocalAddr()).Port(
 
 func (s *Socket) expected(from netip.AddrPort) bool {
 	s.mu.Lock()
-	seeking := s.targets[from] != nil
+	seeking := s.seeks(from, nil) != nil
 	s.mu.Unlock()
 	return seeking || s.Known(from)
 }

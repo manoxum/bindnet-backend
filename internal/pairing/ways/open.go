@@ -44,6 +44,10 @@ func (w *Ways) Channels(p model.Pairing) []string {
 		if w.Reverse.Resting(p.ID, media.P2P) {
 			return append(others, reverse.Channel(p.PeerFingerprint))
 		}
+	case media.Gateway:
+		if w.Reverse.Last(p.ID, media.Gateway) {
+			return append(others, reverse.Channel(p.PeerFingerprint))
+		}
 	}
 	// O que veio pela internet nao passa a frente da rede local.
 	return slices.Insert(others, lanCount(others), reverse.Channel(p.PeerFingerprint))

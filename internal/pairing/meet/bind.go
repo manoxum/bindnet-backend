@@ -1,17 +1,17 @@
 package meet
 
 import (
+	"cmp"
 	"context"
 	"io"
-	"net"
 	"time"
 
-	"bindnet/backend/internal/pairing/media"
+	"bindnet/backend/internal/pairing/bindnetid"
+	"bindnet/backend/internal/pairing/meet/greet"
 	"bindnet/backend/internal/pairing/meet/linklog"
 	"bindnet/backend/internal/pairing/meet/phones"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/reverse"
-	"bindnet/backend/internal/pairing/sealed"
 )
 
 const (
@@ -20,8 +20,7 @@ const (
 	checkEach   = 3 * time.Second
 	// maxMisses: tantas provas falhadas e quem la esta nao e o no emparelhado.
 	maxMisses = 12
-	// idle: uma ligacao que nao levou a emparelhamento nenhum fecha-se.
-	idle = 2 * time.Minute
+	idle      = 2 * time.Minute // sem levar a emparelhamento nenhum, fecha-se
 )
 
 // tend segue uma ligacao ate acabar: emparelhados os dois, prova quem la esta e passa a
@@ -41,7 +40,7 @@ func (s *Service) tend(l *link) {
 		case l.id != "":
 			return // revogado, ou ja e outro emparelhamento
 		case paired:
-			if err := s.prove(l, p); err == nil {
+			if err := greet.Prove(p, upgradeWait, l.direct); err == nil {
 				s.bind(l, p)
 				break
 			} else if misses++; misses == maxMisses/4 {
@@ -64,31 +63,14 @@ func (s *Service) tend(l *link) {
 	}
 }
 
-// prove faz o TLS dos dois nos por dentro da ligacao: so o no emparelhado tem o certificado.
-func (s *Service) prove(l *link, p model.Pairing) error {
-	ctx, cancel := context.WithTimeout(context.Background(), upgradeWait)
-	defer cancel()
-	var once sealed.Lines
-	line, err := once.To(p, "prove", func(ctx context.Context) (net.Conn, error) {
-		stream, err := l.direct(ctx, p)
-		if err != nil {
-			return nil, err
-		}
-		return sealed.Stream(stream), nil
-	})
-	if err != nil {
-		return err
-	}
-	conn, err := line.Dial(ctx)
-	if err != nil {
-		return err
-	}
-	return conn.Close()
-}
-
 func (s *Service) bind(l *link, p model.Pairing) {
-	wire := &reverse.Wire{Open: func(ctx context.Context) (io.ReadWriteCloser, error) { return l.direct(ctx, p) }, End: l.conn.Close}
+	wire := &reverse.Wire{Open: func(ctx context.Context) (io.ReadWriteCloser, error) { return l.direct(ctx, p) }, End: l.conn.Close, Last: l.conn.Relayed()}
 	s.mu.Lock()
+	if old := s.best(p.ID); old != nil && !old.conn.Relayed() && l.conn.Relayed() {
+		s.mu.Unlock()
+		l.conn.Close() // ja ha uma direta
+		return
+	}
 	l.wire, l.id = wire, p.ID
 	for other := range s.links {
 		if other != l && other.id == p.ID {
@@ -96,7 +78,7 @@ func (s *Service) bind(l *link, p model.Pairing) {
 		}
 	}
 	s.mu.Unlock()
-	s.Ways.Reverse.Bind(p.ID, media.P2P, wire)
+	s.Ways.Reverse.Bind(p.ID, l.medium(), wire)
 	s.keep(p.ID, l.conn.Remote())
 	s.tell(l, Linked, "")
 	linklog.Ready(about(l), p)
@@ -105,7 +87,7 @@ func (s *Service) bind(l *link, p model.Pairing) {
 
 // tell diz a quem procurava este endereco como acabou.
 func (s *Service) tell(l *link, state, message string) {
-	if m := s.meetingAt(l.conn.Remote()); m != nil {
+	if m := cmp.Or(s.meetingAt(l.conn.Remote()), s.meetingFor(l.peer.Fingerprint)); m != nil {
 		s.change(m, func() {
 			m.PeerName, m.PairingID = l.peer.NodeName, l.id
 			m.end(state, message)
@@ -120,7 +102,7 @@ func (s *Service) drop(l *link) {
 	s.mu.Lock()
 	delete(s.links, l)
 	s.mu.Unlock()
-	if l.wire != nil && s.Ways.Reverse.Unbind(l.id, media.P2P, l.wire) {
+	if l.wire != nil && s.Ways.Reverse.Unbind(l.id, l.medium(), l.wire) {
 		s.Changed()
 	}
 }
@@ -143,4 +125,26 @@ func (s *Service) tendPhone(l *link) {
 		case <-time.After(checkEach):
 		}
 	}
+}
+
+// meetingFor e a procura pelo ID que este no acabou de responder.
+func (s *Service) meetingFor(fingerprint string) *meeting {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, m := range s.meetings {
+		if m.State == Seeking && m.byID != "" && m.byID == bindnetid.Of(fingerprint) {
+			return m
+		}
+	}
+	return nil
+}
+
+// linkedTo e a ligacao provada a quem tem este ID; com s.mu.
+func (s *Service) linkedTo(id string) *link {
+	for l := range s.links {
+		if l.wire != nil && bindnetid.Of(l.peer.Fingerprint) == id {
+			return l
+		}
+	}
+	return nil
 }

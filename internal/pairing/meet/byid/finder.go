@@ -5,6 +5,7 @@ package byid
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/netip"
 	"sync"
@@ -25,6 +26,8 @@ const (
 // Seeker e o socket do punch.
 type Seeker interface {
 	Seek(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*punch.Conn, error)
+	Again(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*punch.Conn, error)
+	Answer(ctx context.Context, to netip.AddrPort, every func() time.Duration) (*punch.Conn, error)
 }
 
 // Met e uma ligacao ja apresentada.
@@ -43,10 +46,14 @@ type Finder struct {
 	// Punch da o socket do punch e a porta por onde a internet o ve.
 	Punch func(context.Context) (Seeker, netip.AddrPort, error)
 	Met   func(Met) // recebe as ligacoes de quem procurou o ID deste no
+	// Via procura o ID pelos nos ja emparelhados (ver meet/via); nil sem eles. relays: o fio
+	// pode levar a ligacao. Se foi ate ao proprio por um caminho que ja se tem, nao ganha nada.
+	Via func(ctx context.Context, id string, own netip.AddrPort) (stream io.ReadWriteCloser, at netip.AddrPort, relays bool, err error)
 
 	Listen                              func() (net.PacketConn, error)
 	Bootstrap                           func(context.Context) []netip.AddrPort
 	WatchEach, SearchEach, Settle, Span time.Duration
+	DirectFirst                         time.Duration // avanco da ligacao direta sobre a malha
 
 	mu       sync.Mutex
 	client   *dht.Client
@@ -58,10 +65,13 @@ type Finder struct {
 func (f *Finder) defaults() { // com f.mu
 	if f.Listen == nil {
 		f.Listen = func() (net.PacketConn, error) { return net.ListenUDP("udp4", nil) }
-		f.Bootstrap = resolve
+		f.Bootstrap = dht.Bootstrap
 	}
 	if f.WatchEach == 0 {
 		f.WatchEach, f.SearchEach, f.Settle, f.Span = watchEach, searchEach, settle, span
+	}
+	if f.DirectFirst == 0 {
+		f.DirectFirst = directFirst
 	}
 	if f.searches == nil {
 		f.searches = map[*search]bool{}

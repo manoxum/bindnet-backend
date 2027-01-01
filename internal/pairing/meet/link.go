@@ -8,6 +8,7 @@ import (
 	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/meet/greet"
 	"bindnet/backend/internal/pairing/meet/linklog"
+	"bindnet/backend/internal/pairing/meet/notes"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/punch"
 	"bindnet/backend/internal/pairing/reverse"
@@ -33,19 +34,6 @@ type link struct {
 	phone string        // o do telefone que assinou a batida ou um pedido
 }
 
-type pace struct {
-	from time.Time
-	used int
-}
-
-func (p *pace) allow(now time.Time, most int) bool {
-	if now.Sub(p.from) >= time.Minute {
-		p.from, p.used = now, 0
-	}
-	p.used++
-	return p.used <= most
-}
-
 // accepted recebe uma ligacao que o outro lado abriu.
 func (s *Service) accepted(conn *punch.Conn) {
 	from := conn.Remote()
@@ -62,7 +50,7 @@ func (s *Service) accepted(conn *punch.Conn) {
 			}
 		}
 	}
-	ok := expected && same < perPeer || !expected && strangers < maxStrangers && same < perAddress && s.arrivals.allow(time.Now(), maxArrivals)
+	ok := expected && same < perPeer || !expected && strangers < maxStrangers && same < perAddress && s.arrivals.Allow(time.Now(), maxArrivals)
 	s.mu.Unlock()
 	if !ok {
 		conn.Close()
@@ -86,7 +74,7 @@ func (s *Service) introduce(conn *punch.Conn, dialed bool) {
 	if err != nil || peer.Fingerprint == me.Fingerprint {
 		conn.Close()
 		if err == nil && m != nil {
-			s.change(m, func() { m.end(Failed, errSelf.Error()) })
+			s.change(m, func() { m.end(Failed, notes.ErrSelf.Error()) })
 		}
 		return
 	}
@@ -129,7 +117,7 @@ func (s *Service) ask(l *link, m *meeting) {
 	p, err := s.Issue(context.Background(), l.over.Name(), nil, m.terms)
 	if err == nil && m.byID != "" && bindnetid.Of(p.PeerFingerprint) != m.byID {
 		_ = s.End(context.Background(), p.ID)
-		err = errOtherID
+		err = notes.ErrOtherID
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -146,3 +134,15 @@ func about(l *link) linklog.Link {
 }
 
 func closed(l *link) { trace.Report(about(l).Event("disconnected")) }
+
+// unproven conta as ligacoes de quem ainda nao provou quem e.
+func (s *Service) unproven() (count int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for l := range s.links {
+		if l.wire == nil && l.phone == "" {
+			count++
+		}
+	}
+	return count
+}

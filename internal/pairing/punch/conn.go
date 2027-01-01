@@ -7,11 +7,14 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"io"
 	"math/big"
 	"net"
 	"net/netip"
 	"sync"
 	"time"
+
+	"bindnet/backend/internal/pairing/punch/carried"
 
 	"github.com/quic-go/quic-go"
 )
@@ -26,7 +29,47 @@ const (
 )
 
 // Conn e a ligacao direta entre dois nos. Qualquer dos dois abre fios por ela.
-type Conn struct{ quic *quic.Conn }
+type Conn struct {
+	quic    *quic.Conn
+	relayed bool
+}
+
+// Over faz a mesma ligacao por dentro de um fluxo que passa por outros nos, e fica dona
+// dele. dial: e este lado que liga.
+func Over(ctx context.Context, stream io.ReadWriteCloser, dial bool) (*Conn, error) {
+	packets := carried.New(stream)
+	transport := &quic.Transport{Conn: packets}
+	// Primeiro o fluxo: o fim do QUIC espera pela leitura, e so o fim do fluxo a solta.
+	end := func() { _ = packets.Close(); _ = transport.Close() }
+	stop := context.AfterFunc(ctx, func() { _ = packets.Close() })
+	defer stop()
+	settings := config()
+	settings.DisablePathMTUDiscovery = true
+	conn, err := func() (*quic.Conn, error) {
+		if dial {
+			return transport.Dial(ctx, carried.Far, client(), settings)
+		}
+		certificate, err := server()
+		if err != nil {
+			return nil, err
+		}
+		listener, err := transport.Listen(certificate, settings)
+		if err != nil {
+			return nil, err
+		}
+		defer listener.Close() // so uma ligacao por fluxo
+		return listener.Accept(ctx)
+	}()
+	if err != nil {
+		end()
+		return nil, err
+	}
+	context.AfterFunc(conn.Context(), end)
+	return &Conn{conn, true}, nil
+}
+
+// Relayed: passa por outros nos da malha; nao ha endereco do outro (Remote e vazio).
+func (c *Conn) Relayed() bool { return c.relayed }
 
 // Remote e o endereco do outro no.
 func (c *Conn) Remote() netip.AddrPort { return addrPort(c.quic.RemoteAddr()) }

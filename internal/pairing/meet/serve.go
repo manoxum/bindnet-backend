@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 
 	"bindnet/backend/internal/agentlink"
 	"bindnet/backend/internal/pairing/behind"
-	"bindnet/backend/internal/pairing/media"
 	"bindnet/backend/internal/pairing/meet/linklog"
+	"bindnet/backend/internal/pairing/meet/rules"
 	"bindnet/backend/internal/pairing/sealed"
 )
 
@@ -67,7 +68,7 @@ func (s *Service) handler(l *link) http.Handler {
 			s.wired(l, w, r, path)
 		case r.Method == http.MethodGet && introductions.MatchString(path):
 			id, suffix, _ := strings.Cut(path[1:], "/")
-			if l != s.proved(id) || !s.presents(r.Context(), id, "/"+suffix) {
+			if l != s.proved(id) || !rules.Presents(r.Context(), s.DB, id, "/"+suffix, l.medium()) {
 				http.Error(w, "este computador não aceita esta sessão pela internet direta", http.StatusForbidden)
 				return
 			}
@@ -90,9 +91,9 @@ func (s *Service) inbox(l *link, steps http.Handler, w http.ResponseWriter, r *h
 		return
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
-	said := &status{ResponseWriter: w}
+	said := &linklog.Recorded{ResponseWriter: w}
 	steps.ServeHTTP(said, r)
-	if said.code != 0 && said.code != http.StatusOK {
+	if said.Code != 0 && said.Code != http.StatusOK {
 		return
 	}
 	s.Ways.Reverse.Asked(request.ID, l.over)
@@ -110,18 +111,8 @@ func (s *Service) inbox(l *link, steps http.Handler, w http.ResponseWriter, r *h
 	}
 }
 
-type status struct {
-	http.ResponseWriter
-	code int
-}
-
-func (s *status) WriteHeader(code int) {
-	s.code = code
-	s.ResponseWriter.WriteHeader(code)
-}
-
 // wired leva um fio de um no emparelhado ao canal direto deste, onde tudo pede o token. O
-// pedido vem assinado, e conta como internet direta.
+// pedido vem assinado, e conta pelo meio de l.
 func (s *Service) wired(l *link, w http.ResponseWriter, r *http.Request, path string) {
 	inner := r.Clone(r.Context())
 	inner.URL.Path = "/api/mesh/pairing" + path
@@ -135,7 +126,7 @@ func (s *Service) wired(l *link, w http.ResponseWriter, r *http.Request, path st
 	case p.Mobile != l.peer.Phone || p.PeerFingerprint != l.peer.Fingerprint || !strings.EqualFold(r.Header.Get("Upgrade"), sealed.Upgrade):
 		http.Error(w, "pedido inválido", http.StatusBadRequest)
 		return
-	case !s.allowed(r.Context(), p.ID):
+	case !s.accepts(r.Context(), p.ID, l):
 		http.Error(w, "este computador não aceita a internet direta", http.StatusForbidden)
 		return
 	}
@@ -146,5 +137,11 @@ func (s *Service) wired(l *link, w http.ResponseWriter, r *http.Request, path st
 	if err != nil {
 		return
 	}
-	s.Behind.Carry(context.Background(), p, stream, media.P2P)
+	s.Behind.Carry(context.Background(), p, stream, l.medium())
+}
+
+// Called atende quem procurou este no pela malha (ver meet/via).
+func (s *Service) Called(stream io.ReadWriteCloser, at netip.AddrPort) {
+	s.defaults()
+	s.finder.Called(stream, at)
 }

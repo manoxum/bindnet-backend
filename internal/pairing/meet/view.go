@@ -8,7 +8,9 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/meet/byid"
+	"bindnet/backend/internal/pairing/meet/notes"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/reverse"
 )
 
 // Estados de um encontro, tal como o painel os mostra.
@@ -21,36 +23,21 @@ const (
 	Failed   = "failed"
 )
 
-var (
-	errNotP2P   = errors.New("o «Endereço P2P» é um IPv4 público e a porta que o outro Bindnet mostra, por exemplo 203.0.113.7:41822")
-	errSelf     = errors.New("esse é o endereço P2P deste computador; cole o do outro")
-	errTooMany  = errors.New("já anda à procura de outros Bindnets; espere ou cancele")
-	errSilence  = "o outro Bindnet não respondeu em 5 minutos. Confirme que ele está atualizado, com a página do endereço P2P aberta, e que colou lá o endereço deste. Para tentar de novo, cancele nos dois, espere um minuto, copie outra vez os endereços (mudam de vez em quando) e comece pelo que corre em Docker"
-	symmetric   = "a rede deste computador usa outra porta para cada destino (NAT simétrico, comum em dados móveis): o outro lado só o consegue encontrar se a rede dele aceitar qualquer porta. Se não resultar, use outra rede ou um gateway https://"
-	errNobody   = errors.New("não se ligou a esse ID em 5 minutos. Há redes que não deixam ligar diretamente (sobretudo dados móveis e operadoras que partilham o IP entre clientes): ligue um dos dois a outra rede, ou use um gateway https://.")
-	errOtherID  = errors.New("quem respondeu não tem o ID escrito; o pedido foi cancelado")
-	sameNetwork = "os dois saem pelo mesmo endereço público: se estiverem na mesma rede, use antes o IP local e a porta, por exemplo 192.168.1.20:8531"
-)
-
 // Discoverable diz se este Bindnet se deixa encontrar pelo ID na internet, e
 // SetDiscoverable muda-o (Run apanha a mudanca em segundos).
 func (s *Service) Discoverable(ctx context.Context) bool { return byid.Enabled(ctx, s.DB) }
+
+// Helps: com isso e a internet direta ligados, ajuda tambem outros a encontrarem-se (meet/via).
+func (s *Service) Helps(ctx context.Context) bool {
+	server, err := s.Server(ctx)
+	return err == nil && server != "" && s.Discoverable(ctx)
+}
 
 func (s *Service) SetDiscoverable(ctx context.Context, on bool) error {
 	return byid.SetEnabled(ctx, s.DB, on)
 }
 
-// View e o que o painel mostra de um encontro.
-type View struct {
-	ID      string `json:"id"`
-	Address string `json:"address"`
-	// Own e o endereco deste computador, que o outro lado tambem deve colar.
-	Own       string `json:"own,omitempty"`
-	State     string `json:"state"`
-	Message   string `json:"message,omitempty"`
-	PeerName  string `json:"peerName,omitempty"`
-	PairingID string `json:"pairingId,omitempty"`
-}
+type View = notes.View
 
 type meeting struct {
 	View
@@ -75,13 +62,19 @@ func (s *Service) StartByID(ctx context.Context, id string, terms model.Terms) (
 		return View{}, err
 	}
 	s.defaults()
-	if _, err := s.look(ctx); err != nil { // sem internet direta nao ha por onde
+	if _, err := s.Look(ctx); errors.Is(err, ErrOff) || err != nil && s.Via == nil { // sem UDP ainda ha a malha
 		return View{}, err
 	}
 	searching, cancel := context.WithTimeout(context.Background(), patience)
 	m := &meeting{View: View{ID: model.NewID(), Address: id, State: Seeking}, terms: terms, cancel: cancel, byID: id}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if l := s.linkedTo(id); l != nil { // ja se chega la: nao ha o que procurar
+		m.PeerName, m.PairingID = l.peer.NodeName, l.id
+		m.end(Linked, "")
+		s.meetings[m.ID] = m
+		return m.View, nil
+	}
 	active := 0
 	for old, one := range s.meetings {
 		switch {
@@ -96,7 +89,7 @@ func (s *Service) StartByID(ctx context.Context, id string, terms model.Terms) (
 	}
 	if active >= maxMeetings {
 		cancel()
-		return View{}, errTooMany
+		return View{}, notes.ErrTooMany
 	}
 	s.meetings[m.ID] = m
 	go s.searchByID(searching, m)
@@ -110,9 +103,9 @@ func (s *Service) searchByID(ctx context.Context, m *meeting) {
 		s.change(m, func() {
 			text := err.Error()
 			if errors.Is(err, context.DeadlineExceeded) {
-				text = errNobody.Error() + " Último passo: " + m.Message + "."
+				text = notes.ErrNobody.Error() + " Último passo: " + m.Message + "."
 				if m.symmetric {
-					text += " Além disso, " + symmetric + "."
+					text += " Além disso, " + notes.Symmetric + "."
 				}
 				log.Printf("[backend] pelo ID: 5 minutos sem resultado; último passo: %s", m.Message)
 			}
@@ -145,4 +138,12 @@ func (s *Service) searching() bool {
 		}
 	}
 	return false
+}
+
+func (s *Service) self(ctx context.Context) (reverse.Hello, error) {
+	me, err := s.Identity(ctx)
+	if err != nil {
+		return reverse.Hello{}, err
+	}
+	return s.says(me), nil
 }

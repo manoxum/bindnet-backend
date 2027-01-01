@@ -20,6 +20,7 @@ const (
 	sameHouse
 	otherPort
 	oneWay
+	across
 	punched
 	refused
 )
@@ -30,8 +31,9 @@ var steps = map[step]string{
 	trying:      "há endereços anunciados para esse ID; a tentar ligar",
 	silent:      "o outro anunciou-se há menos de meia hora, mas não respondeu: pode ter sido desligado, ou uma das redes não deixa ligar diretamente",
 	sameHouse:   "o outro sai para a internet pelo mesmo endereço público que este: se estão na mesma rede, use o IP local dele, por exemplo 192.168.1.20:8531",
-	otherPort:   "o outro lado responde por outra porta a cada destino (NAT simétrico): a rede dele não deixa ligar diretamente",
+	otherPort:   "o outro lado responde por outra porta a cada destino (NAT simétrico) e a ligação ainda não fechou",
 	oneWay:      "encontrado, mas a rede não deixa ligar diretamente: as mensagens só passam num sentido",
+	across:      "outro Bindnet da malha conhece esse ID; a ligar",
 	punched:     "encontrado e ligado; a confirmar o ID",
 	refused:     "houve ligação, mas a apresentação foi recusada",
 }
@@ -49,7 +51,7 @@ func (f *Finder) reach(s *search, to step) {
 	f.mu.Unlock()
 	if further {
 		trace("procura: %s", steps[to])
-		s.report(steps[to])
+		s.say(to)
 	}
 }
 
@@ -59,7 +61,7 @@ func failed(err error) (step, string) {
 	case errors.Is(err, punch.ErrOneWay):
 		return oneWay, "chegaram batidas de lá, sem fechar"
 	case errors.Is(err, punch.ErrOtherPort):
-		return otherPort, "respondeu por outra porta"
+		return otherPort, "respondeu por outra porta, sem fechar"
 	}
 	return silent, "nada chegou de lá"
 }

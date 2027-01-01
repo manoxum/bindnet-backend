@@ -113,8 +113,7 @@ func (f *Finder) chase(ctx context.Context, socket Seeker, own netip.AddrPort, p
 		c := &candidate{search: s, cancel: cancel}
 		f.mu.Lock()
 		added := f.table.add(at, c, time.Now())
-		f.mu.Unlock()
-		if !added {
+		if f.mu.Unlock(); !added {
 			cancel()
 			continue
 		}
@@ -122,7 +121,7 @@ func (f *Finder) chase(ctx context.Context, socket Seeker, own netip.AddrPort, p
 		f.reach(s, trying)
 		go func() {
 			defer cancel()
-			conn, err := socket.Seek(seeking, at, func() time.Duration { return knockEach })
+			conn, err := s.seek(socket)(seeking, at, func() time.Duration { return knockEach })
 			if err == nil {
 				trace("furo feito com %s", masked(at))
 				f.arrived(conn, c, true)

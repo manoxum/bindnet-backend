@@ -30,6 +30,7 @@ func start(t *testing.T, world *punchtest.Internet, public string, kind punchtes
 	if e.at, err = e.Address(context.Background(), servers[0]); err != nil || e.at.Addr().String() != public {
 		t.Fatal(e.at, err)
 	}
+	e.Mapping(context.Background(), servers)
 	return e
 }
 
@@ -70,7 +71,8 @@ func TestWhoCanMeetWhom(t *testing.T) {
 		"restritos, so um cola":               {punchtest.Restricted, punchtest.Restricted, false, true, false},
 		"o outro aberto, so um cola":          {punchtest.Restricted, punchtest.Open, false, true, true},
 		"o outro aberto e sem mostrar":        {punchtest.Restricted, punchtest.Open, false, false, false},
-		"um simetrico e o outro restrito":     {punchtest.Symmetric, punchtest.Restricted, true, true, false},
+		"um simetrico e o outro restrito":     {punchtest.Symmetric, punchtest.Restricted, true, true, true},
+		"os dois simetricos":                  {punchtest.Symmetric, punchtest.Symmetric, true, true, false},
 		"um simetrico e o outro aberto, cola": {punchtest.Symmetric, punchtest.Open, false, true, true},
 	} {
 		t.Run(name, func(t *testing.T) {

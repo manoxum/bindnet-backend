@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/bindnetid"
+	"bindnet/backend/internal/pairing/meet/notes"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
 )
@@ -24,23 +25,23 @@ const (
 func (s *Service) Start(ctx context.Context, address string, terms model.Terms) (View, error) {
 	at, err := netip.ParseAddrPort(netaddr.NormalizeChannel(address))
 	if err != nil || !at.Addr().Is4() {
-		return View{}, errNotP2P
+		return View{}, notes.ErrNotP2P
 	}
 	if err := terms.Validate(); err != nil {
 		return View{}, err
 	}
 	s.show()
-	own, err := s.look(ctx)
+	own, err := s.Look(ctx)
 	if err != nil {
 		return View{}, err
 	}
 	if own == at {
-		return View{}, errSelf
+		return View{}, notes.ErrSelf
 	}
 	searching, cancel := context.WithTimeout(context.Background(), patience)
 	m := &meeting{View: View{ID: model.NewID(), Address: at.String(), Own: own.String(), State: Seeking}, at: at, terms: terms, cancel: cancel}
 	if own.Addr() == at.Addr() {
-		m.Message = sameNetwork
+		m.Message = notes.SameNetwork
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,7 +59,7 @@ func (s *Service) Start(ctx context.Context, address string, terms model.Terms) 
 	}
 	if active >= maxMeetings {
 		cancel()
-		return View{}, errTooMany
+		return View{}, notes.ErrTooMany
 	}
 	s.meetings[m.ID] = m
 	go s.search(searching, m)
@@ -70,7 +71,7 @@ func (s *Service) search(ctx context.Context, m *meeting) {
 	if err == nil {
 		go func() {
 			if servers, err := s.Resolve(ctx, server); err == nil && socket.Changes(ctx, servers) {
-				s.change(m, func() { m.Message = symmetric })
+				s.change(m, func() { m.Message = notes.Symmetric })
 			}
 		}()
 		conn, failed := socket.Seek(ctx, m.at, func() time.Duration { return knockFor })
@@ -82,8 +83,8 @@ func (s *Service) search(ctx context.Context, m *meeting) {
 	}
 	s.change(m, func() {
 		if errors.Is(err, context.DeadlineExceeded) {
-			if text := errSilence; m.Message == symmetric {
-				m.end(Failed, text+". Além disso, "+symmetric)
+			if text := notes.ErrSilence; m.Message == notes.Symmetric {
+				m.end(Failed, text+". Além disso, "+notes.Symmetric)
 			} else {
 				m.end(Failed, text)
 			}
@@ -145,5 +146,5 @@ func (s *Service) show() {
 
 // expects: quem pede desse IP, ou com o ID procurado, e quem se esperava.
 func (m *meeting) expects(at netip.Addr, fingerprint string) bool {
-	return m.at.Addr() == at || m.byID != "" && m.byID == bindnetid.Of(fingerprint)
+	return at.IsValid() && m.at.Addr() == at || m.byID != "" && m.byID == bindnetid.Of(fingerprint)
 }

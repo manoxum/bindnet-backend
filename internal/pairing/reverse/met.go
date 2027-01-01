@@ -53,6 +53,14 @@ type Wire struct {
 	Open func(context.Context) (io.ReadWriteCloser, error)
 	// End acaba-a: o emparelhamento ja nao vale.
 	End func()
+	// Last: passa por outros nos; os caminhos proprios ate ele vao a frente.
+	Last bool
+}
+
+// Last diz se o que ha por medium e uma ligacao dessas.
+func (h *Hub) Last(id, medium string) bool {
+	w := h.wire(lane{id, medium})
+	return w != nil && w.Last
 }
 
 // Bind passa a usar w ate ao no do emparelhamento id. A anterior deixa de contar.
