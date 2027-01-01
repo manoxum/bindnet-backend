@@ -35,6 +35,14 @@ func From(ctx context.Context) *Log {
 	return l
 }
 
+// Started devolve o registo de ctx ou, sem procura antes, um que comeca agora.
+func Started(ctx context.Context) *Log {
+	if l := From(ctx); l != nil {
+		return l
+	}
+	return New()
+}
+
 // of da a tentativa de kind; com l.mu.
 func (l *Log) of(kind string) *attempt {
 	at := slices.IndexFunc(l.tries, func(a *attempt) bool { return a.kind == kind })

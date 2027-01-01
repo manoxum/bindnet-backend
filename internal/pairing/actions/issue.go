@@ -61,11 +61,8 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 	p.Handshake.Nonce = signing.NewNonce(signing.NonceSize)
 	mine, _ := agree.Parties(p, me, "")
 	p.Handshake.Commitment = signing.Commitment(p.ID, mine)
-	log := path.From(ctx)
-	if log == nil { // sem procura antes: o tempo conta daqui
-		log = path.New()
-		ctx = path.With(ctx, log)
-	}
+	log := path.Started(ctx)
+	ctx = path.With(ctx, log)
 	peer, err := s.sendRequest(ctx, p, me, terms)
 	p.Handshake.Way = log.Way()
 	if err != nil {

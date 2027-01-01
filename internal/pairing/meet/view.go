@@ -68,7 +68,7 @@ func (s *Service) StartByID(ctx context.Context, id string, terms model.Terms) (
 		return View{}, err
 	}
 	searching, cancel := context.WithTimeout(context.Background(), patience)
-	m := &meeting{View: View{ID: model.NewID(), Address: id, State: Seeking}, terms: terms, cancel: cancel, byID: id, log: path.From(ctx)}
+	m := &meeting{View: View{ID: model.NewID(), Address: id, State: Seeking}, terms: terms, cancel: cancel, byID: id, log: path.Started(ctx)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if l := s.linkedTo(id); l != nil { // ja se chega la: nao ha o que procurar

@@ -1,6 +1,7 @@
 package path
 
 import (
+	"context"
 	"encoding/json"
 	"net/netip"
 	"slices"
@@ -82,6 +83,13 @@ func TestKinds(t *testing.T) {
 	}
 	if Source("") != Gateway || Source("::ffff:192.168.1.2") != LAN || Direct(netip.AddrPort{}) != Mesh || Direct(netip.MustParseAddrPort("203.0.113.7:1")) != P2P {
 		t.Error("origem")
+	}
+}
+
+func TestStarted(t *testing.T) {
+	l := New()
+	if Started(With(context.Background(), l)) != l || Started(context.Background()) == nil {
+		t.Error("continua o que há ou começa outro")
 	}
 }
 
