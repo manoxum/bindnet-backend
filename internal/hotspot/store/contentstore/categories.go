@@ -44,7 +44,9 @@ func scanContentCategory(row interface{ Scan(...any) error }) (ContentCategory, 
 }
 
 // categoryList: o dns-provider bloqueia doh_bypass em todos os planos, e le as
-// categorias do filtro geral separadas por virgulas ou espacos.
+// categorias do filtro geral separadas por virgulas ou espacos. O ORDER BY de
+// ready obriga a usar o indice (slug, dominio): com EXISTS o PostgreSQL le a
+// tabela inteira, milhoes de linhas, a cada pedido.
 const categoryList = `
 	SELECT slug, name, source_urls, enabled, last_synced_at, domain_count, used, ready
 	FROM (SELECT c.*,
@@ -52,7 +54,8 @@ const categoryList = `
 		OR EXISTS (SELECT 1 FROM dns_global_filter f WHERE f.id = 1 AND f.enabled
 			AND c.slug = ANY (regexp_split_to_array(lower(f.block_categories), '[,[:space:]]+')))
 		OR (c.slug = 'doh_bypass' AND EXISTS (SELECT 1 FROM hotspot_content_plans)) AS used,
-		EXISTS (SELECT 1 FROM hotspot_content_category_domains d WHERE d.category_slug = c.slug) AS ready
+		(SELECT d.domain FROM hotspot_content_category_domains d WHERE d.category_slug = c.slug
+			ORDER BY d.domain LIMIT 1) IS NOT NULL AS ready
 		FROM hotspot_content_categories c) listed
 	ORDER BY name`
 
