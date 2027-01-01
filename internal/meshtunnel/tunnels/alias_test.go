@@ -3,11 +3,15 @@ package tunnels
 import (
 	"strings"
 	"testing"
+
+	"bindnet/backend/internal/meshtunnel/zones"
 )
+
+var mesh = zones.New([]string{"eu.bnet.com"}, nil)
 
 func aliased(all []Tunnel, chosen map[string][]string, taken ...string) map[string]Tunnel {
 	got := map[string]Tunnel{}
-	found, _ := Aliases(all, "local.com", taken, chosen, nil)
+	found, _ := Aliases(all, "local.com", mesh, taken, chosen, nil)
 	for _, one := range found {
 		got[one.Domain] = one
 	}
@@ -30,7 +34,7 @@ func TestAutomaticNamesYieldToAChoiceAndToEachOther(t *testing.T) {
 	ana, rui := []string{"loja.ana.bnet.com", "flow.ana.bnet.com", "so.ana.bnet.com"}, []string{"loja.rui.bnet.com", "flow.rui.bnet.com"}
 	all := []Tunnel{{Domain: "ana.bnet.com", Pairing: "1", Names: ana}, {Domain: "rui.bnet.com", Pairing: "2", Names: rui}}
 	got := map[string]string{}
-	found, refused := Aliases(all, "local.com", []string{"meu.local.com"}, map[string][]string{"2": {"loja.rui.bnet.com"}}, map[string][]string{"1": ana, "2": rui})
+	found, refused := Aliases(all, "local.com", mesh, []string{"meu.local.com"}, map[string][]string{"2": {"loja.rui.bnet.com"}}, map[string][]string{"1": ana, "2": rui})
 	if refused != (Refusals{Disputed: 3}) {
 		t.Fatalf("recusas = %+v", refused)
 	}
@@ -75,9 +79,31 @@ func TestAWildcardSiteOnlyClosesItsOwnDomain(t *testing.T) {
 	names := []string{"loja.ana.bnet.com", "flow.ana.bnet.com"}
 	all, auto := []Tunnel{{Domain: "ana.bnet.com", Pairing: "1", Names: names}}, map[string][]string{"1": names}
 	for taken, want := range map[string]int{"*.00.bnet.com": 2, "*.local.com": 0} {
-		found, refused := Aliases(all, "local.com", []string{taken}, nil, auto)
+		found, refused := Aliases(all, "local.com", mesh, []string{taken}, nil, auto)
 		if len(found) != want || refused.Taken != 2-want {
 			t.Errorf("%s: %d nomes, %+v", taken, len(found), refused)
 		}
+	}
+}
+
+// Um no que anuncia cada servico a parte tem um tunel por servico: o nome sai da zona dele, e nao do tunel.
+func TestATunnelPerServiceKeepsTheWholeName(t *testing.T) {
+	names := []string{"loja.ana.bnet.com", "flow.ana.bnet.com", "app.flow.ana.bnet.com", "ana.bnet.com", "fora.exemplo.com"}
+	all := []Tunnel{
+		{Domain: "loja.ana.bnet.com", Pairing: "1", Names: names[:1]},
+		{Domain: "flow.ana.bnet.com", Pairing: "1", Names: names[1:3]},
+		{Domain: "ana.bnet.com", Pairing: "1", Names: names[3:4]},
+		{Domain: "fora.exemplo.com", Pairing: "1", Names: names[4:]},
+	}
+	found, refused := Aliases(all, "local.com", mesh, nil, nil, map[string][]string{"1": names})
+	got := map[string]string{}
+	for _, one := range found {
+		got[one.Domain] = one.Target
+	}
+	if len(got) != 3 || got["loja.local.com"] != names[0] || got["flow.local.com"] != names[1] || got["app.flow.local.com"] != names[2] {
+		t.Fatalf("nomes = %v", got)
+	}
+	if refused != (Refusals{Bare: 2}) {
+		t.Fatalf("recusas = %+v", refused)
 	}
 }

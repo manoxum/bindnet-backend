@@ -10,22 +10,30 @@ import (
 // sensitive sao nomes que os sistemas procuram sozinhos ou que passariam pelo painel.
 var sensitive = []string{"admin", "autoconfig", "autodiscover", "isatap", "localhost", "wpad", "www"}
 
-// Refusals conta os nomes que nao nasceram: Taken, porque ja sao daqui; Disputed, porque dois nos os tem.
-type Refusals struct{ Taken, Disputed int }
+// Refusals conta os nomes que nao nasceram: Taken, porque ja sao daqui; Disputed, porque dois nos os tem;
+// Bare, porque sao a propria zona do no ou estao fora da malha, e nao sobra nome nenhum para dar.
+type Refusals struct{ Taken, Disputed, Bare int }
 
 // Aliases da aos servicos escolhidos de cada tunel o nome que teriam em base
-// (loja.ana.bnet.com -> loja.local.com). chosen sao os nomes que o dono escolheu e
+// (loja.ana.bnet.com -> loja.local.com). scope diz qual e a zona do no em cada nome. chosen sao os nomes que o dono escolheu e
 // auto os que nascem sozinhos, por emparelhamento; um escolhido ganha a um automatico. Nunca sai um nome igual, acima ou abaixo de um que ja seja daqui
 // (taken), nem um igual em dois nos: na duvida o nome nao existe.
-func Aliases(all []Tunnel, base string, taken []string, chosen, auto map[string][]string) (found []Tunnel, refused Refusals) {
+func Aliases(all []Tunnel, base string, scope zones.Scope, taken []string, chosen, auto map[string][]string) (found []Tunnel, refused Refusals) {
 	for _, tunnel := range all {
 		if base == "" || tunnel.Via != "" {
 			continue
 		}
 		for _, name := range tunnel.Names {
-			sub, inside := strings.CutSuffix(name, "."+tunnel.Domain)
 			picked := slices.Contains(chosen[tunnel.Pairing], name)
-			if !inside || !picked && !slices.Contains(auto[tunnel.Pairing], name) || slices.Contains(sensitive, sub) {
+			if !picked && !slices.Contains(auto[tunnel.Pairing], name) {
+				continue
+			}
+			sub, inside := strings.CutSuffix(name, "."+scope.NodeZone(name))
+			if !inside {
+				refused.Bare++
+				continue
+			}
+			if slices.Contains(sensitive, sub) {
 				continue
 			}
 			alias := tunnel

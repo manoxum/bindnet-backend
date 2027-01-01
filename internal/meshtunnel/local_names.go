@@ -9,12 +9,13 @@ import (
 	"bindnet/backend/internal/dns"
 	"bindnet/backend/internal/exposure"
 	"bindnet/backend/internal/meshtunnel/tunnels"
+	"bindnet/backend/internal/meshtunnel/zones"
 	"bindnet/backend/internal/platform/domain"
 )
 
 // withLocalNames junta os nomes *.local.com (domain.Shared, mesmo que o dominio base daqui seja outro) dos servicos que o dono deste computador
 // escolheu (Pairing.LocalNames) e os de quem lhe da todos os seus (Pairing.AutoLocalNames). O que ja e daqui fica daqui.
-func (s *Service) withLocalNames(ctx context.Context, all []tunnels.Tunnel) ([]tunnels.Tunnel, error) {
+func (s *Service) withLocalNames(ctx context.Context, all []tunnels.Tunnel, allowed zones.Scope) ([]tunnels.Tunnel, error) {
 	live, err := s.pairings.Live(ctx)
 	if err != nil {
 		return nil, err
@@ -45,15 +46,15 @@ func (s *Service) withLocalNames(ctx context.Context, all []tunnels.Tunnel) ([]t
 	if err != nil {
 		return nil, err
 	}
-	found, refused := tunnels.Aliases(all, domain.Shared, taken, chosen, auto)
+	found, refused := tunnels.Aliases(all, domain.Shared, allowed, taken, chosen, auto)
 	s.noteLocalNames(len(found), refused, partial, off)
 	return append(all, found...), nil
 }
 
 // noteLocalNames regista, so quando muda, quantos nomes nascem e porque faltam os outros. So numeros: nem nomes, nem nos.
 func (s *Service) noteLocalNames(made int, refused tunnels.Refusals, partial, off int) {
-	note := fmt.Sprintf("nomes *.%s: %d criado(s), %d recusado(s) por ja serem daqui, %d por dois nos os terem; %d no(s) sem partilhar tudo, %d com os automaticos desligados",
-		domain.Shared, made, refused.Taken, refused.Disputed, partial, off)
+	note := fmt.Sprintf("nomes *.%s: %d criado(s), %d recusado(s) por ja serem daqui, %d por dois nos os terem, %d sem nome proprio; %d no(s) sem partilhar tudo, %d com os automaticos desligados",
+		domain.Shared, made, refused.Taken, refused.Disputed, refused.Bare, partial, off)
 	if note != s.localNamesNote {
 		s.localNamesNote = note
 		log.Printf("[backend] %s", note)

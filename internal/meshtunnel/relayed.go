@@ -104,5 +104,5 @@ func (s *Service) complete(ctx context.Context, direct []tunnels.Tunnel, allowed
 	if err != nil {
 		return all, err
 	}
-	return s.withLocalNames(ctx, all)
+	return s.withLocalNames(ctx, all, allowed)
 }

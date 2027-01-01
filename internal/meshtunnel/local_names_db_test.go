@@ -9,6 +9,7 @@ import (
 
 	"bindnet/backend/internal/meshtunnel/sites"
 	"bindnet/backend/internal/meshtunnel/tunnels"
+	"bindnet/backend/internal/meshtunnel/zones"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/actions"
 	"bindnet/backend/internal/pairing/node"
@@ -55,7 +56,7 @@ func localNamesFollowTheOwnersChoice(t *testing.T) {
 	}
 	a := &actions.Actions{Node: node.New(db, "", nil)}
 	names := func() (found []string) {
-		all, err := s.withLocalNames(context.Background(), []tunnels.Tunnel{{Domain: "b.bnet.com", Pairing: id, Names: []string{"loja.b.bnet.com", "flow.b.bnet.com", "nota.b.bnet.com", "outro.b.bnet.com", "admin.bindnet.b.bnet.com", "nginx.b.bnet.com"}}})
+		all, err := s.withLocalNames(context.Background(), []tunnels.Tunnel{{Domain: "b.bnet.com", Pairing: id, Names: []string{"loja.b.bnet.com", "flow.b.bnet.com", "nota.b.bnet.com", "outro.b.bnet.com", "admin.bindnet.b.bnet.com", "nginx.b.bnet.com"}}}, zones.New([]string{"meu.bnet.com"}, nil))
 		if err != nil {
 			t.Fatal(err)
 		}

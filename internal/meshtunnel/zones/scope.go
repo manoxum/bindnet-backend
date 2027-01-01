@@ -70,3 +70,20 @@ func (s Scope) Covers(host string) bool {
 	}
 	return false
 }
+
+// NodeZone devolve a zona do no a que um nome pertence: um rotulo abaixo da raiz da malha
+// (app.loja.ana.bnet.com -> ana.bnet.com), ou "" fora dela. Serve a cada nome por si: um no que
+// anuncia cada servico a parte tem um tunel por servico, e o dominio do tunel nao e a zona dele.
+func (s Scope) NodeZone(name string) string {
+	longest := ""
+	for _, root := range s.roots {
+		if name != root && Under(name, root) && len(root) > len(longest) {
+			longest = root
+		}
+	}
+	if longest == "" {
+		return ""
+	}
+	labels := strings.Split(strings.TrimSuffix(name, "."+longest), ".")
+	return labels[len(labels)-1] + "." + longest
+}
