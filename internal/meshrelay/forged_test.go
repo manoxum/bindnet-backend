@@ -118,7 +118,7 @@ func TestNoCycles(t *testing.T) {
 		t.Fatal("A aceitou devolver a C o servico dele")
 	}
 	// O emparelhamento direto ganha assim que C oferece o servico a A.
-	if _, err := n.c.Actions.UpdateOffer(ctx, ac, []string{service}, nil, false, nil, nil); err != nil {
+	if _, err := n.c.Actions.UpdateOffer(ctx, ac, []string{service}, nil, false, nil, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	within(t, quick, "o direto ganhar", func() bool { return n.used(t) == "" })

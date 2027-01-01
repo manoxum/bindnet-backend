@@ -41,8 +41,8 @@ func (s *Service) Forget(ctx context.Context, id string) error {
 }
 
 // UpdateOffer troca os servicos oferecidos.
-func (s *Service) UpdateOffer(ctx context.Context, id string, services, reshare []string, all bool, expiresAt *time.Time, meshMap *bool) (Pairing, error) {
-	return s.e.Actions.UpdateOffer(ctx, id, services, reshare, all, expiresAt, meshMap)
+func (s *Service) UpdateOffer(ctx context.Context, id string, services, reshare []string, all bool, expiresAt *time.Time, meshMap, local *bool) (Pairing, error) {
+	return s.e.Actions.UpdateOffer(ctx, id, services, reshare, all, expiresAt, meshMap, local)
 }
 
 // AddChannel acrescenta a mao um canal.

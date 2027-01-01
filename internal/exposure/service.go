@@ -38,6 +38,7 @@ type Service struct {
 	root       string
 	ensureCert func(name string, domains []string) error
 	mu         sync.Mutex
+	wake       chan struct{}
 	// exclude: sites que a exposicao automatica nunca leva a malha.
 	exclude func(context.Context) map[string]bool
 }
@@ -55,7 +56,7 @@ func (s *Service) dropExcluded(ctx context.Context, desired map[string]string) {
 }
 
 func NewService(db *sql.DB, worker *workerapi.Client, ensureCert func(string, []string) error) *Service {
-	return &Service{db: db, worker: worker, root: dns.NginxConfigRoot(), ensureCert: ensureCert}
+	return &Service{db: db, worker: worker, root: dns.NginxConfigRoot(), ensureCert: ensureCert, wake: make(chan struct{}, 1)}
 }
 
 func (s *Service) config(ctx context.Context) (map[string]string, []string, error) {

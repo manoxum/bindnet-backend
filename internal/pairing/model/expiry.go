@@ -42,7 +42,7 @@ func (p *Pairing) ExpireOffer(now time.Time) {
 	if p.State != StateActive || p.OfferExpiresAt == nil || now.Before(*p.OfferExpiresAt) {
 		return
 	}
-	p.OfferEnabled, p.OfferAll, p.OfferServices, p.OfferReshare = false, false, []string{}, []string{}
+	p.OfferEnabled, p.OfferAll, p.OfferLocal, p.OfferServices, p.OfferReshare = false, false, false, []string{}, []string{}
 }
 
 // Offers informa se este no oferece name ao outro (nome exposto ou dentro

@@ -17,7 +17,9 @@ import (
 // servico; all oferece tudo, incluindo o que aparecer depois (ver model.Terms).
 // meshMap: nil mantem o que ja estava guardado (ShowsMeshMap); so um dos dois
 // dialogos do painel que mexem num celular (MobileShareDialog) o manda.
-func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare []string, all bool, expiresAt *time.Time, meshMap *bool) (model.Pairing, error) {
+// local: com all, tambem os servicos locais por expor; nil mantem o que estava (as
+// janelas do programa nao o conhecem), e sem all deixa de valer.
+func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare []string, all bool, expiresAt *time.Time, meshMap, local *bool) (model.Pairing, error) {
 	if expiresAt != nil && !expiresAt.After(time.Now()) {
 		return model.Pairing{}, errors.New("a validade dos serviços tem de ficar no futuro")
 	}
@@ -40,6 +42,10 @@ func (s *Actions) UpdateOffer(ctx context.Context, id string, services, reshare 
 	if (all || len(cleaned) > 0) && !p.Live(time.Now()) {
 		return p, errors.New("o emparelhamento expirou")
 	}
+	if local != nil {
+		p.OfferLocal = *local
+	}
+	p.OfferLocal = p.OfferLocal && all && !p.Mobile
 	if _, err := s.Offerable(ctx, p, all, cleaned); err != nil {
 		return p, err
 	}

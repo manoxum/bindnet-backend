@@ -5,8 +5,6 @@ import (
 	"context"
 	"log"
 	"slices"
-	"strings"
-	"time"
 
 	"bindnet/backend/internal/dns"
 	"bindnet/backend/internal/exposure/naming"
@@ -61,7 +59,11 @@ func (s *Service) Reconcile(ctx context.Context) (ReconcileResult, error) {
 		return result, err
 	}
 	desired := map[string]string{}
-	if registry.AutoExposeEnabled(config) {
+	source, err := s.automatic(ctx, config)
+	if err != nil {
+		return result, err
+	}
+	if source != "" {
 		hosts, wildcards := dns.NginxNames(s.root)
 		desired = desiredAuto(append(hosts, wildcards...), naming.LocalTLDs(config[dns.KeyLocalTLDs]), zones)
 		s.dropExcluded(ctx, desired)
@@ -69,7 +71,15 @@ func (s *Service) Reconcile(ctx context.Context) (ReconcileResult, error) {
 
 	taken := takenNames(existing)
 	for _, item := range existing {
-		if item.Source != registry.SourceAuto || desired[item.FQDN] == item.Service {
+		if item.Source != registry.SourceAuto && item.Source != registry.SourceLocal {
+			continue
+		}
+		if desired[item.FQDN] == item.Service {
+			if item.Source != source {
+				if err := registry.SetSource(ctx, s.db, item.FQDN, source); err != nil {
+					return result, err
+				}
+			}
 			continue
 		}
 		if err := sites.Remove(s.root, item.FQDN); err != nil {
@@ -92,7 +102,7 @@ func (s *Service) Reconcile(ctx context.Context) (ReconcileResult, error) {
 			result.Skipped = append(result.Skipped, fqdn)
 			continue
 		}
-		if err := registry.Insert(ctx, s.db, registry.Exposure{FQDN: fqdn, Service: service, Source: registry.SourceAuto, Wildcard: wildcard}); err != nil {
+		if err := registry.Insert(ctx, s.db, registry.Exposure{FQDN: fqdn, Service: service, Source: source, Wildcard: wildcard}); err != nil {
 			_ = sites.Remove(s.root, fqdn)
 			return result, err
 		}
@@ -111,33 +121,4 @@ func (s *Service) Reconcile(ctx context.Context) (ReconcileResult, error) {
 	}
 	log.Printf("[backend] exposicao automatica: %d adicionada(s), %d removida(s)", len(result.Added), len(result.Removed))
 	return result, nil
-}
-
-// StartAutoLoop reconcilia periodicamente para apanhar sites novos do
-// nginx-ui enquanto a exposicao automatica estiver ligada.
-func (s *Service) StartAutoLoop(ctx context.Context, interval time.Duration) {
-	last := ""
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(interval):
-		}
-		config, err := dns.HostDNSConfig(ctx, s.db)
-		if err != nil || !registry.AutoExposeEnabled(config) {
-			last = ""
-			continue
-		}
-		// So reconcilia quando os sites do nginx ou as zonas mudaram, para nao
-		// repetir avisos de nomes ignorados a cada ciclo.
-		hosts, wildcards := dns.NginxNames(s.root)
-		signature := strings.Join(append(hosts, wildcards...), ",") + "|" + config[dns.KeyDomains] + "|" + config[dns.KeyLocalTLDs]
-		if signature == last {
-			continue
-		}
-		last = signature
-		if _, err := s.Reconcile(ctx); err != nil {
-			log.Printf("[backend] exposicao automatica falhou: %v", err)
-		}
-	}
 }

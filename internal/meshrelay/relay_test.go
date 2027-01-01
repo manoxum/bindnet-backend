@@ -59,7 +59,7 @@ func TestWithdrawCutsAtEachPoint(t *testing.T) {
 	for name, withdraw := range map[string]func(*testing.T, *nodes) error{
 		"C tira a marca": func(t *testing.T, n *nodes) error { n.offer(t, nil); return nil },
 		"C tira a oferta": func(_ *testing.T, n *nodes) error {
-			_, err := n.c.Actions.UpdateOffer(ctx, n.bc, nil, nil, false, nil, nil)
+			_, err := n.c.Actions.UpdateOffer(ctx, n.bc, nil, nil, false, nil, nil, nil)
 			return err
 		},
 		"C termina com B":        func(_ *testing.T, n *nodes) error { _, err := n.c.Actions.End(ctx, n.bc); return err },

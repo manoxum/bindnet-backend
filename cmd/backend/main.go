@@ -118,6 +118,7 @@ func main() {
 	meshtunnel.RegisterRoutes(mux, admin, meshTunnels)
 	tunnels.SetMeshGateway(meshTunnels)
 	pairings := pairing.NewService(database, ca.CertificatePEM, func() {
+		exposures.Wake()
 		if err := meshTunnels.Reconcile(context.Background()); err != nil {
 			log.Printf("[backend] tuneis da malha apos mudanca de emparelhamento: %v", err)
 		}

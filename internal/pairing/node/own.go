@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/store"
@@ -22,22 +23,71 @@ func (s *Node) CheckOwnServices(ctx context.Context, services []string) error {
 	return nil
 }
 
-// Exposed sao os nomes que este no expoe na malha agora.
-func (s *Node) Exposed(ctx context.Context) ([]string, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT lower(fqdn) FROM mesh_exposures ORDER BY 1`)
+// sourceLocal: nomes que so existem para quem recebe todos os servicos locais (ver
+// model.Pairing.OfferLocal e exposure/registry).
+const sourceLocal = "local"
+
+// exposedName e um nome exposto na malha; private so se mostra a quem recebe tudo.
+type exposedName struct {
+	name    string
+	private bool
+}
+
+func (s *Node) exposedNames(ctx context.Context) ([]exposedName, error) {
+	rows, err := s.DB.QueryContext(ctx, `SELECT lower(fqdn), source = $1 FROM mesh_exposures ORDER BY 1`, sourceLocal)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	names := []string{}
+	var names []exposedName
 	for rows.Next() {
-		var name string
-		if err := rows.Scan(&name); err != nil {
+		var item exposedName
+		if err := rows.Scan(&item.name, &item.private); err != nil {
 			return nil, err
 		}
-		names = append(names, name)
+		names = append(names, item)
 	}
 	return names, rows.Err()
+}
+
+// ExposedTo sao os nomes expostos que p pode usar agora, conforme a oferta guardada.
+func (s *Node) ExposedTo(ctx context.Context, p model.Pairing) ([]string, error) {
+	all, err := s.exposedNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for _, item := range all {
+		if allowed(p, item) {
+			names = append(names, item.name)
+		}
+	}
+	return names, nil
+}
+
+func allowed(p model.Pairing, item exposedName) bool {
+	if p.OfferAll {
+		return p.OfferLocal || !item.private
+	}
+	return slices.Contains(p.OfferServices, item.name)
+}
+
+// offersExposed decide pelo nome exposto mais certo que cobre host: ter recebido
+// loja.zona nao da admin.loja.zona, se esse for outro servico que so outro recebe.
+func offersExposed(p model.Pairing, names []exposedName, host string) bool {
+	var best exposedName
+	for _, item := range names {
+		if len(item.name) > len(best.name) && model.Covers(item.name, host) {
+			best = item
+		}
+	}
+	if best.private && !allowed(p, best) {
+		return false
+	}
+	if !p.OfferAll {
+		return p.Offers(host)
+	}
+	return p.OfferEnabled && best.name != ""
 }
 
 func (s *Node) ActiveWith(ctx context.Context, fingerprint string) (bool, error) {

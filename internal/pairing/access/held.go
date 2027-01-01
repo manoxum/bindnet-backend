@@ -58,9 +58,5 @@ func (s *Gate) exposed(ctx context.Context, p model.Pairing) ([]string, error) {
 	if !p.OfferEnabled || len(p.OfferServices) == 0 && !p.OfferAll {
 		return nil, nil
 	}
-	names, err := s.Exposed(ctx)
-	if err != nil || p.OfferAll {
-		return names, err
-	}
-	return slices.DeleteFunc(names, func(name string) bool { return !slices.Contains(p.OfferServices, name) }), nil
+	return s.ExposedTo(ctx, p)
 }

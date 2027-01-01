@@ -20,12 +20,14 @@ func registerChannelRoutes(mux *http.ServeMux, admin *auth.Administrator, e *eng
 			ExpiresAt *time.Time `json:"offerExpiresAt"`
 			// MeshMap: so o dialogo do celular o manda (ver Pairing.ShowsMeshMap); ausente = nao muda.
 			MeshMap *bool `json:"offerMesh,omitempty"`
+			// Local: com all, tambem os servicos locais por expor; ausente = nao muda.
+			Local *bool `json:"offerLocal,omitempty"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&input); err != nil {
 			http.Error(w, "corpo inválido", http.StatusBadRequest)
 			return
 		}
-		p, err := e.Actions.UpdateOffer(r.Context(), r.PathValue("id"), input.Services, input.Reshare, input.All, input.ExpiresAt, input.MeshMap)
+		p, err := e.Actions.UpdateOffer(r.Context(), r.PathValue("id"), input.Services, input.Reshare, input.All, input.ExpiresAt, input.MeshMap, input.Local)
 		if err != nil {
 			respond.Error(w, err)
 			return
