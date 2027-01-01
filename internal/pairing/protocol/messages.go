@@ -81,14 +81,16 @@ type StatusMessage struct {
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// Protocol, Role e Confirmed so seguem em respostas assinadas: a assinatura
 	// que este no conhece, o papel dele, e se a pessoa dele ja confirmou o codigo.
-	Protocol      int        `json:"protocol,omitempty"`
-	Role          string     `json:"role,omitempty"`
-	Confirmed     bool       `json:"confirmed,omitempty"`
-	OfferEnabled  bool       `json:"offerEnabled,omitempty"`
-	OfferServices []string   `json:"offerServices,omitempty"`
-	OfferReshare  []string   `json:"offerReshare,omitempty"`
-	ExpiresAt     *time.Time `json:"expiresAt,omitempty"`
-	Gateway       string     `json:"gateway,omitempty"`
+	Protocol      int      `json:"protocol,omitempty"`
+	Role          string   `json:"role,omitempty"`
+	Confirmed     bool     `json:"confirmed,omitempty"`
+	OfferEnabled  bool     `json:"offerEnabled,omitempty"`
+	OfferServices []string `json:"offerServices,omitempty"`
+	OfferReshare  []string `json:"offerReshare,omitempty"`
+	// OfferLocal: a oferta leva todos os servicos locais deste no (um no antigo cala-o).
+	OfferLocal bool       `json:"offerLocal,omitempty"`
+	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
+	Gateway    string     `json:"gateway,omitempty"`
 	// Seen e o endereco de onde o pedido chegou, visto daqui: se nao for dele, quem
 	// pergunta esta atras de um NAT e abre ligacoes ate este no (ver behind).
 	Seen string `json:"seen,omitempty"`

@@ -8,8 +8,8 @@ import (
 )
 
 // UseLocalNames escolhe os servicos do outro que aqui se abrem tambem como *.<dominio
-// local>. So diz respeito a este lado: nada se envia.
-func (s *Actions) UseLocalNames(ctx context.Context, id string, names []string) (model.Pairing, error) {
+// local>; auto diz se os de quem da tudo nascem sozinhos (nil: fica como esta). So diz respeito a este lado: nada se envia.
+func (s *Actions) UseLocalNames(ctx context.Context, id string, names []string, auto *bool) (model.Pairing, error) {
 	cleaned, err := model.CleanServices(names)
 	if err != nil {
 		return model.Pairing{}, err
@@ -23,7 +23,10 @@ func (s *Actions) UseLocalNames(ctx context.Context, id string, names []string) 
 	if len(cleaned) > 0 && (p.State != model.StateActive || p.Mobile) {
 		return p, model.ErrConflict
 	}
-	if err := store.SetLocalNames(ctx, s.DB, id, cleaned); err != nil {
+	if auto != nil {
+		p.LocalNamesOff = !*auto
+	}
+	if err := store.SetLocalNames(ctx, s.DB, id, cleaned, p.LocalNamesOff); err != nil {
 		return p, err
 	}
 	s.Changed()

@@ -7,7 +7,7 @@ import (
 
 func aliased(all []Tunnel, chosen map[string][]string, taken ...string) map[string]Tunnel {
 	got := map[string]Tunnel{}
-	for _, one := range Aliases(all, "local.com", taken, chosen) {
+	for _, one := range Aliases(all, "local.com", taken, chosen, nil) {
 		got[one.Domain] = one
 	}
 	return got
@@ -22,6 +22,18 @@ func TestAliasesNeverTakeANameFromThisComputer(t *testing.T) {
 		"app.flow.local.com", "*.meu.local.com", "admin.bindnet.local.com")
 	if len(got) != 1 || got["loja.local.com"].Target != "loja.ana.bnet.com" {
 		t.Fatalf("nomes = %+v", got)
+	}
+}
+
+func TestAutomaticNamesYieldToAChoiceAndToEachOther(t *testing.T) {
+	ana, rui := []string{"loja.ana.bnet.com", "flow.ana.bnet.com", "so.ana.bnet.com"}, []string{"loja.rui.bnet.com", "flow.rui.bnet.com"}
+	all := []Tunnel{{Domain: "ana.bnet.com", Pairing: "1", Names: ana}, {Domain: "rui.bnet.com", Pairing: "2", Names: rui}}
+	got := map[string]string{}
+	for _, one := range Aliases(all, "local.com", []string{"meu.local.com"}, map[string][]string{"2": {"loja.rui.bnet.com"}}, map[string][]string{"1": ana, "2": rui}) {
+		got[one.Domain] = one.Target
+	}
+	if len(got) != 2 || got["loja.local.com"] != "loja.rui.bnet.com" || got["so.local.com"] != "so.ana.bnet.com" {
+		t.Fatalf("nomes = %v", got)
 	}
 }
 

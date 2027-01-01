@@ -69,8 +69,12 @@ type Pairing struct {
 	OfferLocal bool `json:"offerLocal"`
 	// LocalNames sao os servicos dele que aqui se abrem tambem como *.<dominio local>.
 	// Escolha so deste lado, que nunca se envia.
-	LocalNames   []string `json:"localNames"`
-	MobileAccept string   `json:"-"`
+	LocalNames []string `json:"localNames"`
+	// PeerOfferLocal: ele da a este todos os seus servicos locais, e os nomes nascem
+	// sozinhos; LocalNamesOff: o dono deste computador nao os quer (ver AutoLocalNames).
+	PeerOfferLocal bool   `json:"peerOfferLocal"`
+	LocalNamesOff  bool   `json:"localNamesOff"`
+	MobileAccept   string `json:"-"`
 	// OfferMesh: um celular vê o Mapa completo da malha (nós e ligações, sem
 	// ficheiros nem serviços). nil = segue OfferAll (quem já tinha "Tudo"
 	// continua a ver, sem precisar de tocar neste interruptor); só passa a um
@@ -80,6 +84,14 @@ type Pairing struct {
 	// dai para tras nada dele se aceita.
 	SignatureVersion int       `json:"-"`
 	Handshake        Handshake `json:"-"`
+}
+
+// AutoLocalNames sao os servicos dele que aqui ganham o nome local sem ninguem os escolher.
+func (p Pairing) AutoLocalNames() []string {
+	if !p.PeerOfferLocal || !p.PeerOfferEnabled || p.LocalNamesOff || p.Mobile {
+		return nil
+	}
+	return p.PeerOfferServices
 }
 
 // ShowsMeshMap diz se este celular vê o Mapa completo: o que foi escolhido

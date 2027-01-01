@@ -25,5 +25,7 @@
   {"id": "drive-auto-mount", "title": "Pen ligada num nó aparece no outro e sai ao retirá-la", "status": "done", "howTo": "Nas Permissões do nó, pôr as unidades em «Só ver»; ligar a pen, abri-la no outro, ejetá-la. Repetir nos dois sentidos entre Linux e Windows e com o celular."},
   {"id": "drive-link-drop", "title": "Unidade de outro nó sai quando a ligação cai e volta com ela", "status": "done", "howTo": "Com uma pen montada, desligar o Bindnet do dono um minuto e voltar a ligar; o explorador não pode ficar preso."},
   {"id": "agreement-permissions", "title": "Permissões do acordo item a item", "status": "done", "howTo": "Desligar «Receber ficheiros» deste nó e enviar-lhe um do outro lado: tem de ser recusado. Mudar no painel, no Linux e no Windows e ver o mesmo nos três."}
- ]
+ ,
+  {"id": "shared-drive-no-format", "title": "Uma pen de outro computador não se pode formatar", "status": "doing", "howTo": "Partilhar uma pen sem nada importante e abri-la num Windows: é unidade de rede e o menu não tem «Formatar». Correr o ensaio TestFormattingNeverReachesTheOwner."},
+  {"id": "shared-drive-eject-sound", "title": "A pen de outro computador toca o som e ejeta-se no explorador", "status": "doing", "howTo": "Com o Bindnet aberto há mais de 15 s, ligar uma pen partilhada no outro computador: ouve-se o som. No explorador, escolher «Ejetar» (no Windows 11, em «Mostrar mais opções»): sai com o outro som e só deste computador."}]
 }

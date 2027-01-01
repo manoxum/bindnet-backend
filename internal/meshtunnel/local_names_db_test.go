@@ -12,6 +12,7 @@ import (
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/actions"
 	"bindnet/backend/internal/pairing/node"
+	"bindnet/backend/internal/pairing/store"
 	"bindnet/backend/internal/platform/domain"
 )
 
@@ -59,11 +60,34 @@ func TestLocalNamesFollowTheOwnersChoice(t *testing.T) {
 	if got := names(); len(got) != 0 {
 		t.Fatalf("sem pedir: %v", got)
 	}
-	if p, err := a.UseLocalNames(context.Background(), id, []string{"Loja.b.bnet.com", "flow.b.bnet.com", "nota.b.bnet.com"}); err != nil || len(p.LocalNames) != 3 {
+	if p, err := a.UseLocalNames(context.Background(), id, []string{"Loja.b.bnet.com", "flow.b.bnet.com", "nota.b.bnet.com"}, nil); err != nil || len(p.LocalNames) != 3 {
 		t.Fatal(p.LocalNames, err)
 	}
 	if got := names(); len(got) != 1 || got[0] != "loja.local.com" {
 		t.Fatalf("ligado: %v", got)
+	}
+	// Quem da tudo: os nomes nascem sozinhos, ate o dono deste computador os desligar.
+	if _, err := db.Exec(`UPDATE mesh_pairings SET peer_offer_enabled = true, peer_offer_services = '{loja.b.bnet.com,flow.b.bnet.com,nota.b.bnet.com,outro.b.bnet.com}'`); err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	for _, step := range []struct {
+		local bool
+		auto  *bool
+		want  int
+	}{{false, nil, 0}, {true, nil, 2}, {true, &off, 0}} {
+		if _, err := store.SetPeerOfferLocal(context.Background(), db, id, step.local); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.UseLocalNames(context.Background(), id, nil, step.auto); err != nil {
+			t.Fatal(err)
+		}
+		if got := names(); len(got) != step.want {
+			t.Fatalf("%+v: %v", step, got)
+		}
+	}
+	if _, err := a.UseLocalNames(context.Background(), id, []string{"loja.b.bnet.com"}, nil); err != nil || len(names()) != 1 {
+		t.Fatal(names(), err)
 	}
 	if _, err := db.Exec(`UPDATE mesh_pairings SET state = 'revoked_remote'`); err != nil {
 		t.Fatal(err)

@@ -80,6 +80,9 @@ func (s *Reconciler) syncActive(ctx context.Context, p model.Pairing, channels [
 	if changed, err := media.SavePeerServices(ctx, s.DB, p.ID, remote.OfferMedia); err == nil && changed {
 		s.Changed()
 	}
+	if changed, err := store.SetPeerOfferLocal(ctx, s.DB, p.ID, remote.OfferEnabled && remote.OfferLocal); err == nil && changed {
+		s.Changed()
+	}
 	if changed, err := s.Relay.Heard(ctx, p, remote.Relay); err == nil && changed {
 		s.Changed()
 	}

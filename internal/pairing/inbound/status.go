@@ -41,6 +41,7 @@ func (s *Inbound) Status(ctx context.Context, r *http.Request, id string) (proto
 			store.TouchContact(ctx, s.DB, p.ID, nil)
 		}
 		message.OfferEnabled, message.OfferServices, message.OfferReshare, message.ExpiresAt, message.Gateway = p.OfferEnabled, p.OfferServices, p.OfferReshare, p.ExpiresAt, me.Gateway
+		message.OfferLocal = p.OfferEnabled && p.OfferAll && p.OfferLocal
 		if p.OfferAll {
 			if message.OfferServices, err = s.Offerable(ctx, p, true, nil); err != nil {
 				return protocol.StatusMessage{}, p, false, http.StatusServiceUnavailable // calar parecia retirar tudo
@@ -49,7 +50,7 @@ func (s *Inbound) Status(ctx context.Context, r *http.Request, id string) (proto
 		if !s.MeshMode(ctx).CanSend() {
 			// A malha deste no nao envia: o outro ve que nada e oferecido
 			// (os termos guardados ficam, voltam quando o envio religar).
-			message.OfferEnabled, message.OfferServices, message.OfferReshare = false, []string{}, []string{}
+			message.OfferEnabled, message.OfferLocal, message.OfferServices, message.OfferReshare = false, false, []string{}, []string{}
 		}
 		if rules, err := media.Get(ctx, s.DB, p.ID); err == nil {
 			// O app antigo ignora o nome novo; um Bindnet antigo nao (media.Offered).

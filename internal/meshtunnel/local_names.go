@@ -10,28 +10,31 @@ import (
 	"bindnet/backend/internal/platform/domain"
 )
 
-// withLocalNames junta os nomes *.<dominio local> dos servicos que o dono deste
-// computador escolheu, um a um (Pairing.LocalNames). O que ja e daqui fica daqui.
+// withLocalNames junta os nomes *.<dominio local> dos servicos que o dono deste computador
+// escolheu (Pairing.LocalNames) e os de quem lhe da todos os seus (Pairing.AutoLocalNames). O que ja e daqui fica daqui.
 func (s *Service) withLocalNames(ctx context.Context, all []tunnels.Tunnel) ([]tunnels.Tunnel, error) {
 	live, err := s.pairings.Live(ctx)
 	if err != nil {
 		return nil, err
 	}
 	// Tambem os de quem esta desligado agora: outro no nao lhes herda o nome.
-	chosen := map[string][]string{}
+	chosen, auto := map[string][]string{}, map[string][]string{}
 	for _, p := range live {
 		if len(p.LocalNames) > 0 && !p.Mobile {
 			chosen[p.ID] = p.LocalNames
 		}
+		if names := p.AutoLocalNames(); len(names) > 0 {
+			auto[p.ID] = names
+		}
 	}
-	if len(chosen) == 0 {
+	if len(chosen)+len(auto) == 0 {
 		return all, nil
 	}
 	taken, err := s.ownNamesHere(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return append(all, tunnels.Aliases(all, domain.Base(), taken, chosen)...), nil
+	return append(all, tunnels.Aliases(all, domain.Base(), taken, chosen, auto)...), nil
 }
 
 // ownNamesHere sao os nomes que ja tem dono neste computador: painel, sites do nginx,

@@ -16,7 +16,7 @@ const pairingColumns = `id, role, state, peer_fingerprint, peer_name, COALESCE(a
 	COALESCE(array_to_string(peer_offer_services, ','), ''), expires_at, peer_expires_at,
 	last_contact_at, last_error, created_at, updated_at, COALESCE(array_to_string(manual_channels, ','), ''),
 	COALESCE(array_to_string(offer_reshare_services, ','), ''), COALESCE(array_to_string(peer_offer_reshare_services, ','), ''),
-	mobile, mobile_accept, offer_all, offer_mesh, offer_expires_at, signature_version, handshake, offer_local, COALESCE(array_to_string(local_names, ','), '')`
+	mobile, mobile_accept, offer_all, offer_mesh, offer_expires_at, signature_version, handshake, offer_local, COALESCE(array_to_string(local_names, ','), ''), peer_offer_local, local_names_off`
 
 func splitList(value string) []string {
 	if value == "" {
@@ -33,7 +33,7 @@ func scanPairing(row scanner) (model.Pairing, error) {
 	err := row.Scan(&p.ID, &p.Role, &p.State, &p.PeerFingerprint, &p.PeerName, &channels, &p.PeerGateway, &p.PeerCA,
 		&p.PrivateKey, &p.PublicKey, &p.PeerPublicKey, &p.SharedKey, &p.OfferEnabled, &offer, &p.PeerOfferEnabled,
 		&peerOffer, &p.ExpiresAt, &p.PeerExpiresAt, &p.LastContactAt, &p.LastError, &p.CreatedAt, &p.UpdatedAt, &manual, &reshare, &peerReshare, &p.Mobile, &p.MobileAccept, &p.OfferAll, &p.OfferMesh, &p.OfferExpiresAt,
-		&p.SignatureVersion, &handshake, &p.OfferLocal, &localNames)
+		&p.SignatureVersion, &handshake, &p.OfferLocal, &localNames, &p.PeerOfferLocal, &p.LocalNamesOff)
 	if err != nil {
 		return p, err
 	}

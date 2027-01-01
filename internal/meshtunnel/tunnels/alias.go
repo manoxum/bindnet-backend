@@ -11,10 +11,10 @@ import (
 var sensitive = []string{"admin", "autoconfig", "autodiscover", "isatap", "localhost", "wpad", "www"}
 
 // Aliases da aos servicos escolhidos de cada tunel o nome que teriam na zona local deste
-// computador (loja.ana.bnet.com -> loja.local.com). chosen sao os nomes que o dono escolheu,
-// por emparelhamento. Nunca sai um nome igual, acima ou abaixo de um que ja seja daqui
-// (taken), nem um escolhido em dois nos: na duvida o nome nao existe.
-func Aliases(all []Tunnel, base string, taken []string, chosen map[string][]string) []Tunnel {
+// computador (loja.ana.bnet.com -> loja.local.com). chosen sao os nomes que o dono escolheu e
+// auto os que nascem sozinhos, por emparelhamento; um escolhido ganha a um automatico. Nunca sai um nome igual, acima ou abaixo de um que ja seja daqui
+// (taken), nem um igual em dois nos: na duvida o nome nao existe.
+func Aliases(all []Tunnel, base string, taken []string, chosen, auto map[string][]string) []Tunnel {
 	var found []Tunnel
 	for _, tunnel := range all {
 		if base == "" || tunnel.Via != "" {
@@ -22,12 +22,13 @@ func Aliases(all []Tunnel, base string, taken []string, chosen map[string][]stri
 		}
 		for _, name := range tunnel.Names {
 			sub, inside := strings.CutSuffix(name, "."+tunnel.Domain)
-			if !inside || !slices.Contains(chosen[tunnel.Pairing], name) || slices.Contains(sensitive, sub) {
+			picked := slices.Contains(chosen[tunnel.Pairing], name)
+			if !inside || !picked && !slices.Contains(auto[tunnel.Pairing], name) || slices.Contains(sensitive, sub) {
 				continue
 			}
 			alias := tunnel
 			alias.Domain, alias.Target, alias.Names, alias.Except = sub+"."+base, name, []string{sub + "." + base}, nil
-			if clashes(alias.Domain, taken) || disputed(sub, tunnel.Pairing, chosen) {
+			if clashes(alias.Domain, taken) || disputed(sub, tunnel.Pairing, chosen) || !picked && disputed(sub, tunnel.Pairing, auto) {
 				continue
 			}
 			found = append(found, alias)
@@ -55,10 +56,10 @@ func clashes(name string, taken []string) bool {
 	})
 }
 
-// disputed: outro emparelhamento tem escolhido o mesmo nome, um de cima ou um de baixo. Nao
+// disputed: outro emparelhamento tem o mesmo nome, um de cima ou um de baixo. Nao
 // se sabe a zona de quem esta desligado, por isso compara-se o principio do nome.
-func disputed(sub, pairing string, chosen map[string][]string) bool {
-	for id, names := range chosen {
+func disputed(sub, pairing string, others map[string][]string) bool {
+	for id, names := range others {
 		if id == pairing {
 			continue
 		}

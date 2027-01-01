@@ -53,7 +53,7 @@ func (s fakeStmt) Exec(args []driver.Value) (driver.Result, error) {
 	if strings.Contains(s.query, "INSERT INTO mesh_pairings") {
 		// created_at e updated_at entram depois de last_error (20 colunas).
 		row := append(append(append([]driver.Value{}, args[:20]...), time.Now(), time.Now()), args[20:]...)
-		row = append(row, "") // local_names, que o INSERT nao escreve
+		row = append(row, "", false, false) // local_names, peer_offer_local e local_names_off, que o INSERT nao escreve
 		s.node.mu.Lock()
 		defer s.node.mu.Unlock()
 		s.node.pairings[args[0].(string)] = row
