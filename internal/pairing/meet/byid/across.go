@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"time"
 
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/punch"
 )
 
@@ -31,6 +32,7 @@ func (s *search) seek(socket Seeker) func(context.Context, netip.AddrPort, func(
 // across procura o ID pelos nos ja emparelhados, ao mesmo tempo que hunt o procura na rede
 // publica. Os dois enderecos trocam-se pela malha, e por isso serve mesmo sem a DHT.
 func (f *Finder) across(s *search) {
+	path.From(s.ctx).Begin(path.Mesh)
 	for s.ctx.Err() == nil {
 		if f.cross(s) {
 			return
@@ -50,6 +52,7 @@ func (f *Finder) cross(s *search) bool {
 	}
 	stream, at, relays, err := f.Via(s.ctx, s.id, own)
 	if err != nil {
+		path.From(s.ctx).End(path.Mesh, path.Absent)
 		return false
 	}
 	trace("a malha conhece o ID procurado")
@@ -96,6 +99,14 @@ func (s *search) say(to step) {
 	if s.report != nil {
 		s.report(steps[to])
 	}
+}
+
+// offer e um candidato que ja deu o ID pedido, a espera de se saber se e o unico.
+type offer struct {
+	conn        *punch.Conn
+	fingerprint string
+	take        chan bool // true: apresenta-te; false: larga
+	told        chan *Met
 }
 
 // late fecha quem se apresentou ja depois de se desistir.

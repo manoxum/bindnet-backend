@@ -3,7 +3,6 @@ package meet
 import (
 	"context"
 	"errors"
-	"net"
 	"net/netip"
 	"time"
 
@@ -11,6 +10,8 @@ import (
 	"bindnet/backend/internal/pairing/meet/notes"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/path"
+	"bindnet/backend/internal/pairing/punch"
 )
 
 const (
@@ -39,7 +40,8 @@ func (s *Service) Start(ctx context.Context, address string, terms model.Terms) 
 		return View{}, notes.ErrSelf
 	}
 	searching, cancel := context.WithTimeout(context.Background(), patience)
-	m := &meeting{View: View{ID: model.NewID(), Address: at.String(), Own: own.String(), State: Seeking}, at: at, terms: terms, cancel: cancel}
+	m := &meeting{View: View{ID: model.NewID(), Address: at.String(), Own: own.String(), State: Seeking}, at: at, terms: terms, cancel: cancel, log: path.New()}
+	m.log.Begin(path.P2P)
 	if own.Addr() == at.Addr() {
 		m.Message = notes.SameNetwork
 	}
@@ -79,6 +81,7 @@ func (s *Service) search(ctx context.Context, m *meeting) {
 			s.introduce(conn, true)
 			return
 		}
+		m.log.End(path.P2P, punch.Why(failed))
 		err = failed
 	}
 	s.change(m, func() {
@@ -117,6 +120,7 @@ func (s *Service) Meeting(id string) (View, bool) {
 			m.Own = s.own.String()
 		}
 	}
+	m.Way = m.log.Way().View()
 	return m.View, true
 }
 
@@ -128,14 +132,6 @@ func (s *Service) Cancel(id string) {
 		m.cancel()
 		delete(s.meetings, id)
 	}
-}
-
-func listen(port int) (net.PacketConn, error) {
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
-	if err != nil && port != 0 {
-		conn, err = net.ListenUDP("udp4", nil)
-	}
-	return conn, err
 }
 
 func (s *Service) show() {

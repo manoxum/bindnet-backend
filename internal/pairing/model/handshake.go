@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+
+	"bindnet/backend/internal/pairing/path"
 )
 
 // ConfirmWait e quanto as duas pessoas tem para comparar o codigo.
@@ -19,8 +21,8 @@ const (
 // desce ao modo antigo, que um intermediario conseguia enganar.
 var ErrOldPeer = errors.New("o outro lado tem uma versão antiga do Bindnet, sem o emparelhamento confirmado por código; atualize-o e volte a pedir")
 
-// Handshake e o que so interessa enquanto se combina o emparelhamento (ver
-// signing.Commitment). Nunca sai pela API; o segredo e os numeros apagam-se ao
+// Handshake e o que se combina num emparelhamento (ver signing.Commitment). So Way sai
+// pela API; o segredo e os numeros apagam-se ao
 // ativar.
 type Handshake struct {
 	Commitment string `json:"commitment,omitempty"` // de quem pediu
@@ -32,6 +34,8 @@ type Handshake struct {
 	Here  bool       `json:"here,omitempty"`
 	There bool       `json:"there,omitempty"`
 	Until *time.Time `json:"until,omitempty"`
+	// Way: por que caminho se encontraram e o que mais se tentou. Fica depois de ativo.
+	Way *path.Way `json:"way,omitempty"`
 }
 
 // Text e a forma guardada na base; vazia quando nao ha nada.
@@ -77,7 +81,7 @@ func (p *Pairing) Confirming(now time.Time) {
 // chegar a partilhada: apaga-se, e com ela o que ficou do acordo.
 func (p *Pairing) Activate() {
 	p.State, p.SignatureVersion, p.PrivateKey = StateActive, 2, ""
-	p.Handshake = Handshake{Code: p.Handshake.Code, Method: p.Handshake.Method}
+	p.Handshake = Handshake{Code: p.Handshake.Code, Method: p.Handshake.Method, Way: p.Handshake.Way}
 }
 
 // ConfirmExpired diz se passou o prazo sem as duas confirmacoes.

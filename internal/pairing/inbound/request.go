@@ -1,6 +1,7 @@
 package inbound
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"bindnet/backend/internal/pairing/mobile"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
@@ -55,7 +57,8 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 		Channels: []string{}, PeerGateway: m.Gateway, PeerCA: m.CA, PeerPublicKey: m.PublicKey,
 		OfferEnabled: m.Consume, OfferServices: []string{}, PeerOfferEnabled: m.OfferEnabled,
 		PeerOfferServices: m.OfferServices, PeerOfferReshare: m.OfferReshare, PeerExpiresAt: m.ExpiresAt, Mobile: m.Mobile,
-		Handshake: model.Handshake{Commitment: m.Commitment, Invite: secret}}
+		Handshake: model.Handshake{Commitment: m.Commitment, Invite: secret,
+			Way: path.Received(m.Way, cmp.Or(path.Arrived(ctx), path.Source(remoteIP)))}}
 	// Pelo gateway o IP visto e o do proxy deste no: nao e canal do outro.
 	// Um celular nao recebe ligacoes: o IP dele nunca e canal.
 	if ip := net.ParseIP(remoteIP); ip != nil && !netaddr.IsHostOwn(ip) && !m.Mobile {
@@ -70,6 +73,7 @@ func (s *Inbound) Request(ctx context.Context, remoteIP string, m protocol.Reque
 	if err := store.Save(ctx, s.DB, p); err != nil {
 		return protocol.IdentityMessage{}, http.StatusInternalServerError, err
 	}
+	p.Handshake.Way.Record("pedido recebido")
 	if m.Mobile && m.Wish.Valid() {
 		s.Wishes.Keep(p.ID, *m.Wish)
 	}

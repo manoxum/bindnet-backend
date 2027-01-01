@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"time"
 
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/punch/laps"
 )
 
@@ -108,4 +109,15 @@ func (s *Socket) dial(ctx context.Context, to netip.AddrPort) (*Conn, error) {
 		return nil, err
 	}
 	return &Conn{quic: conn}, nil
+}
+
+// Why classifica um furo que nao se fez (ver path).
+func Why(err error) string {
+	switch {
+	case errors.Is(err, ErrOneWay):
+		return path.OneWay
+	case errors.Is(err, ErrOtherPort):
+		return path.OtherPort
+	}
+	return path.Silent
 }

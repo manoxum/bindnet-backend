@@ -129,3 +129,12 @@ func addrPort(address net.Addr) netip.AddrPort {
 	at := udp.AddrPort()
 	return netip.AddrPortFrom(at.Addr().Unmap(), at.Port())
 }
+
+// Listen abre o UDP em port ou, se estiver ocupada, noutra qualquer.
+func Listen(port int) (net.PacketConn, error) {
+	conn, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
+	if err != nil && port != 0 {
+		conn, err = net.ListenUDP("udp4", nil)
+	}
+	return conn, err
+}

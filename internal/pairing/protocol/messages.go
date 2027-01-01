@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/path"
 )
 
 // requestMessage e o pedido de emparelhamento (emissor -> recetor).
@@ -32,6 +33,9 @@ type RequestMessage struct {
 	InviteProof string `json:"inviteProof,omitempty"`
 	// Wish: o que um celular quer logo a seguir, para quem aceita decidir tudo junto.
 	Wish *model.Wish `json:"wish,omitempty"`
+	// Way: por que caminho o emissor encontrou este no e o que mais tentou. Nao vem
+	// assinado e so serve para mostrar; um no antigo nao o manda nem o le.
+	Way *path.Way `json:"way,omitempty"`
 }
 
 // acceptMessage e a resposta do recetor que aceitou. Vem assinada com a chave

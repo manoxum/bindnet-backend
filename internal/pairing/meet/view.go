@@ -10,6 +10,7 @@ import (
 	"bindnet/backend/internal/pairing/meet/byid"
 	"bindnet/backend/internal/pairing/meet/notes"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/reverse"
 )
 
@@ -48,6 +49,7 @@ type meeting struct {
 	// symmetric: o NAT deste computador da outra porta a cada destino.
 	symmetric bool
 	ended     time.Time
+	log       *path.Log
 }
 
 // end acaba a procura; com s.mu.
@@ -66,7 +68,7 @@ func (s *Service) StartByID(ctx context.Context, id string, terms model.Terms) (
 		return View{}, err
 	}
 	searching, cancel := context.WithTimeout(context.Background(), patience)
-	m := &meeting{View: View{ID: model.NewID(), Address: id, State: Seeking}, terms: terms, cancel: cancel, byID: id}
+	m := &meeting{View: View{ID: model.NewID(), Address: id, State: Seeking}, terms: terms, cancel: cancel, byID: id, log: path.From(ctx)}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if l := s.linkedTo(id); l != nil { // ja se chega la: nao ha o que procurar
@@ -98,17 +100,15 @@ func (s *Service) StartByID(ctx context.Context, id string, terms model.Terms) (
 }
 
 func (s *Service) searchByID(ctx context.Context, m *meeting) {
-	met, err := s.finder.Find(ctx, m.byID, func(step string) { s.change(m, func() { m.Message = step }) })
+	met, err := s.finder.Find(path.With(ctx, m.log), m.byID, func(step string) { s.change(m, func() { m.Message = step }) })
 	if err != nil {
 		s.change(m, func() {
 			text := err.Error()
 			if errors.Is(err, context.DeadlineExceeded) {
-				text = notes.ErrNobody.Error() + " Último passo: " + m.Message + "."
-				if m.symmetric {
-					text += " Além disso, " + notes.Symmetric + "."
-				}
+				text = notes.Nobody(m.Message, m.symmetric)
 				log.Printf("[backend] pelo ID: 5 minutos sem resultado; último passo: %s", m.Message)
 			}
+			m.log.Way().Record("pedido não entregue")
 			m.end(Failed, text)
 		})
 		return

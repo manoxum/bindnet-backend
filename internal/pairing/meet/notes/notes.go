@@ -1,7 +1,11 @@
 // Package notes sao as frases que o painel mostra de um encontro.
 package notes
 
-import "errors"
+import (
+	"errors"
+
+	"bindnet/backend/internal/pairing/path"
+)
 
 var (
 	ErrNotP2P   = errors.New("o «Endereço P2P» é um IPv4 público e a porta que o outro Bindnet mostra, por exemplo 203.0.113.7:41822")
@@ -24,4 +28,15 @@ type View struct {
 	Message   string `json:"message,omitempty"`
 	PeerName  string `json:"peerName,omitempty"`
 	PairingID string `json:"pairingId,omitempty"`
+	// Way: os caminhos tentados ate agora e, no fim, o usado.
+	Way *path.View `json:"way,omitempty"`
+}
+
+// Nobody e o texto de uma procura pelo ID que acabou sem resposta, com o ultimo passo dela.
+func Nobody(step string, symmetric bool) string {
+	text := ErrNobody.Error() + " Último passo: " + step + "."
+	if symmetric {
+		text += " Além disso, " + Symmetric + "."
+	}
+	return text
 }

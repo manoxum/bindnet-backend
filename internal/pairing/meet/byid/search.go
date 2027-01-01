@@ -7,7 +7,7 @@ import (
 
 	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/dht"
-	"bindnet/backend/internal/pairing/punch"
+	"bindnet/backend/internal/pairing/path"
 )
 
 // search e uma procura em curso.
@@ -18,14 +18,6 @@ type search struct {
 	step   step         // com Finder.mu
 	report func(string) // o passo, para quem pediu; nil se ninguem esta a espera
 	direct bool         // so serve uma ligacao sem ninguem pelo meio
-}
-
-// offer e um candidato que ja deu o ID pedido, a espera de se saber se e o unico.
-type offer struct {
-	conn        *punch.Conn
-	fingerprint string
-	take        chan bool // true: apresenta-te; false: larga
-	told        chan *Met
 }
 
 // Find procura o Bindnet de id ate ctx acabar. Devolve a ligacao ja apresentada. Antes de
@@ -107,6 +99,7 @@ func (f *Finder) find(ctx context.Context, s *search) (Met, error) {
 
 // hunt anuncia-se nas batidas do ID e bate a quem la publicou a presenca.
 func (f *Finder) hunt(s *search, failed chan<- error) {
+	path.From(s.ctx).Begin(path.Public)
 	presence, knocks := keys(s.id)
 	var log changes
 	var seen dht.Sightings
@@ -128,11 +121,14 @@ func (f *Finder) hunt(s *search, failed chan<- error) {
 				log.trace("presenca", "li %d endereços para o ID procurado, %d confirmados", len(result.Peers), len(sure))
 				if len(sure) == 0 {
 					f.reach(s, unannounced)
+				} else {
+					path.From(s.ctx).End(path.Public, path.Found)
 				}
 				f.chase(s.ctx, socket, own, sure, s)
 			}
 		}
 		if err != nil && s.ctx.Err() == nil {
+			path.From(s.ctx).End(path.Public, path.Unreachable)
 			log.trace("falha", "procura na rede pública falhou: %v", err)
 			if f.Via == nil {
 				failed <- err

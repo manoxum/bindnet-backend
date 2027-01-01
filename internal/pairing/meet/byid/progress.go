@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/netip"
 
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/punch"
 )
 
@@ -43,6 +44,7 @@ func (f *Finder) reach(s *search, to step) {
 	if s == nil {
 		return
 	}
+	note(path.From(s.ctx), to)
 	f.mu.Lock()
 	further := to > s.step
 	if further {
@@ -52,6 +54,26 @@ func (f *Finder) reach(s *search, to step) {
 	if further {
 		trace("procura: %s", steps[to])
 		s.say(to)
+	}
+}
+
+// note passa um passo ao resumo que os dois lados veem (ver path).
+func note(l *path.Log, to step) {
+	switch to {
+	case unannounced:
+		l.End(path.Public, path.Absent)
+	case trying:
+		l.Begin(path.P2P)
+	case across:
+		l.End(path.Mesh, path.Found)
+	case silent:
+		l.End(path.P2P, path.Silent)
+	case sameHouse:
+		l.End(path.P2P, path.SameNetwork)
+	case otherPort:
+		l.End(path.P2P, path.OtherPort)
+	case oneWay:
+		l.End(path.P2P, path.OneWay)
 	}
 }
 

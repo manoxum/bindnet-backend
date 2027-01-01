@@ -11,6 +11,7 @@ import (
 	"bindnet/backend/internal/pairing/engine"
 	"bindnet/backend/internal/pairing/meet"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/respond"
 )
 
@@ -57,8 +58,12 @@ func issueByID(ctx context.Context, e *engine.Engine, id string, terms model.Ter
 	if err != nil {
 		return model.Pairing{}, nil, err
 	}
+	log := path.New()
+	ctx = path.With(ctx, log)
+	log.Begin(path.LAN)
 	address, extra, err := bindnetid.Resolve(id, me.Fingerprint, e.Seen(ctx))
 	if errors.Is(err, bindnetid.ErrNotFound) && e.Meet.Discoverable(ctx) {
+		log.End(path.LAN, path.Absent)
 		found, err := e.Meet.StartByID(ctx, id, terms)
 		return model.Pairing{}, &found, err
 	}

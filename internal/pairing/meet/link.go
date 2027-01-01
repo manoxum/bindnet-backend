@@ -10,6 +10,7 @@ import (
 	"bindnet/backend/internal/pairing/meet/linklog"
 	"bindnet/backend/internal/pairing/meet/notes"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/punch"
 	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/trace"
@@ -114,7 +115,8 @@ func (s *Service) joined(conn *punch.Conn, own string, peer hello, m *meeting, d
 }
 
 func (s *Service) ask(l *link, m *meeting) {
-	p, err := s.Issue(context.Background(), l.over.Name(), nil, m.terms)
+	m.log.Use(path.Direct(l.conn.Remote()))
+	p, err := s.Issue(path.With(context.Background(), m.log), l.over.Name(), nil, m.terms)
 	if err == nil && m.byID != "" && bindnetid.Of(p.PeerFingerprint) != m.byID {
 		_ = s.End(context.Background(), p.ID)
 		err = notes.ErrOtherID

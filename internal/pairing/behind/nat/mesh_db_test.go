@@ -15,6 +15,7 @@ import (
 	"bindnet/backend/internal/pairing/meet"
 	"bindnet/backend/internal/pairing/meet/byid"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/punch/punchtest"
 	"bindnet/backend/internal/pairing/store"
 )
@@ -95,6 +96,12 @@ func TestANodeIsReachedThroughTheMesh(t *testing.T) {
 	}
 	id := reaches(t, a, m.ID, meet.Asked).PairingID
 	confirm(t, a, d, id)
+	// Os dois lados ficam a saber que foi pela malha, e o que mais se tentou.
+	for _, s := range []*side{a, d} {
+		if way := state(t, s, id).Handshake.Way; way == nil || way.Used != path.Mesh || len(way.Tries) < 2 {
+			t.Fatalf("caminho: %+v", way)
+		}
+	}
 	until(t, "a ligacao pela malha nao ficou pronta", func() bool { return a.Meet.Up(id) && d.Meet.Up(id) })
 	if a.Meet.Direct(id) || d.Meet.Direct(id) {
 		t.Fatal("passou por direta")

@@ -9,7 +9,9 @@ import (
 
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/protocol"
+	"bindnet/backend/internal/pairing/reverse"
 )
 
 // requestFor monta o pedido para UM canal: antes de o outro aceitar so vai o
@@ -45,16 +47,36 @@ func (s *Actions) sendRequest(ctx context.Context, p model.Pairing, me protocol.
 		return peer, errors.New("nenhum canal conhecido para o outro Bindnet")
 	}
 	var failures []string
+	log := path.From(ctx)
 	for _, channel := range channels {
-		err := s.Ways.CallAt(ctx, p, channel, s.PanelPort, "POST", "/inbox", requestFor(ctx, p, me, terms, channel), &peer)
+		kind := kindOf(channel, log)
+		log.Begin(kind)
+		message := requestFor(ctx, p, me, terms, channel)
+		message.Way = log.As(kind)
+		err := s.Ways.CallAt(ctx, p, channel, s.PanelPort, "POST", "/inbox", message, &peer)
 		if err == nil {
+			log.Use(kind)
 			return peer, nil
 		}
 		var refused *protocol.PeerError
 		if errors.As(err, &refused) {
+			log.End(kind, path.Refused)
 			return peer, err
 		}
+		log.End(kind, path.Silent)
 		failures = append(failures, channel+": "+err.Error())
 	}
 	return peer, fmt.Errorf("o outro Bindnet não respondeu (%s)", strings.Join(failures, "; "))
+}
+
+// kindOf e o caminho de um canal. Um nome de ligacao ja aberta nao o diz: foi a procura que a
+// fez (ver meet), ou o outro lado que a abriu ate aqui.
+func kindOf(channel string, log *path.Log) string {
+	if !reverse.IsChannel(channel) {
+		return path.Of(channel)
+	}
+	if chosen := log.Chosen(); chosen != "" {
+		return chosen
+	}
+	return path.Opened
 }

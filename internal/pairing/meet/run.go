@@ -14,7 +14,7 @@ import (
 func (s *Service) defaults() {
 	s.ready.Do(func() {
 		if s.Listen == nil {
-			s.Listen = listen
+			s.Listen = punch.Listen
 		}
 		if s.Resolve == nil {
 			s.Resolve = punch.Servers

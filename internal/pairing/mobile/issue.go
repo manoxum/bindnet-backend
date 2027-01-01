@@ -8,6 +8,7 @@ import (
 
 	"bindnet/backend/internal/pairing/agree"
 	"bindnet/backend/internal/pairing/model"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/signing"
 	"bindnet/backend/internal/pairing/store"
@@ -57,6 +58,9 @@ func (s *Phones) IssueToPhone(ctx context.Context, address, fingerprint string, 
 	// este celular e um ato explicito do dono.
 	message := protocol.RequestMessage{ID: p.ID, Fingerprint: me.Fingerprint, NodeName: me.NodeName, Gateway: me.Gateway, DiscoverPort: me.DiscoverPort,
 		Channels: hostChannels(ctx, me), Commitment: p.Handshake.Commitment, PublicKey: public, CA: me.CA, OfferEnabled: true, OfferServices: offered, ExpiresAt: terms.ExpiresAt}
+	log := path.New()
+	log.Begin(path.LAN)
+	message.Way = log.As(path.LAN)
 	var phone protocol.IdentityMessage
 	if err := protocol.CallChannel(ctx, net.JoinHostPort(host, DialPort), DialPort, "POST", "/inbox", message, p, &phone); err != nil {
 		var refused *protocol.PeerError
@@ -71,6 +75,9 @@ func (s *Phones) IssueToPhone(ctx context.Context, address, fingerprint string, 
 	if phone.Protocol < signing.ProtocolVersion {
 		return model.Pairing{}, errors.New("o app deste celular é antigo e não sabe confirmar o código; atualize-o e volte a pedir")
 	}
+	log.Use(path.LAN)
+	p.Handshake.Way = log.Way()
+	p.Handshake.Way.Record("pedido enviado ao celular")
 	p.PeerFingerprint, p.PeerName = phone.Fingerprint, model.CleanName(phone.NodeName)
 	if err := store.SupersedePending(ctx, s.DB, p.PeerFingerprint); err != nil {
 		return model.Pairing{}, err

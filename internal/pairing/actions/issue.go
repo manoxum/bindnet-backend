@@ -12,6 +12,7 @@ import (
 	"bindnet/backend/internal/pairing/agree"
 	"bindnet/backend/internal/pairing/model"
 	"bindnet/backend/internal/pairing/netaddr"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/protocol"
 	"bindnet/backend/internal/pairing/reverse"
 	"bindnet/backend/internal/pairing/signing"
@@ -60,8 +61,15 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 	p.Handshake.Nonce = signing.NewNonce(signing.NonceSize)
 	mine, _ := agree.Parties(p, me, "")
 	p.Handshake.Commitment = signing.Commitment(p.ID, mine)
+	log := path.From(ctx)
+	if log == nil { // sem procura antes: o tempo conta daqui
+		log = path.New()
+		ctx = path.With(ctx, log)
+	}
 	peer, err := s.sendRequest(ctx, p, me, terms)
+	p.Handshake.Way = log.Way()
 	if err != nil {
+		p.Handshake.Way.Record("pedido não entregue")
 		if netaddr.OnInternet(channel) && protocol.PeerStatus(err) == 0 {
 			return model.Pairing{}, fmt.Errorf("%w (%v)", netaddr.ErrInternetAddress, err)
 		}
@@ -78,6 +86,7 @@ func (s *Actions) Issue(ctx context.Context, address string, extra []string, ter
 		_ = s.CallPeer(ctx, p, "POST", "/"+p.ID+"/cancel", nil, nil)
 		return model.Pairing{}, model.ErrOldPeer
 	}
+	p.Handshake.Way.Record("pedido enviado")
 	p.PeerFingerprint, p.PeerName = peer.Fingerprint, pendingName(peer.NodeName, channel)
 	if err := store.SupersedePending(ctx, s.DB, p.PeerFingerprint); err != nil {
 		return model.Pairing{}, err

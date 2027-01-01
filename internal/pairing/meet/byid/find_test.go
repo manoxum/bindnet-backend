@@ -9,6 +9,7 @@ import (
 
 	"bindnet/backend/internal/pairing/bindnetid"
 	"bindnet/backend/internal/pairing/meet/byid"
+	"bindnet/backend/internal/pairing/path"
 )
 
 const (
@@ -26,9 +27,14 @@ func TestFindsByIDAndOnlyThenSaysWhoItIs(t *testing.T) {
 	target.Sync(context.Background(), true)
 	ctx, cancel := context.WithTimeout(context.Background(), wait)
 	defer cancel()
-	met, err := seeker.Find(ctx, bindnetid.Of(ana), quiet)
+	log := path.New()
+	met, err := seeker.Find(path.With(ctx, log), bindnetid.Of(ana), quiet)
 	if err != nil || !met.Searching || met.Peer.Fingerprint != ana || met.Peer.NodeName != "no-"+ana[:4] {
 		t.Fatal(met.Peer, err)
+	}
+	log.Use(path.P2P)
+	if way := log.Way(); len(way.Tries) < 2 || way.Tries[0].Kind != path.Public || way.Tries[0].Result != path.Found || way.Tries[1].Result != path.Used {
+		t.Fatalf("caminhos: %+v", way)
 	}
 	select {
 	case got := <-target.met:

@@ -14,6 +14,7 @@ import (
 	"bindnet/backend/internal/pairing/behind"
 	"bindnet/backend/internal/pairing/meet/linklog"
 	"bindnet/backend/internal/pairing/meet/rules"
+	"bindnet/backend/internal/pairing/path"
 	"bindnet/backend/internal/pairing/sealed"
 )
 
@@ -90,6 +91,7 @@ func (s *Service) inbox(l *link, steps http.Handler, w http.ResponseWriter, r *h
 		http.Error(w, "pedido inválido", http.StatusBadRequest)
 		return
 	}
+	r = r.WithContext(path.Arriving(r.Context(), path.Direct(l.conn.Remote())))
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	said := &linklog.Recorded{ResponseWriter: w}
 	steps.ServeHTTP(said, r)
