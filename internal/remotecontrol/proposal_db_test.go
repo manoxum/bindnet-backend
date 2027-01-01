@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"bindnet/backend/internal/permissions"
 )
 
 // Enquanto a alteracao espera, o acordo em vigor continua dos dois lados; recusar ou
@@ -64,5 +66,39 @@ func TestAChangeWaitsBesideTheAgreementInForce(t *testing.T) {
 	}
 	if found, err := a.proposals(ctx, pairID); err != nil || found.Sent != nil {
 		t.Fatalf("%+v %v", found, err)
+	}
+}
+
+// O dono fecha os pedidos de um no; o que ja estava acordado continua.
+func TestRequestsFollowThePermissions(t *testing.T) {
+	ctx := context.Background()
+	a, b, _, pb := pair(t)
+	allow := func(key, value string) {
+		if err := permissions.Save(ctx, pb.db, pairID, false, permissions.Choices{key: value}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	allow("control", permissions.Off)
+	if _, err := a.Request(ctx, pairID, Terms{Mode: ModeSend}, ""); err == nil || node(t, b).State == StatePendingIn {
+		t.Fatal("pediu controle com os pedidos fechados", err)
+	}
+	allow("control", permissions.On)
+	allow(permissions.DisplayRequest, permissions.Off)
+	if _, err := a.Request(ctx, pairID, Terms{Mode: ModeSend}, ""); err != nil || node(t, b).State != StatePendingIn {
+		t.Fatal(err)
+	}
+	if _, err := b.Accept(ctx, pairID, Terms{Mode: ModeReceive}); err != nil {
+		t.Fatal(err)
+	}
+	allow(permissions.ControlRequest, permissions.Off)
+	if node(t, b).State != StateActive || node(t, a).State != StateActive {
+		t.Fatal("fechar os pedidos acabou com o acordo")
+	}
+	if _, err := a.End(ctx, pairID); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // o aviso segue à parte
+	if got := node(t, b).State; got != StateEnded {
+		t.Fatal("encerrar tem de passar sempre", got)
 	}
 }

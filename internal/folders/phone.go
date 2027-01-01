@@ -27,6 +27,8 @@ type PeerFolder struct {
 	Gateway   bool       `json:"gateway"`
 	State     string     `json:"state"` // pending | active
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	// Removable: e uma pen ou um disco externo; o app pode aceita-la sozinho.
+	Removable bool `json:"removable,omitempty"`
 }
 
 // ForPhone diz ao celular o que este computador lhe oferece ou ja partilha com ele
@@ -45,7 +47,7 @@ func (s *Service) ForPhone(ctx context.Context, p pairing.Pairing) (list, mine [
 		}
 		f = f.seen(p, now)
 		state := map[string]string{StatePendingOut: "pending", StatePendingIn: "pending", StateActive: "active"}[f.State]
-		one := PeerFolder{f.ID, f.Name, f.Write, f.Gateway, state, f.ExpiresAt}
+		one := PeerFolder{f.ID, f.Name, f.Write, f.Gateway, state, f.ExpiresAt, f.Removable}
 		switch {
 		case state == "":
 		case f.Direction == Out:

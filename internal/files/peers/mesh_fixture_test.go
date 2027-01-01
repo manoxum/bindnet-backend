@@ -18,6 +18,7 @@ import (
 	"bindnet/backend/internal/files/storage"
 	"bindnet/backend/internal/pairing"
 	"bindnet/backend/internal/pairing/sealed/sealedtest"
+	"bindnet/backend/internal/permissions"
 )
 
 const (
@@ -108,12 +109,20 @@ func TestAForgedUploadIsRefusedBeforeItIsStored(t *testing.T) {
 		signature, query string
 		want             int
 		read             bool
+		off              string
 	}{
-		{good, "", http.StatusUpgradeRequired, false}, // sem o SHA-256 anunciado nada se guarda
-		{strings.Repeat("00", 32), "&sha256=" + digest, http.StatusUnauthorized, false},
-		{good, "&sha256=" + digest + "&clip=" + strings.Repeat("00", 32), http.StatusUnauthorized, false},
-		{good, "&sha256=" + digest + "&clip=" + proof, http.StatusOK, true},
+		{good, "", http.StatusUpgradeRequired, false, ""}, // sem o SHA-256 anunciado nada se guarda
+		{strings.Repeat("00", 32), "&sha256=" + digest, http.StatusUnauthorized, false, ""},
+		{good, "&sha256=" + digest + "&clip=" + strings.Repeat("00", 32), http.StatusUnauthorized, false, ""},
+		{good, "&sha256=" + digest + "&clip=" + proof, http.StatusOK, true, permissions.FilesReceive},
+		{good, "&sha256=" + digest + "&clip=" + proof, http.StatusForbidden, false, permissions.FilesClipboard},
+		{good, "&sha256=" + digest, http.StatusForbidden, false, "files"},
 	} {
+		if c.off != "" { // o dono desligou-o: recusa-se antes de ler o corpo
+			if err := permissions.Save(t.Context(), db, meshPhone, true, permissions.Choices{c.off: permissions.Off}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		body := &watchedBody{}
 		r := httptest.NewRequest("PUT", path+"?name=a.jpg&size=4"+c.query, io.LimitReader(body, 4))
 		r.ContentLength = 4

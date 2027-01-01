@@ -109,7 +109,7 @@ func TestMeshFilesThroughTheComputer(t *testing.T) {
 			t.Fatalf("enviar ao tablet = %d %s", code, body)
 		}
 	}
-	if list, err := mailbox.ListForPhone(context.Background(), db, meshTablet); err != nil || len(list) != 2 || list[0].From != "Escritorio" || list[1].From != "Pixel" {
+	if list, err := mailbox.ListForPhone(context.Background(), db, meshTablet, true); err != nil || len(list) != 2 || list[0].From != "Escritorio" || list[1].From != "Pixel" {
 		t.Fatalf("lista do tablet = %+v %v", list, err)
 	}
 

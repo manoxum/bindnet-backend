@@ -41,12 +41,17 @@ type AgentView struct {
 	Choose  int64         `json:"choose"`
 	// ChooseFor: a escolha e de onde aparece a pasta desta partilha.
 	ChooseFor string `json:"chooseFor,omitempty"`
+	// Drives e o que o acordo com cada no diz das pens e discos externos.
+	Drives map[string]DriveTerms `json:"drives"`
 }
 
 func (s *Service) agentView(ctx context.Context) (AgentView, error) {
 	view := AgentView{Folders: []AgentFolder{}, Calls: []Call{}}
 	folders, pairings, err := s.All(ctx)
 	if err != nil {
+		return view, err
+	}
+	if view.Drives, err = s.driveTerms(ctx, pairings); err != nil {
 		return view, err
 	}
 	for _, f := range folders {

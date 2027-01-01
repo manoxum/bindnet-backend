@@ -30,12 +30,12 @@ type scanMore struct {
 
 func (s scanMore) Scan(dest ...any) error { return s.rows.Scan(append(dest, s.extra...)...) }
 
-func ListForPhone(ctx context.Context, db *sql.DB, pairingID string) ([]PhoneFile, error) {
+func ListForPhone(ctx context.Context, db *sql.DB, pairingID string, shared bool) ([]PhoneFile, error) {
 	rows, err := db.QueryContext(ctx, `
 		SELECT `+storage.FileColumns+`, o.file_id IS NOT NULL, o.fetched_at IS NOT NULL, coalesce(o.from_name, ''), coalesce(o.clipboard, FALSE)
 		FROM shared_files LEFT JOIN phone_files_out o ON o.file_id = shared_files.id AND o.pairing_id = $1
-		WHERE peer_visible OR o.file_id IS NOT NULL
-		ORDER BY coalesce(o.sent_at, created_at) DESC LIMIT 200`, pairingID)
+		WHERE peer_visible AND $2 OR o.file_id IS NOT NULL
+		ORDER BY coalesce(o.sent_at, created_at) DESC LIMIT 200`, pairingID, shared)
 	if err != nil {
 		return nil, err
 	}

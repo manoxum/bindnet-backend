@@ -8,6 +8,7 @@ import (
 
 	"bindnet/backend/internal/folders/relay"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/permissions"
 )
 
 // refusal e uma recusa, com o estado HTTP.
@@ -85,6 +86,11 @@ func (s *Service) offered(ctx context.Context, p pairing.Pairing, m Message) err
 	if err := f.validate(); err != nil {
 		return refusal{http.StatusBadRequest, err.Error()}
 	}
+	// Quem envia e que diz se e uma unidade: dize-lo nao abre o que esta fechado as pastas.
+	allowed := func(key string) bool { return permissions.Allowed(ctx, s.db, p.ID, p.Mobile, key) }
+	if !allowed(permissions.FoldersOffer) || f.Removable && !allowed(permissions.DrivesMount) {
+		return refusal{http.StatusForbidden, "este nó não aceita pastas ou unidades suas: o dono desligou-o nas permissões"}
+	}
 	if existing, err := load(ctx, s.db, f.ID); err == nil {
 		if existing.PairingID == p.ID && existing.Direction == In && existing.State == StatePendingIn {
 			return nil // o mesmo pedido, repetido por outro canal
@@ -97,6 +103,9 @@ func (s *Service) offered(ctx context.Context, p pairing.Pairing, m Message) err
 	how := "só para ver"
 	if f.Write {
 		how = "para ver e alterar"
+	}
+	if f.Removable {
+		return nil // o programa monta-a sozinho: nao ha nada a perguntar
 	}
 	s.peers.Notify("Pasta oferecida", p.PeerName+" quer partilhar a pasta «"+f.Name+"» consigo, "+how+".", true)
 	return nil

@@ -14,6 +14,7 @@ import (
 	"bindnet/backend/internal/files/peers/mailbox"
 	"bindnet/backend/internal/files/reply"
 	"bindnet/backend/internal/files/storage"
+	"bindnet/backend/internal/permissions"
 )
 
 type countReader struct {
@@ -51,6 +52,14 @@ func (p *Peers) receive(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil || (proof != "" && !channel.ClipProven(pr, channel.Canonical(name, size, announced, to), proof)) {
 		http.Error(w, "assinatura inválida", http.StatusUnauthorized)
+		return
+	}
+	kind := permissions.FilesReceive
+	if proof != "" {
+		kind = permissions.FilesClipboard
+	}
+	if !permissions.Allowed(r.Context(), p.Store.DB, pr.ID, pr.Mobile, kind) {
+		http.Error(w, "este nó não aceita isto de si: o dono desligou-o nas permissões", http.StatusForbidden)
 		return
 	}
 	if _, loaded := p.busy.LoadOrStore(pr.ID, true); loaded {

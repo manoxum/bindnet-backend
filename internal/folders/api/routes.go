@@ -31,6 +31,11 @@ func decode(w http.ResponseWriter, r *http.Request, target any) bool {
 	return true
 }
 
+// asked fica so com o que o programa escolhe; o resto decide-se aqui.
+func asked(f folders.Folder) folders.Folder {
+	return folders.Folder{ID: f.ID, PairingID: f.PairingID, Name: f.Name, Write: f.Write, Gateway: f.Gateway, Removable: f.Removable, Minutes: f.Minutes}
+}
+
 // RegisterRoutes liga a API do painel e do programa de computador (sessao), a
 // do outro no (assinada) e as ligacoes (bilhete).
 func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *folders.Service, pairings *pairing.Service, aud *audit.Client) {
@@ -50,7 +55,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, s *folders.Se
 		if !decode(w, r, &body) {
 			return
 		}
-		f, err := s.Offer(r.Context(), folders.Folder{ID: body.ID, PairingID: body.PairingID, Name: body.Name, Write: body.Write, Gateway: body.Gateway, Minutes: body.Minutes})
+		f, err := s.Offer(r.Context(), asked(body))
 		if err == nil {
 			record(r, "folder_offer", f)
 		}

@@ -20,6 +20,10 @@
   {"id": "native-window-toggles", "title": "Interruptores de copiar e colar na janela do programa no Windows", "status": "todo", "howTo": "Abrir a janela do programa no Windows."},
   {"id": "gate-carry-fluid-linux", "title": "Atravessar a carregar ficheiros ou janela com o Linux como origem", "status": "installed", "howTo": "Arrastar do Linux para outro computador.", "seed": [{"result": "works", "at": "2026-12-31T15:00:00Z", "description": "Fluido, vazio ou carregando."}]},
   {"id": "gate-carry-return", "title": "Voltar pela passagem sem largar e continuar a carregar", "status": "done", "howTo": "Atravessar com um ficheiro e com uma janela, voltar sem soltar, repetir; largar em cada lado, carregar em Escape e desligar a rede a meio. Em Linux e Windows como origem."},
-  {"id": "gate-direction-effect", "title": "Efeito da passagem diferente à ida e no regresso", "status": "done", "howTo": "Voltar pela passagem a carregar: porta âmbar, anéis tracejados e seta para dentro."}
+  {"id": "gate-direction-effect", "title": "Efeito da passagem diferente à ida e no regresso", "status": "done", "howTo": "Voltar pela passagem a carregar: porta âmbar, anéis tracejados e seta para dentro."},
+  {"id": "drive-whole-share", "title": "Partilhar um disco inteiro que não seja o do sistema", "status": "done", "howTo": "Em Pastas, escolher a raiz de uma partição de dados (D: no Windows) e depois a do sistema (C: ou /), que tem de ser recusada com explicação."},
+  {"id": "drive-auto-mount", "title": "Pen ligada num nó aparece no outro e sai ao retirá-la", "status": "done", "howTo": "Nas Permissões do nó, pôr as unidades em «Só ver»; ligar a pen, abri-la no outro, ejetá-la. Repetir nos dois sentidos entre Linux e Windows e com o celular."},
+  {"id": "drive-link-drop", "title": "Unidade de outro nó sai quando a ligação cai e volta com ela", "status": "done", "howTo": "Com uma pen montada, desligar o Bindnet do dono um minuto e voltar a ligar; o explorador não pode ficar preso."},
+  {"id": "agreement-permissions", "title": "Permissões do acordo item a item", "status": "done", "howTo": "Desligar «Receber ficheiros» deste nó e enviar-lhe um do outro lado: tem de ser recusado. Mudar no painel, no Linux e no Windows e ver o mesmo nos três."}
  ]
 }

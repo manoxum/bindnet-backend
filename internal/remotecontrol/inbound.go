@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/permissions"
 )
 
 // receive trata uma mensagem ja autenticada do outro no.
@@ -22,6 +23,9 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 	}
 	if m.Action == "request" && m.OldProof != "" && m.Proof == "" {
 		return given, refusal{http.StatusUpgradeRequired, "atualize este Bindnet (ou app) para entrar com a senha, ou peça sem senha"}
+	}
+	if m.Action == "request" && !permissions.Allowed(ctx, s.db, p.ID, p.Mobile, map[bool]string{false: permissions.ControlRequest, true: permissions.DisplayRequest}[s.kind == Display]) {
+		return given, refusal{http.StatusForbidden, "este nó não aceita pedidos destes seus: o dono desligou-os nas permissões"}
 	}
 	unlocked, byPIN := m.Action == "request" && m.Proof != "", false
 	if unlocked {
