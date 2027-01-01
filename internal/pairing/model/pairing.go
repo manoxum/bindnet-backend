@@ -66,8 +66,11 @@ type Pairing struct {
 	OfferAll bool `json:"offerAll"`
 	// OfferLocal: com OfferAll, da tambem os servicos locais que nao estao expostos a
 	// mais ninguem (exposicoes com origem "local"). So vale entre Bindnets.
-	OfferLocal   bool   `json:"offerLocal"`
-	MobileAccept string `json:"-"`
+	OfferLocal bool `json:"offerLocal"`
+	// LocalNames sao os servicos dele que aqui se abrem tambem como *.<dominio local>.
+	// Escolha so deste lado, que nunca se envia.
+	LocalNames   []string `json:"localNames"`
+	MobileAccept string   `json:"-"`
 	// OfferMesh: um celular vê o Mapa completo da malha (nós e ligações, sem
 	// ficheiros nem serviços). nil = segue OfferAll (quem já tinha "Tudo"
 	// continua a ver, sem precisar de tocar neste interruptor); só passa a um

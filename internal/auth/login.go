@@ -20,7 +20,12 @@ type credentials struct {
 // a entrada fica so com a senha.
 func UseSecondStep(mux *http.ServeMux, admin *Administrator, step *secondstep.Service, aud auditRecorder, notify func(title, message string)) {
 	step.Register(mux, secondstep.Host{
-		Session:  func(r *http.Request) (secondstep.Who, bool) { return owner(r, admin) },
+		Session: func(r *http.Request) (secondstep.Who, bool) {
+			if foreignOrder(r) {
+				return secondstep.Who{}, false
+			}
+			return owner(r, admin)
+		},
 		Password: admin.validPassword, Audit: aud, Notify: notify,
 		// Quem ja tinha sessao entrou so com a senha: fica de fora, menos quem ligou.
 		TurnedOn: func(w http.ResponseWriter, r *http.Request) error {

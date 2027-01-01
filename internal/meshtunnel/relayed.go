@@ -101,5 +101,8 @@ func (s *Service) complete(ctx context.Context, direct []tunnels.Tunnel, allowed
 	for i := range all {
 		all[i].Neighbours = refused
 	}
-	return all, err
+	if err != nil {
+		return all, err
+	}
+	return s.withLocalNames(ctx, all)
 }

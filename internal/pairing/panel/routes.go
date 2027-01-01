@@ -27,6 +27,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, e *engine.Eng
 	registerIDRoutes(mux, admin, e, record)
 	registerMeetingRoutes(mux, admin, e)
 	registerChannelRoutes(mux, admin, e, record)
+	registerLocalNamesRoutes(mux, admin, e, record)
 	registerEndRoutes(mux, admin, e, record)
 	e.RegisterPeerRoutes(mux)
 }

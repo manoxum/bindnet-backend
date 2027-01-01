@@ -10,6 +10,7 @@ import (
 	"bindnet/backend/internal/meshtunnel/tunnels"
 	"bindnet/backend/internal/meshtunnel/zones"
 	"bindnet/backend/internal/pairing"
+	"bindnet/backend/internal/platform/domain"
 )
 
 // Catalog junta tudo o que este computador resolve e o nginx de borda atende:
@@ -73,7 +74,8 @@ func (s *Service) resharedNames(ctx context.Context) ([]string, error) {
 	for _, p := range live {
 		for _, name := range p.PeerOfferReshare {
 			for _, tunnel := range tunnels {
-				if pairing.PeerReshares(p, name) && zones.Under(name, tunnel.Domain) {
+				// Um nome local daqui nunca se repassa: so os da malha.
+				if tunnel.Target == "" && !zones.Under(name, domain.Base()) && pairing.PeerReshares(p, name) && zones.Under(name, tunnel.Domain) {
 					names = append(names, name)
 					break
 				}

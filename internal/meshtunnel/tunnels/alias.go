@@ -1,0 +1,77 @@
+package tunnels
+
+import (
+	"slices"
+	"strings"
+
+	"bindnet/backend/internal/meshtunnel/zones"
+)
+
+// sensitive sao nomes que os sistemas procuram sozinhos ou que passariam pelo painel.
+var sensitive = []string{"admin", "autoconfig", "autodiscover", "isatap", "localhost", "wpad", "www"}
+
+// Aliases da aos servicos escolhidos de cada tunel o nome que teriam na zona local deste
+// computador (loja.ana.bnet.com -> loja.local.com). chosen sao os nomes que o dono escolheu,
+// por emparelhamento. Nunca sai um nome igual, acima ou abaixo de um que ja seja daqui
+// (taken), nem um escolhido em dois nos: na duvida o nome nao existe.
+func Aliases(all []Tunnel, base string, taken []string, chosen map[string][]string) []Tunnel {
+	var found []Tunnel
+	for _, tunnel := range all {
+		if base == "" || tunnel.Via != "" {
+			continue
+		}
+		for _, name := range tunnel.Names {
+			sub, inside := strings.CutSuffix(name, "."+tunnel.Domain)
+			if !inside || !slices.Contains(chosen[tunnel.Pairing], name) || slices.Contains(sensitive, sub) {
+				continue
+			}
+			alias := tunnel
+			alias.Domain, alias.Target, alias.Names, alias.Except = sub+"."+base, name, []string{sub + "." + base}, nil
+			if clashes(alias.Domain, taken) || disputed(sub, tunnel.Pairing, chosen) {
+				continue
+			}
+			found = append(found, alias)
+		}
+	}
+	// O nome mais especifico tem de ganhar, e o nginx escolhe a primeira regex que serve.
+	for i := range found {
+		for _, other := range found {
+			if Below(other.Domain, found[i].Domain) {
+				found[i].Except = append(found[i].Except, other.Domain)
+			}
+		}
+		slices.Sort(found[i].Except)
+	}
+	return found
+}
+
+// Below diz se name esta estritamente abaixo de zone.
+func Below(name, zone string) bool { return name != zone && zones.Under(name, zone) }
+
+func clashes(name string, taken []string) bool {
+	return slices.ContainsFunc(taken, func(other string) bool {
+		other = strings.TrimPrefix(strings.ToLower(other), "*.")
+		return zones.Under(name, other) || zones.Under(other, name)
+	})
+}
+
+// disputed: outro emparelhamento tem escolhido o mesmo nome, um de cima ou um de baixo. Nao
+// se sabe a zona de quem esta desligado, por isso compara-se o principio do nome.
+func disputed(sub, pairing string, chosen map[string][]string) bool {
+	for id, names := range chosen {
+		if id == pairing {
+			continue
+		}
+		for _, name := range names {
+			if strings.Contains("."+name, "."+sub+".") {
+				return true
+			}
+			for rest := sub; rest != ""; _, rest, _ = strings.Cut(rest, ".") {
+				if strings.HasPrefix(name, rest+".") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}

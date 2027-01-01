@@ -127,6 +127,10 @@ func RequireSession(admin *Administrator, next http.HandlerFunc) http.HandlerFun
 			http.Error(w, "nao autenticado", http.StatusUnauthorized)
 			return
 		}
+		if foreignOrder(r) {
+			http.Error(w, "pedido vindo de outro site", http.StatusForbidden)
+			return
+		}
 		next(w, r)
 	}
 }

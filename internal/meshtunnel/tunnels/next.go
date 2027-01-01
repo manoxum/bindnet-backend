@@ -33,7 +33,7 @@ func backendUpstream(id string) string {
 // location entrega o pedido ao backend. O caminho vai tal como foi pedido, sem ser
 // descodificado. Num tunel direto apaga-se quem e o dono: quem usa este computador
 // nao pode falar em nome de outro no.
-func location(id string, tunnel Tunnel) string {
+func location(id, host string, tunnel Tunnel) string {
 	owner := `""`
 	if tunnel.RelayTo != "" {
 		owner = tunnel.RelayTo
@@ -41,8 +41,8 @@ func location(id string, tunnel Tunnel) string {
 	return fmt.Sprintf(`    location / {
         proxy_pass http://%[1]s%[2]s/%[3]s$request_uri;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header %[4]s $host;
+        proxy_set_header Host %[11]s;
+        proxy_set_header %[4]s %[11]s;
         proxy_set_header %[5]s %[6]s;
         proxy_set_header %[7]s %[8]s;
         proxy_set_header %[9]s "";
@@ -57,5 +57,5 @@ func location(id string, tunnel Tunnel) string {
         proxy_buffering off;
         proxy_next_upstream off;
     }
-`, upstreamName(id), DirectPath, tunnel.Pairing, HeaderHost, pairing.HeaderEdge, tunnel.Token, pairing.HeaderRelayTo, owner, pairing.HeaderRelayFor, pairing.HeaderToken)
+`, upstreamName(id), DirectPath, tunnel.Pairing, HeaderHost, pairing.HeaderEdge, tunnel.Token, pairing.HeaderRelayTo, owner, pairing.HeaderRelayFor, pairing.HeaderToken, host)
 }

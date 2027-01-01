@@ -34,6 +34,8 @@ type Tunnel struct {
 	// RelayTo e o fingerprint do dono, que o par confere antes de repassar.
 	Via     string `json:"via,omitempty"`
 	RelayTo string `json:"-"`
+	// Target: Domain e um nome local deste computador para este servico do dono (ver Aliases).
+	Target string `json:"target,omitempty"`
 	// Except sao nomes abaixo de Domain servidos por outro tunel.
 	Except []string `json:"-"`
 	// Neighbours sao os vizinhos da rede que nao podem usar este tunel.

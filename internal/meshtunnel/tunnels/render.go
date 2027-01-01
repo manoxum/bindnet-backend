@@ -2,7 +2,6 @@ package tunnels
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"bindnet/backend/internal/meshtunnel/sites"
@@ -14,7 +13,7 @@ import (
 // outro no (ver next.go). Dominio, canais e gateway ja chegam validados.
 func Render(tunnel Tunnel) string {
 	id := strings.ReplaceAll(tunnel.Domain, ".", "_")
-	serverName := fmt.Sprintf("~^%s(?:[a-z0-9-]+\\.)*%s$", exceptPattern(tunnel.Except), regexp.QuoteMeta(tunnel.Domain))
+	pattern, host, rewrite := serverName(tunnel)
 	certificate, key := sites.CertificatePaths(CertificateName(tunnel))
 
 	var body strings.Builder
@@ -28,10 +27,11 @@ func Render(tunnel Tunnel) string {
 		} else {
 			body.WriteString("    listen 80;\n    listen [::]:80;\n")
 		}
-		fmt.Fprintf(&body, "    server_name %s;\n    client_max_body_size 128m;\n", serverName)
+		fmt.Fprintf(&body, "    server_name %s;\n    client_max_body_size 128m;\n", pattern)
+		body.WriteString(rewrite)
 		body.WriteString(tunnel.Neighbours.Rules())
 		body.WriteString("    set $tunnel_connection \"\";\n    if ($http_upgrade != \"\") { set $tunnel_connection upgrade; }\n")
-		body.WriteString(location(id, tunnel) + "}\n")
+		body.WriteString(location(id, host, tunnel) + "}\n")
 	}
 	return body.String()
 }
