@@ -63,6 +63,16 @@ func (c *Client) Slow() *Client {
 	}
 }
 
+// StatusError e a recusa do worker, para quem precisa de distinguir o motivo.
+type StatusError struct {
+	Status  int
+	Message string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("worker retornou %d: %s", e.Status, e.Message)
+}
+
 // call faz uma requisicao para a API interna do worker e decodifica a
 // resposta JSON em dest, se dest != nil.
 func (c *Client) Call(ctx context.Context, method, path string, body, dest any) error {
@@ -91,7 +101,7 @@ func (c *Client) Call(ctx context.Context, method, path string, body, dest any) 
 
 	if resp.StatusCode >= 300 {
 		message, _ := io.ReadAll(resp.Body)
-		return fmt.Errorf("worker retornou %d: %s", resp.StatusCode, message)
+		return &StatusError{Status: resp.StatusCode, Message: string(message)}
 	}
 	if dest != nil {
 		return json.NewDecoder(resp.Body).Decode(dest)

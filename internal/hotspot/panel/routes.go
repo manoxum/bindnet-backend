@@ -84,6 +84,7 @@ func RegisterRoutes(mux *http.ServeMux, worker *workerapi.Client, admin *auth.Ad
 		_ = json.NewEncoder(w).Encode(clients)
 	}))
 
+	devices.RegisterDisconnectRoute(mux, admin, db, worker, audit)
 	lifecycle.RegisterRoutes(mux, worker, admin, audit, db)
 	registerLogsRoutes(mux, worker, admin, audit, db)
 	lifecycle.RegisterUplinkRoute(mux, admin, audit, db)

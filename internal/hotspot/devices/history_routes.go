@@ -16,6 +16,7 @@ import (
 	"bindnet/backend/internal/hotspot/connected"
 	"bindnet/backend/internal/hotspot/credit/ledger"
 	"bindnet/backend/internal/hotspot/store/devicestore"
+	"bindnet/backend/internal/hotspot/store/profilestore"
 	"bindnet/backend/internal/hotspot/store/quotastore"
 	"bindnet/backend/internal/workerapi"
 )
@@ -31,6 +32,8 @@ type hotspotKnownDeviceResponse struct {
 	Connected   bool                    `json:"connected"`
 	Blocked     bool                    `json:"blocked"`
 	BlockReason devicestore.BlockReason `json:"blockReason,omitempty"`
+	ProfileID   string                  `json:"profileId,omitempty"`
+	ProfileName string                  `json:"profileName,omitempty"`
 }
 
 func RegisterHistoryRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sql.DB, worker *workerapi.Client) {
@@ -72,10 +75,21 @@ func RegisterHistoryRoutes(mux *http.ServeMux, admin *auth.Administrator, db *sq
 			return
 		}
 
+		// O perfil tambem conta para quem esta ausente.
+		profiles, err := profilestore.DeviceRefs(db)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+
 		response := make([]hotspotKnownDeviceResponse, 0, len(devices))
 		for _, device := range devices {
 			reason := devicestore.DeviceBlockReason(device.MACAddress, blocked, blockedByCredit, blockedByQuota)
-			response = append(response, knownDeviceResponse(device, online[device.MACAddress], reason))
+			known := knownDeviceResponse(device, online[device.MACAddress], reason)
+			if ref, found := profiles[device.MACAddress]; found {
+				known.ProfileID, known.ProfileName = ref.ID, ref.Name
+			}
+			response = append(response, known)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(response)
