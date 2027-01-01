@@ -9,6 +9,7 @@
   {"id": "gateway-tunnel", "title": "Túnel cifrado do app pelo gateway", "status": "doing", "howTo": "Guardado num ramo, por acabar."},
   {"id": "secrets-at-rest", "title": "Reforçar a proteção dos segredos guardados", "status": "todo", "howTo": "Por desenhar."},
   {"id": "security-review", "title": "Nova revisão de segurança do que foi junto", "status": "todo", "howTo": "Revisão dedicada."},
-  {"id": "branches-triage", "title": "Decidir o destino de cada ramo não juntado", "status": "todo", "howTo": "Analisar um a um com o utilizador."}
+  {"id": "branches-triage", "title": "Decidir o destino de cada ramo não juntado", "status": "todo", "howTo": "Analisar um a um com o utilizador."},
+  {"id": "uac-notice-on-view", "title": "Aviso de UAC ou bloqueio sobre a imagem projetada", "status": "installed", "howTo": "Projetar um Windows e abrir nele algo como administrador: o aviso aparece sobre a imagem e sai ao responder."}
  ]
 }
