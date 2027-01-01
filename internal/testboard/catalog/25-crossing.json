@@ -1,6 +1,7 @@
 {
 "area": "Travessias pela borda (matriz)",
 "items": [
+  {"id": "cross-through-neighbour", "title": "Ficheiro por um vizinho até ao monitor que mostra outro computador", "status": "doing", "howTo": "Com a grelha «este | vizinho | HDMI a projetar um nó»: arrastar um ficheiro pela borda, atravessar o vizinho sem largar e largar sobre a imagem do nó. Tem de aparecer nas Transferências dele, sem nada para aceitar."},
   {"id": "cross-ll-own", "title": "Linux para Linux: com o rato da origem, ir, voltar sem largar e reir", "status": "installed", "howTo": "Com o rato do computador que tem o ficheiro: atravessar, voltar sem soltar (deve ver «A voltar de»), atravessar de novo e largar."},
   {"id": "cross-ll-fetch", "title": "Linux para Linux: o destino vai buscar o ficheiro à origem", "status": "installed", "howTo": "Com o rato do destino, entrar na origem, apanhar um ficheiro, voltar à própria borda sem soltar e largar."},
   {"id": "cross-ll-fetch-back", "title": "Linux para Linux: o destino volta atrás sem largar e reatravessa", "status": "installed", "howTo": "Ir buscar um ficheiro, regressar à origem sem soltar, voltar a atravessar; anotar se aparece o efeito de regresso."},
