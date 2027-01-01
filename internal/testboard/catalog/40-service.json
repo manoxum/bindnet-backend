@@ -14,6 +14,7 @@
   {"id": "virtual-monitor-windows", "title": "Monitor extra virtual no Windows (controlador próprio)", "status": "doing", "howTo": "Ainda sem assinatura nem instalação pelo instalador."},
   {"id": "native-windows-look", "title": "Aspeto das janelas do programa: menos texto, mais ícones, «juntar»", "status": "todo", "howTo": "Comparar as janelas em Linux e Windows."},
   {"id": "wake-unlock-nodes", "title": "Acender e desbloquear computadores Linux, Windows e Mac", "status": "todo", "howTo": "Depois do telefone."},
-  {"id": "build-faster", "title": "Geração dos instaladores mais rápida", "status": "done", "howTo": "Comparar o tempo de gerar os instaladores."}
+  {"id": "build-faster", "title": "Geração dos instaladores mais rápida", "status": "done", "howTo": "Comparar o tempo de gerar os instaladores."},
+  {"id": "tray-stays-open", "title": "Menu do ícone que não se fecha sozinho", "status": "done", "howTo": "No Windows, abrir o menu do ícone e deixá-lo aberto mais de 30 s, também dentro de um submenu: não se fecha nem muda. Depois de fechar, mostra os pedidos e os computadores atuais."}
  ]
 }

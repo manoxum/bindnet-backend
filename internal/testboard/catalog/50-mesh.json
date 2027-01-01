@@ -19,6 +19,7 @@
   {"id": "windows-firewall-public", "title": "Controlo remoto em rede «Pública» do Windows continua fechado (decisão)", "status": "installed", "howTo": "Numa rede pública o Windows pergunta; só com «Permitir acesso» funciona."},
   {"id": "share-all-local-one-node", "title": "Partilhar todos os serviços locais só com um computador", "status": "done", "howTo": "No acordo, marcar «Também todos os meus serviços locais» e abrir um serviço no outro computador; um terceiro não o vê."},
   {"id": "mesh-local-names", "title": "Abrir os serviços de outro computador com o nome *.local.com", "status": "doing", "howTo": "No cartão de serviços do outro computador, com este Linux a partilhar todos os serviços locais, abrir kaxafirme.local.com no Windows Finanças sem escolher nada. Desligar «Abrir tudo também como *.local.com» e ver que deixa de abrir."},
-  {"id": "windows-one-loopback", "title": "Serviços de outro Bindnet abrem no navegador do Windows", "status": "doing", "howTo": "No Windows Finanças, sem registo DNS manual, abrir kaxafirme.xcosta.bnet.com no Edge."}
+  {"id": "windows-one-loopback", "title": "Serviços de outro Bindnet abrem no navegador do Windows", "status": "doing", "howTo": "No Windows Finanças, sem registo DNS manual, abrir kaxafirme.xcosta.bnet.com no Edge."},
+  {"id": "node-page-redesign", "title": "Novo desenho da página de um nó", "status": "doing", "howTo": "Escolher uma das três propostas em docs/propose/designer/2027-01-01-detalhe-do-no."}
  ]
 }

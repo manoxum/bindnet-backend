@@ -9,6 +9,7 @@
   {"id": "db-sqlite", "title": "Saída do PostgreSQL para SQLite (parada, desligada por omissão)", "status": "doing", "howTo": "Não ligar antes de a migração estar completa e medida."},
   {"id": "dns-lookup-faster", "title": "Consulta DNS mais rápida (adiado pelo utilizador)", "status": "todo", "howTo": "Medir o tempo de consulta antes e depois."},
   {"id": "macos-build", "title": "Instaladores para macOS (suspenso: não há Mac)", "status": "todo", "howTo": "Suspenso até haver um Mac."},
-  {"id": "newt-merge", "title": "Juntar os três processos newt num só", "status": "todo", "howTo": "Medir a memória antes e depois."}
+  {"id": "newt-merge", "title": "Juntar os três processos newt num só", "status": "todo", "howTo": "Medir a memória antes e depois."},
+  {"id": "nginx-logs-not-config", "title": "Registos do nginx fora da leitura dos sites", "status": "done", "howTo": "No Windows, abrir Ligados: o mapa aparece logo e a leitura do disco por minuto é pequena. access.log fica abaixo de 10 MB."}
  ]
 }
