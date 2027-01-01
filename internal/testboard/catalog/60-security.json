@@ -11,6 +11,7 @@
   {"id": "security-review", "title": "Nova revisão de segurança do que foi junto", "status": "todo", "howTo": "Revisão dedicada."},
   {"id": "branches-triage", "title": "Decidir o destino de cada ramo não juntado", "status": "todo", "howTo": "Analisar um a um com o utilizador."},
   {"id": "uac-notice-on-view", "title": "Aviso de UAC ou bloqueio sobre a imagem projetada", "status": "installed", "howTo": "Projetar um Windows e abrir nele algo como administrador: o aviso aparece sobre a imagem e sai ao responder."},
+  {"id": "uac-abort-on-view", "title": "Abortar um UAC a partir da projeção", "status": "done", "howTo": "Com este computador autorizado no Windows, projetar e abrir lá algo como administrador: a faixa ao cimo não tapa o pedido, «Abortar pedido» fecha-o e nunca o aprova. Sem autorização, o botão não fecha nada e a faixa di-lo. Com o ecrã bloqueado, o botão não aparece."},
   {"id": "mouse-during-uac", "title": "Rato durante um UAC no Windows", "status": "installed", "howTo": "Com um UAC aberto no Windows e sem acesso ao UAC, empurrar o rato contra a borda: não entra nem anda aos saltos, e entra logo que o UAC acabe. Na projeção, no fim, o rato não salta para o canto. Com o acesso ligado, move-se à velocidade normal."}
  ]
 }
