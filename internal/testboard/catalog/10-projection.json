@@ -20,6 +20,7 @@
   {"id": "weak-link-warning", "title": "Avisar quando a ligação está fraca ou o hotspot partilha o rádio", "status": "todo", "howTo": "Por desenhar."},
   {"id": "viewer-native-windows", "title": "Visor nativo no Windows e menos consumo do visor", "status": "todo", "howTo": "Medir processador e memória do visor a 60 imagens por segundo."},
   {"id": "projection-stays-on-monitor", "title": "A projeção fica no seu monitor ao mudar a ordem na grelha", "status": "installed", "howTo": "Com um computador projetado no HDMI, trocar a ordem na grelha várias vezes: a imagem fica no HDMI."},
-  {"id": "projection-above-overview", "title": "A tecla Super não mexe no monitor que projeta", "status": "installed", "howTo": "Terminar e voltar a iniciar a sessão do GNOME, projetar um computador no HDMI e carregar em Super no Linux: a vista geral abre só no ecrã principal e o HDMI continua a mostrar a projeção, a andar."}
+  {"id": "projection-above-overview", "title": "A tecla Super não mexe no monitor que projeta", "status": "installed", "howTo": "Terminar e voltar a iniciar a sessão do GNOME, projetar um computador no HDMI e carregar em Super no Linux: a vista geral abre só no ecrã principal e o HDMI continua a mostrar a projeção, a andar."},
+  {"id": "windows-capture-memory", "title": "A projeção de um Windows não enche a placa gráfica", "status": "doing", "howTo": "Projetar um Windows durante uma hora ou mais, com a rede a variar. No Gestor de Tarefas do Windows, a memória da GPU do bindnet-remote não sobe sempre, e a imagem nunca fica preta."}
  ]
 }
