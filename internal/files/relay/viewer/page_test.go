@@ -13,7 +13,7 @@ func TestViewerPageRenders(t *testing.T) {
 	rec := httptest.NewRecorder()
 	ServePage(rec, &hub.Share{Name: "fotos", Kind: "folder", Items: 1, SizeBytes: 10, Entries: []hub.Entry{{Path: "fotos/<img>.png", Size: 10}}})
 	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, `id="view"`) || strings.Contains(body, "<img>.png") {
+	if rec.Code != 200 || !strings.Contains(body, `id="page"`) || strings.Contains(body, "<img>.png") {
 		t.Fatalf("pagina invalida (%d); o nome tem de vir escapado", rec.Code)
 	}
 }
@@ -26,11 +26,11 @@ func TestPreviewKind(t *testing.T) {
 	}
 }
 
-// O ecra cheio (.lb) usa display:flex e anulava o atributo hidden: a pagina do
-// link ficava coberta por uma camada desfocada e nao listava nada.
-func TestViewerCSSKeepsHiddenElementsHidden(t *testing.T) {
-	if !strings.Contains(string(viewerCSS), "[hidden]{display:none!important}") {
-		t.Fatal("o CSS da pagina do link tem de esconder os elementos com o atributo hidden")
+func TestGroup(t *testing.T) {
+	for name, want := range map[string]string{"a.png": "image", "x.EXE": "app", "b.zip": "zip", "c.docx": "office", "d.csv": "text", "e.heic": "rawimage", "semext": ""} {
+		if got := pages.Group(name); got != want {
+			t.Errorf("Group(%q) = %q, want %q", name, got, want)
+		}
 	}
 }
 
@@ -38,7 +38,7 @@ func TestViewerCSSKeepsHiddenElementsHidden(t *testing.T) {
 func TestSingleFileHasItsOwnPage(t *testing.T) {
 	rec := httptest.NewRecorder()
 	ServePage(rec, &hub.Share{Name: "foto.png", Kind: "file", Items: 1, SizeBytes: 10, Entries: []hub.Entry{{Path: "foto.png", Size: 10}}})
-	if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, `"live":true,"online":false`) || strings.Contains(body, `id="view"`) {
+	if body := rec.Body.String(); rec.Code != 200 || !strings.Contains(body, `"live":true,"online":false`) || strings.Contains(body, `id="page"`) {
 		t.Fatal(rec.Code)
 	}
 }

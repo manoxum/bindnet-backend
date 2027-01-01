@@ -5,6 +5,9 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"path"
+	"slices"
+	"strings"
 
 	"bindnet/backend/internal/files/naming"
 	"bindnet/backend/internal/files/relay/hub"
@@ -12,10 +15,51 @@ import (
 	"bindnet/backend/internal/platform/requestip"
 )
 
-func serveRelayZip(w http.ResponseWriter, r *http.Request, svc *Service, share hub.Share) {
+// maxPicked chega para escolher um a um todos os ficheiros de uma partilha.
+const maxPicked = 8 << 20
+
+// servePicked leva num .zip so os ficheiros (p) e as pastas (d) escolhidos na pagina.
+func servePicked(w http.ResponseWriter, r *http.Request, svc *Service, share hub.Share, found bool) {
+	if !found || share.Kind != "folder" {
+		http.NotFound(w, r)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxPicked)
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "escolha invalida", http.StatusBadRequest)
+		return
+	}
+	files, folders := map[string]bool{}, r.PostForm["d"]
+	for _, p := range r.PostForm["p"] {
+		files[p] = true
+	}
+	if len(folders) > 1000 {
+		http.Error(w, "escolha invalida", http.StatusBadRequest)
+		return
+	}
+	picked := share
+	picked.Entries, picked.SizeBytes = nil, 0
+	for _, e := range share.Entries {
+		if files[e.Path] || slices.ContainsFunc(folders, func(d string) bool { return d != "" && strings.HasPrefix(e.Path, d+"/") }) {
+			picked.Entries = append(picked.Entries, e)
+			picked.SizeBytes += e.Size
+		}
+	}
+	if picked.Items = len(picked.Entries); picked.Items == 0 {
+		http.Error(w, "nada do que escolheu esta na pasta; atualize a pagina", http.StatusNotFound)
+		return
+	}
+	name := share.Name
+	if len(folders) == 1 && len(files) == 0 {
+		name = path.Base(folders[0])
+	}
+	serveRelayZip(w, r, svc, picked, name)
+}
+
+func serveRelayZip(w http.ResponseWriter, r *http.Request, svc *Service, share hub.Share, name string) {
 	h := w.Header()
 	h.Set("Content-Type", "application/zip")
-	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": share.Name + ".zip"}))
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": naming.Visible(naming.CleanName(name)) + ".zip"}))
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Accel-Buffering", "no")
 	if r.Method == http.MethodHead {
@@ -32,7 +76,7 @@ func serveRelayZip(w http.ResponseWriter, r *http.Request, svc *Service, share h
 	var written int64
 	var failure error
 	for _, e := range share.Entries {
-		fw, err := zw.CreateHeader(&zip.FileHeader{Name: e.Path, Method: zip.Store, Modified: share.CreatedAt})
+		fw, err := zw.CreateHeader(&zip.FileHeader{Name: naming.Shown(e.Path), Method: zip.Store, Modified: share.CreatedAt})
 		if err != nil {
 			failure = err
 			break

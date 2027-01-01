@@ -17,6 +17,9 @@ func registerFileLinks(mux *http.ServeMux, svc *storage.Service) {
 	// (so o que foi marcado como publico, ver public_toggle.go).
 	mux.HandleFunc("GET /api/files/s/{token}", fileLink(svc, false))
 	mux.HandleFunc("GET /api/files/pub/s/{token}", fileLink(svc, true))
+	// So para escrever a senha (?unlock=1).
+	mux.HandleFunc("POST /api/files/s/{token}", fileLink(svc, false))
+	mux.HandleFunc("POST /api/files/pub/s/{token}", fileLink(svc, true))
 }
 
 // fileLink serve o link de um ficheiro: pagina para o browser, ficheiro para o resto.
@@ -27,23 +30,29 @@ func fileLink(svc *storage.Service, public bool) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		load := func(ctx context.Context) (storage.File, error) {
-			f, err := storage.FileByToken(ctx, svc.DB, token)
-			if err == nil && public && !f.PublicLink {
-				err = sql.ErrNoRows
-			}
-			return f, err
+		// Uma so consulta: o ficheiro que se serve e aquele a que se aplicou a senha e o prazo.
+		file, err := storage.FileByToken(r.Context(), svc.DB, token)
+		if err == nil && public && !file.PublicLink {
+			err = sql.ErrNoRows
 		}
-		if pages.WantsHTML(r) {
-			f, err := load(r.Context())
-			if err != nil {
-				serveFilePage(w, nil)
-				return
-			}
-			serveFilePage(w, &f)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			log.Printf("[backend] ficheiros: link: %v", err)
+			http.Error(w, "de momento nao se consegue abrir este link", http.StatusServiceUnavailable)
 			return
 		}
-		serveFile(w, r, svc, load)
+		if err == nil && !svc.Links.Enter(w, r, token) {
+			return
+		}
+		switch {
+		case r.Method == http.MethodPost:
+			http.Error(w, "este link so descarrega", http.StatusMethodNotAllowed)
+		case pages.WantsHTML(r) && err != nil:
+			serveFilePage(w, nil)
+		case pages.WantsHTML(r):
+			serveFilePage(w, &file)
+		default:
+			serveFile(w, r, svc, func(context.Context) (storage.File, error) { return file, err })
+		}
 	}
 }
 
@@ -57,7 +66,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, svc *storage.Service, loa
 		body, failed := svc.Blobs.Open(storage.Bucket, file.ObjectKey)
 		if failed == nil {
 			defer body.Close()
-			svc.KeepSent(r.Context(), file)
+			svc.KeepSeen(r.Context(), file)
 			serveView(w, r, file, body)
 			return
 		}

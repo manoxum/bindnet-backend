@@ -1,6 +1,8 @@
 {
  "area": "Ficheiros, área de transferência e janelas",
  "items": [
+  {"id": "public-folder-page", "title": "Link público de uma pasta: Início, Galeria e Lista", "status": "done", "howTo": "Abrir o link num telefone e num computador. Trocar as três vistas, abrir uma imagem e um vídeo, usar o «voltar» do telefone, procurar, escolher dois ficheiros e descarregá-los num .zip."},
+  {"id": "public-link-password", "title": "Senha e prazo num link público", "status": "done", "howTo": "No painel, pôr senha num link e abri-lo noutro aparelho: pede a senha sem dizer o nome da partilha. Errar, acertar, e depois mudar a senha: volta a pedir. Pôr 1 hora de prazo e confirmar que deixa de abrir."},
   {"id": "public-file-page", "title": "Link público de um ficheiro: ver e descarregar na página nova", "status": "done", "howTo": "Abrir num telefone e num computador os links de uma fotografia, um vídeo, um PDF, um texto e um programa. Ver cada um, saltar a meio do vídeo e descarregar pelo orbe. Desligar quem partilha: a página avisa e volta sozinha."},
   {"id": "clipboard-text", "title": "Copiar e colar texto entre todos os nós, em cadeia", "status": "installed", "howTo": "Copiar num computador e colar noutro, e desse num terceiro.", "seed": [{"result": "works", "at": "2026-12-31T12:00:00Z"}]},
   {"id": "clipboard-every-copy", "title": "Cada cópia chega logo a todos os outros computadores, sem passar o rato", "status": "done", "howTo": "Em cada computador copiar um texto, uma captura de ecrã e um ficheiro pequeno, sem mexer o rato para os outros, e colar nos outros dois. Uma senha copiada de um gestor de senhas não deve chegar."},

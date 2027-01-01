@@ -7,9 +7,11 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"sync"
 	"time"
 
 	"bindnet/backend/internal/blobstore"
+	"bindnet/backend/internal/files/linkrules"
 	"bindnet/backend/internal/files/naming"
 )
 
@@ -27,12 +29,16 @@ type Service struct {
 	Blobs *blobstore.Store
 	// notifier: centro de notificacoes do painel (opcional).
 	notifier Notifier
+	// Links: senha e prazo dos links publicos (nil nos testes: nenhum link os tem).
+	Links *linkrules.Rules
 	// keeper guarda a copia temporaria do que passa (opcional, ver internal/tracecopies).
 	keeper Keeper
+	// kept: quando se guardou por ultimo a copia de cada ficheiro visto (ver KeepSeen).
+	kept sync.Map
 }
 
 func NewService(db *sql.DB, blobs *blobstore.Store) *Service {
-	return &Service{DB: db, Blobs: blobs}
+	return &Service{DB: db, Blobs: blobs, Links: linkrules.New(db)}
 }
 
 // Store grava o corpo em disco, em fluxo, e os metadados no Postgres.
@@ -73,8 +79,10 @@ func (s *Service) Delete(ctx context.Context, f File) error {
 	if err := s.Blobs.Delete(Bucket, f.ObjectKey); err != nil {
 		return err
 	}
-	_, err := s.DB.ExecContext(ctx, `DELETE FROM shared_files WHERE id = $1`, f.ID)
-	return err
+	if _, err := s.DB.ExecContext(ctx, `DELETE FROM shared_files WHERE id = $1`, f.ID); err != nil {
+		return err
+	}
+	return s.Links.Forget(ctx, f.ShareToken)
 }
 
 // Notifier regista um evento no centro de notificacoes do painel.

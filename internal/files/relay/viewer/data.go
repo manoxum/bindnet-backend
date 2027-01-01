@@ -10,17 +10,30 @@ import (
 	"bindnet/backend/internal/files/relay/hub"
 )
 
+type viewerFile struct {
+	Path  string `json:"p"`
+	Bytes int64  `json:"n"`
+	Kind  string `json:"t"`
+}
+
+type viewerData struct {
+	Name      string       `json:"name"`
+	Downloads int          `json:"downloads"`
+	Online    bool         `json:"online"`
+	Files     []viewerFile `json:"files"`
+	// Chips e a linha por baixo do nome na pagina de um so ficheiro.
+	Chips []string `json:"chips"`
+	Rev   int64    `json:"rev"`
+}
+
 // dataOf junta o que a pagina do link mostra: no HTML e em cada atualizacao.
 func dataOf(s *hub.Share) viewerData {
-	d := viewerData{Name: s.Name, Folder: s.Kind == "folder", Items: s.Items, Size: naming.HumanSize(s.SizeBytes), Downloads: s.Downloads, Online: s.Online, Rev: s.Rev, Files: []viewerFile{}}
-	for i, e := range s.Entries {
-		d.Files = append(d.Files, viewerFile{I: i, Path: e.Path, Size: naming.HumanSize(e.Size), Bytes: e.Size, Kind: pages.PreviewKind(e.Path)})
+	d := viewerData{Name: naming.Visible(s.Name), Downloads: s.Downloads, Online: s.Online, Rev: s.Rev, Files: []viewerFile{}}
+	for _, e := range s.Entries {
+		d.Files = append(d.Files, viewerFile{Path: e.Path, Bytes: e.Size, Kind: pages.Group(e.Path)})
 	}
-	first := plural(s.Items, "ficheiro")
-	if !d.Folder {
-		_, first = pages.IconFor(s.Name)
-	}
-	d.Chips = []string{first, d.Size}
+	_, kind := pages.IconFor(s.Name)
+	d.Chips = []string{kind, naming.HumanSize(s.SizeBytes)}
 	if s.Downloads > 0 {
 		d.Chips = append(d.Chips, plural(s.Downloads, "descarga"))
 	}

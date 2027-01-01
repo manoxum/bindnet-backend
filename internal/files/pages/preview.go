@@ -39,6 +39,27 @@ func PreviewKind(name string) string {
 	return ""
 }
 
+// Group junta o que se ve (PreviewKind) ao que so se descarrega: office, zip, app ou "".
+func Group(name string) string {
+	if kind := PreviewKind(name); kind != "" {
+		return kind
+	}
+	switch _, kind := IconFor(name); kind {
+	case "Aplicação":
+		return "app"
+	case "Arquivo":
+		return "zip"
+	case "Documento", "Folha de cálculo":
+		return "office"
+	case "Imagem", "Vídeo", "Áudio": // tipos que o browser nao mostra, como .heic e .mkv
+		return map[string]string{"Imagem": "rawimage", "Vídeo": "rawvideo", "Áudio": "rawaudio"}[kind]
+	}
+	if strings.EqualFold(filepath.Ext(name), ".pptx") || strings.EqualFold(filepath.Ext(name), ".ppt") {
+		return "office"
+	}
+	return ""
+}
+
 func ViewContentType(name, kind string) string {
 	ext := strings.ToLower(filepath.Ext(name))
 	switch kind {

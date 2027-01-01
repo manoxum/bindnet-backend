@@ -1,6 +1,10 @@
+// Package viewer e a pagina do link de uma pasta: Inicio, Galeria e Lista com a
+// mesma doca. Um so ficheiro tem a pagina de pages/single.
+// Desenho: docs/propose/designer/explorador-publico, proposta D.
 package viewer
 
 import (
+	_ "embed"
 	"encoding/json"
 	"html/template"
 	"net/http"
@@ -9,50 +13,34 @@ import (
 	"bindnet/backend/internal/files/relay/hub"
 )
 
-type viewerFile struct {
-	I    int    `json:"i"`
-	Path string `json:"p"`
-	Size string `json:"s"`
-	// Bytes: tamanho exato, para a pre-visualizacao de texto saber se cortou.
-	Bytes int64  `json:"n"`
-	Kind  string `json:"t"`
+var (
+	//go:embed assets/page.html
+	html string
+	//go:embed assets/folder.css
+	css string
+	//go:embed assets/data.js
+	dataScript string
+	//go:embed assets/pictures.js
+	picturesScript string
+	//go:embed assets/parts.js
+	partsScript string
+	//go:embed assets/modes.js
+	modesScript string
+	//go:embed assets/acts.js
+	actsScript string
+	//go:embed assets/live.js
+	liveScript string
+)
+
+var page = template.Must(template.New("folder").Parse(html))
+
+type view struct {
+	Title        string
+	CSS          template.CSS
+	Data, Script template.JS
 }
 
-type viewerData struct {
-	Name      string       `json:"name"`
-	Folder    bool         `json:"folder"`
-	Items     int          `json:"items"`
-	Size      string       `json:"size"`
-	Downloads int          `json:"downloads"`
-	Online    bool         `json:"online"`
-	Files     []viewerFile `json:"files"`
-	Chips     []string     `json:"chips"`
-	Rev       int64        `json:"rev"`
-}
-
-var viewerPage = template.Must(template.New("viewer").Parse(`<!doctype html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>{{.Title}}</title><style>{{.CSS}}</style></head>
-<body class="vw"><div class="blob b1"></div><div class="blob b2"></div>
-<main class="wide"><header class="vh"><div class="vicon">{{.Icon}}</div><div class="vt"><h1>{{.Name}}</h1><div class="chips">{{range .Chips}}<span class="chip">{{.}}</span>{{end}}</div></div>
-<a class="btn sm" href="?download=1">{{.Action}}</a></header>
-<div class="banner" id="banner" hidden>📡 O dispositivo que partilha está offline. Os ficheiros voltam a abrir quando ele voltar.</div>
-<div class="tb" id="tb"><input id="q" type="search" placeholder="Procurar ficheiros…" aria-label="Procurar ficheiros">
-<div class="seg" id="modes" role="group" aria-label="Modo de exploração"><button type="button" data-m="tree" title="Árvore">🌲 Árvore</button><button type="button" data-m="list" title="Lista">☰ Lista</button><button type="button" data-m="grid" title="Grelha com miniaturas">▦ Grelha</button></div>
-<select id="sort" aria-label="Ordenar"><option value="name">Nome</option><option value="size">Tamanho</option><option value="type">Tipo</option></select></div>
-<div class="view" id="view"></div>
-<p class="foot">Partilhado com Bindnet</p></main>
-<div class="lb" id="lb" hidden role="dialog" aria-modal="true"></div>
-<script>window.__D={{.Data}};{{.Script}}</script></body></html>`))
-
-type viewerPageData struct {
-	Title, Name, Icon, Action string
-	CSS                       template.CSS
-	Chips                     []string
-	Data                      template.JS
-	Script                    template.JS
-}
-
-// ServePage mostra a pagina de descarga e pre-visualizacao de uma partilha (ou «indisponivel»).
+// ServePage mostra a pagina de uma partilha (ou «ja nao funciona»).
 func ServePage(w http.ResponseWriter, s *hub.Share) {
 	if s == nil {
 		single.ServeGone(w)
@@ -64,9 +52,7 @@ func ServePage(w http.ResponseWriter, s *hub.Share) {
 	}
 	d := dataOf(s)
 	raw, _ := json.Marshal(d) // escapa < > & : seguro dentro de <script>
-	page := viewerPageData{Title: s.Name, Name: s.Name, Icon: "📁", Action: "⬇ Descarregar tudo (.zip)", CSS: viewerCSS, Data: template.JS(raw), Script: viewerScript, Chips: d.Chips}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; media-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'")
-	_ = viewerPage.Execute(w, page)
+	single.Headers(w.Header())
+	_ = page.Execute(w, view{Title: d.Name, CSS: single.Look() + template.CSS(css), Data: template.JS(raw),
+		Script: single.Sight() + template.JS(dataScript+picturesScript+partsScript+modesScript+actsScript+liveScript)})
 }

@@ -21,9 +21,12 @@ type File struct {
 	// PeerVisible: os Bindnets emparelhados ativos veem e podem copiar este ficheiro.
 	PeerVisible bool `json:"peerVisible"`
 	// PublicLink: disponivel pelo link do gateway (Pangolin); PublicURL so existe com o gateway configurado.
-	PublicLink bool      `json:"publicLink"`
-	PublicURL  string    `json:"publicUrl,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
+	PublicLink bool   `json:"publicLink"`
+	PublicURL  string `json:"publicUrl,omitempty"`
+	// Locked e ExpiresAt: o link pede senha, e ate quando serve.
+	Locked    bool       `json:"locked"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
 	// objectKey: chave no disco, nunca sai em JSON.
 	ObjectKey string `json:"-"`
 }

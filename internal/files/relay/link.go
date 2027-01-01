@@ -26,6 +26,13 @@ func relayLink(svc *Service, public bool) http.HandlerFunc {
 				found = false
 			}
 		}
+		if found && !svc.Links.Enter(w, r, token) {
+			return
+		}
+		if r.Method == http.MethodPost {
+			servePicked(w, r, svc, share, found)
+			return
+		}
 		// Alguem esta a ver: pedir a aba dona que volte a percorrer a pasta.
 		if found {
 			svc.relay.Watch(share.ID)
@@ -35,7 +42,7 @@ func relayLink(svc *Service, public bool) http.HandlerFunc {
 		if r.URL.Query().Get("status") != "" {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
-			_, _ = fmt.Fprintf(w, `{"found":%t,"online":%t,"rev":%d}`, found, found && svc.relay.Online(share.ID), share.Rev)
+			_, _ = fmt.Fprintf(w, `{"found":%t,"online":%t,"rev":%d,"locked":false}`, found, found && svc.relay.Online(share.ID), share.Rev)
 			return
 		}
 		// ?list=1: a lista atual, para a pagina se atualizar sem recarregar.
@@ -65,7 +72,7 @@ func relayLink(svc *Service, public bool) http.HandlerFunc {
 			}
 			serveRelayEntry(w, r, svc, share, idx, share.Entries[idx].Path)
 		case share.Kind == "folder":
-			serveRelayZip(w, r, svc, share)
+			serveRelayZip(w, r, svc, share, share.Name)
 		default:
 			serveRelayEntry(w, r, svc, share, 0, share.Name)
 		}

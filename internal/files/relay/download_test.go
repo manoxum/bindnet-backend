@@ -6,6 +6,9 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -87,5 +90,50 @@ func TestRelayDownloadKeepsOriginalNameAndType(t *testing.T) {
 		if err != nil || params["filename"] != want || !strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment") {
 			t.Errorf("%s: Content-Disposition = %q, queria o nome %q", query, resp.Header.Get("Content-Disposition"), want)
 		}
+	}
+}
+
+// So os escolhidos vao no .zip; o que nao esta na pasta nao se inventa.
+func TestPickedFilesGoInAZip(t *testing.T) {
+	svc := newTestService()
+	share, err := svc.relay.Register("client-ffff", "fotos", "folder", []hub.Entry{{Path: "fotos/a.txt", Size: 1}, {Path: "fotos/sub/b.txt", Size: 1}, {Path: "fotos/subir.txt", Size: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner(t, svc, "client-ffff", map[int][]byte{0: []byte("a"), 1: []byte("b"), 2: []byte("c")})
+	h := relayLink(svc, false)
+	pick := func(form url.Values) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
+		r.SetPathValue("token", share.Token)
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Header.Set("Accept", "text/html")
+		rec := httptest.NewRecorder()
+		h(rec, r)
+		return rec
+	}
+	for _, c := range []struct {
+		form url.Values
+		name string
+		want []string
+	}{
+		{url.Values{"d": {"fotos/sub"}}, "sub.zip", []string{"fotos/sub/b.txt"}},
+		{url.Values{"p": {"fotos/a.txt", "fotos/subir.txt", "/etc/passwd"}}, "fotos.zip", []string{"fotos/a.txt", "fotos/subir.txt"}},
+	} {
+		rec := pick(c.form)
+		zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+		if err != nil {
+			t.Fatal(rec.Code, err)
+		}
+		var got []string
+		for _, f := range zr.File {
+			got = append(got, f.Name)
+		}
+		_, params, _ := mime.ParseMediaType(rec.Header().Get("Content-Disposition"))
+		if !slices.Equal(got, c.want) || params["filename"] != c.name {
+			t.Errorf("%v: %v em %q", c.form, got, params["filename"])
+		}
+	}
+	if rec := pick(url.Values{"p": {"../../etc/passwd"}}); rec.Code != 404 {
+		t.Error("fora da pasta", rec.Code)
 	}
 }

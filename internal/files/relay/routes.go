@@ -24,13 +24,23 @@ func RegisterRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http.Hand
 	// Pelo gateway (Pangolin) so serve o que foi marcado como publico.
 	mux.HandleFunc("GET /api/files/pub/r/{token}", relayLink(svc, true))
 	mux.HandleFunc("GET /api/files/pub/r/{token}/{name...}", relayLink(svc, true))
+	// Escrever a senha (?unlock=1) e levar so alguns de uma pasta, num .zip.
+	mux.HandleFunc("POST /api/files/r/{token}", relayLink(svc, false))
+	mux.HandleFunc("POST /api/files/pub/r/{token}", relayLink(svc, true))
 }
 
 // registerShareRoutes: criar, listar, publicar e retirar partilhas (painel).
 func registerShareRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http.HandlerFunc, svc *Service, aud *audit.Client, admin *auth.Administrator) {
 	mux.HandleFunc("GET /api/files/relay/shares", session(func(w http.ResponseWriter, r *http.Request) {
 		list := svc.relay.List()
+		rules, err := svc.Links.All(r.Context())
+		if err != nil {
+			reply.JSON(w, nil, err)
+			return
+		}
 		for i := range list {
+			rule := rules[list[i].Token]
+			list[i].Locked, list[i].ExpiresAt = rule.Locked(), rule.Expires
 			list[i].PublicURL = svc.PublicURL(r.Context(), "r/"+list[i].Token, list[i].PublicLink)
 		}
 		reply.JSON(w, list, nil)
@@ -119,6 +129,7 @@ func registerShareRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http
 				return
 			}
 		}
+		// A regra do link fica: um aparelho que ainda guarde esta partilha podia repo-la, e voltava sem senha.
 		if !svc.relay.Remove(r.PathValue("id")) {
 			http.NotFound(w, r)
 			return

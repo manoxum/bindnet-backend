@@ -16,7 +16,13 @@ import (
 func RegisterRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http.HandlerFunc, admin *auth.Administrator, svc *storage.Service, aud *audit.Client) {
 	mux.HandleFunc("GET /api/files", session(func(w http.ResponseWriter, r *http.Request) {
 		files, err := storage.ListFiles(r.Context(), svc.DB, "", false)
+		rules, failed := svc.Links.All(r.Context())
+		if err == nil {
+			err = failed
+		}
 		for i := range files {
+			rule := rules[files[i].ShareToken]
+			files[i].Locked, files[i].ExpiresAt = rule.Locked(), rule.Expires
 			files[i].PublicURL = svc.PublicURL(r.Context(), "s/"+files[i].ShareToken, files[i].PublicLink)
 		}
 		reply.JSON(w, files, err)
@@ -35,7 +41,10 @@ func RegisterRoutes(mux *http.ServeMux, session func(http.HandlerFunc) http.Hand
 		})
 	}))
 	mux.HandleFunc("POST /api/files/item/{id}/rotate", session(func(w http.ResponseWriter, r *http.Request) {
-		_, err := svc.DB.ExecContext(r.Context(), `UPDATE shared_files SET share_token = $2 WHERE id::text = $1`, r.PathValue("id"), naming.NewToken())
+		// A senha e o prazo passam para o link novo, na mesma ordem a base.
+		_, err := svc.DB.ExecContext(r.Context(), `WITH old AS (SELECT share_token FROM shared_files WHERE id::text = $1),
+			moved AS (UPDATE file_link_rules SET token = $2 WHERE token = (SELECT share_token FROM old))
+			UPDATE shared_files SET share_token = $2 WHERE id::text = $1`, r.PathValue("id"), naming.NewToken())
 		reply.JSON(w, map[string]string{"id": r.PathValue("id")}, err)
 	}))
 	mux.HandleFunc("DELETE /api/files/item/{id}", session(func(w http.ResponseWriter, r *http.Request) {

@@ -19,6 +19,8 @@ import (
 	"bindnet/backend/internal/files/boxes"
 	"bindnet/backend/internal/files/hostdir"
 	"bindnet/backend/internal/files/library"
+	"bindnet/backend/internal/files/linkrules"
+	"bindnet/backend/internal/files/naming"
 	"bindnet/backend/internal/files/peers"
 	"bindnet/backend/internal/files/relay"
 	"bindnet/backend/internal/files/relay/hostshare"
@@ -76,6 +78,7 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, svc *Service,
 	library.RegisterRoutes(mux, session, admin, svc.store, aud)
 	boxes.RegisterRoutes(mux, session, svc.boxes)
 	relay.RegisterRoutes(mux, session, svc.relay, aud, admin)
+	linkrules.RegisterRoutes(mux, session, svc.store.Links, svc.hasLink, aud, admin)
 	storage.RegisterHistoryRoutes(mux, session, svc.store)
 	if svc.host != nil {
 		gateway := func(r *http.Request) bool { return svc.store.GatewayURL(r.Context()) != "" }
@@ -84,6 +87,15 @@ func RegisterRoutes(mux *http.ServeMux, admin *auth.Administrator, svc *Service,
 			aud.Record(r.Context(), "file_host_shared", username, details)
 		})
 	}
+}
+
+// hasLink diz se o token e de um ficheiro guardado ou de uma partilha em curso.
+func (s *Service) hasLink(r *http.Request, token string) bool {
+	if _, ok := s.relay.Hub().ByToken(token); ok {
+		return true
+	}
+	_, err := storage.FileByToken(r.Context(), s.db, token)
+	return naming.TokenPattern.MatchString(token) && err == nil
 }
 
 // NewPeers liga a troca de ficheiros aos emparelhamentos.

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><meta name="color-scheme" content="dark light">
+<title>{{.Title}}</title><style>{{.CSS}}</style></head>
+<body>
+<main id="page"></main>
+<div class="toasts" id="toasts"></div>
+<template id="logo"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><defs><mask id="a" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><rect width="120" height="120" fill="#fff"/><path d="M56.41 68.43A54 54 0 0 1 43.24 6.16" stroke="#000" stroke-width="19" fill="none"/></mask><mask id="b" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="120"><rect width="120" height="120" fill="#fff"/><path d="M63.59 51.57A54 54 0 0 1 76.76 113.84" stroke="#000" stroke-width="19" fill="none"/></mask></defs><rect width="120" height="120" rx="26" fill="#F4F8F5"/><g fill="none" stroke-width="12" stroke-linecap="round"><g mask="url(#a)"><path d="M22 38.73A54 54 0 0 1 66.09 53.91A54 54 0 0 1 81.27 98" stroke="#0B2B24"/></g><g mask="url(#b)"><path d="M98 81.27A54 54 0 0 1 53.91 66.09A54 54 0 0 1 38.73 22" stroke="#1E8A64"/></g></g><circle cx="28.48" cy="91.52" r="11" fill="#B8F24A"/><circle cx="91.52" cy="28.48" r="11" fill="#0B2B24"/></svg></template>
+<iframe name="save" title="Descarga" hidden></iframe>
+<form id="pick" method="post" target="save" hidden></form>
+<script>'use strict';
+let SHARE = {{.Data}};
+{{.Script}}</script>
+</body></html>

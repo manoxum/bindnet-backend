@@ -54,10 +54,13 @@ type Share struct {
 	Online    bool   `json:"online"`
 	// PublicLink: tambem disponivel pelo link do gateway da malha (Pangolin);
 	// PublicURL so existe com o gateway configurado.
-	PublicLink bool      `json:"publicLink"`
-	PublicURL  string    `json:"publicUrl,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
-	Entries    []Entry   `json:"-"`
+	PublicLink bool   `json:"publicLink"`
+	PublicURL  string `json:"publicUrl,omitempty"`
+	// Locked e ExpiresAt: o link pede senha, e ate quando serve (ver linkrules).
+	Locked    bool       `json:"locked"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	Entries   []Entry    `json:"-"`
 	// Rev muda quando a lista de ficheiros muda; a pagina do link compara-o.
 	Rev int64 `json:"rev"`
 	// asked: ultimo pedido a aba dona para voltar a percorrer a pasta.

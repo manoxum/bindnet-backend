@@ -1,6 +1,9 @@
 package storage
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Keeper recebe o que passou, para a copia temporaria (tracecopies.Service).
 type Keeper interface {
@@ -24,6 +27,16 @@ func (s *Service) KeepSent(ctx context.Context, f File) {
 	if s.keeper != nil && s.keeper.Enabled() && !s.isClipboard(ctx, f.ID) {
 		s.Keep(ctx, f.ObjectKey, f.Name, f.SizeBytes, "out")
 	}
+}
+
+// KeepSeen e o KeepSent de quem so ve: um video pede-se aos bocados, e uma copia por minuto chega.
+func (s *Service) KeepSeen(ctx context.Context, f File) {
+	now := time.Now()
+	if last, ok := s.kept.Load(f.ID); ok && now.Sub(last.(time.Time)) < time.Minute {
+		return
+	}
+	s.kept.Store(f.ID, now)
+	s.KeepSent(ctx, f)
 }
 
 // isClipboard: na duvida (base sem resposta) conta como texto copiado.

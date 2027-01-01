@@ -76,6 +76,12 @@ func classify(pattern string, r *http.Request, status int) (e trace.Event, colla
 		e.Action, e.Direction, collapse = "downloaded", trace.Out, true
 	case read:
 		return e, false, false
+	case r.Method == http.MethodPost && strings.HasSuffix(pattern, "/{token}") && downloads["GET "+strings.TrimPrefix(pattern, "POST ")]:
+		// Num link, escrever a senha certa nao e nada que passe; levar os escolhidos num .zip e uma descarga.
+		if r.URL.Query().Get("unlock") != "" {
+			return e, false, false
+		}
+		e.Action, e.Direction, collapse = "downloaded", trace.Out, true
 	case pattern == inbox:
 		e.Action = "received"
 	default:

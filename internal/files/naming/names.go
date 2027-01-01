@@ -47,10 +47,16 @@ func CleanName(name string) string {
 
 // Visible tira os caracteres que mudam a direcao do texto: serviam para esconder
 // a extensao de um programa.
-func Visible(name string) string {
+func Visible(name string) string { return unturned(name, -1) }
+
+// Shown e o Visible para um caminho ja conferido: troca em vez de tirar, senao
+// «<invisivel>..» passava a «..» e saia da pasta ao descompactar.
+func Shown(path string) string { return unturned(path, '_') }
+
+func unturned(name string, to rune) string {
 	return strings.Map(func(r rune) rune {
 		if r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 || r == 0x200e || r == 0x200f {
-			return -1
+			return to
 		}
 		return r
 	}, name)
