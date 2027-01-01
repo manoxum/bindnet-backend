@@ -18,6 +18,7 @@
   {"id": "projection-restore", "title": "A projeção é reposta depois de reiniciar o Bindnet", "status": "done", "howTo": "Projetar, reiniciar o Bindnet e ver se a projeção volta."},
   {"id": "image-loss", "title": "Menos cortes de imagem e de som em redes com perdas", "status": "done", "howTo": "Usar o ecrã remoto por Wi-Fi fraco e comparar fluidez e atraso."},
   {"id": "weak-link-warning", "title": "Avisar quando a ligação está fraca ou o hotspot partilha o rádio", "status": "todo", "howTo": "Por desenhar."},
-  {"id": "viewer-native-windows", "title": "Visor nativo no Windows e menos consumo do visor", "status": "todo", "howTo": "Medir processador e memória do visor a 60 imagens por segundo."}
+  {"id": "viewer-native-windows", "title": "Visor nativo no Windows e menos consumo do visor", "status": "todo", "howTo": "Medir processador e memória do visor a 60 imagens por segundo."},
+  {"id": "projection-stays-on-monitor", "title": "A projeção fica no seu monitor ao mudar a ordem na grelha", "status": "installed", "howTo": "Com um computador projetado no HDMI, trocar a ordem na grelha várias vezes: a imagem fica no HDMI."}
  ]
 }

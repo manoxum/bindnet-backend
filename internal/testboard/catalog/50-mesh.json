@@ -14,6 +14,7 @@
   {"id": "p2p-after-restart", "title": "Emparelhamento: procura na rede, persistência depois de reiniciar", "status": "doing", "howTo": "Reiniciar os dois lados e confirmar que voltam a ver-se."},
   {"id": "pairing-screens", "title": "Menu e ecrã de emparelhamento nas janelas Linux e Windows", "status": "installed", "howTo": "Abrir o menu «⋮» nas janelas do programa e emparelhar."},
   {"id": "permissions-revoke", "title": "Permissões: recusar e desligar a meio", "status": "installed", "howTo": "Recusar cada permissão e retirá-la durante o uso."},
-  {"id": "windows-firewall-public", "title": "Controlo remoto em rede «Pública» do Windows continua fechado (decisão)", "status": "installed", "howTo": "Numa rede pública o Windows pergunta; só com «Permitir acesso» funciona."}
+  {"id": "windows-firewall-public", "title": "Controlo remoto em rede «Pública» do Windows continua fechado (decisão)", "status": "installed", "howTo": "Numa rede pública o Windows pergunta; só com «Permitir acesso» funciona."},
+  {"id": "share-all-local-one-node", "title": "Partilhar todos os serviços locais só com um computador", "status": "done", "howTo": "No acordo, marcar «Também todos os meus serviços locais» e abrir um serviço no outro computador; um terceiro não o vê."}
  ]
 }
