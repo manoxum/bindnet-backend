@@ -3,6 +3,7 @@ package edgenames
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -12,6 +13,9 @@ func TestScanIgnoresTheRequestLog(t *testing.T) {
 	for path, text := range map[string]string{
 		"conf.d/site.conf":            "server { server_name verdadeiro.local.com; }",
 		"bindnet-logs/requests.jsonl": `{"u":"/?server_name falso.local.com;"}`,
+		"logs/access.log":             `"GET /?server_name falso.local.com; HTTP/1.1"`,
+		"temp/corpo":                  "server_name falso.local.com;",
+		"conf.d/enorme.log":           "server_name falso.local.com;" + strings.Repeat(" ", maxConfigBytes),
 	} {
 		file := filepath.Join(root, path)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {

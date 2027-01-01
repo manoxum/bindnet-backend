@@ -20,8 +20,15 @@ type Server struct {
 	File   string `json:"file,omitempty"`
 }
 
-// logsDir e a pasta onde o nginx escreve registos.
-const logsDir = "bindnet-logs"
+// Um ficheiro de configuracao nunca chega a isto; um registo fora do sitio sim.
+const maxConfigBytes = 1 << 20
+
+// notConfig diz as pastas da raiz onde o nginx escreve: registos e ficheiros temporarios. No Windows o registo
+// de acessos fica em logs/, dentro da mesma raiz, e lia-se inteiro (centenas de MB) a cada procura.
+func notConfig(root, path string) bool {
+	relative, err := filepath.Rel(root, path)
+	return err == nil && (relative == "logs" || relative == "temp" || relative == "bindnet-logs")
+}
 
 func Scan(root string) []Server {
 	serversByName := map[string]Server{}
@@ -33,10 +40,13 @@ func Scan(root string) []Server {
 			return nil
 		}
 		if entry.IsDir() {
-			// O registo de pedidos (httplog) chega a 50 MB e nao e configuracao.
-			if entry.Name() == logsDir {
+			if notConfig(root, path) {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		// Stat segue as ligacoes de sites-enabled.
+		if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() || info.Size() > maxConfigBytes {
 			return nil
 		}
 		data, err := os.ReadFile(path)
