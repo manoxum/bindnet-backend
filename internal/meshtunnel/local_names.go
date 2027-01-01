@@ -2,6 +2,8 @@ package meshtunnel
 
 import (
 	"context"
+	"fmt"
+	"log"
 	"slices"
 
 	"bindnet/backend/internal/dns"
@@ -10,7 +12,7 @@ import (
 	"bindnet/backend/internal/platform/domain"
 )
 
-// withLocalNames junta os nomes *.<dominio local> dos servicos que o dono deste computador
+// withLocalNames junta os nomes *.local.com (domain.Shared, mesmo que o dominio base daqui seja outro) dos servicos que o dono deste computador
 // escolheu (Pairing.LocalNames) e os de quem lhe da todos os seus (Pairing.AutoLocalNames). O que ja e daqui fica daqui.
 func (s *Service) withLocalNames(ctx context.Context, all []tunnels.Tunnel) ([]tunnels.Tunnel, error) {
 	live, err := s.pairings.Live(ctx)
@@ -19,7 +21,15 @@ func (s *Service) withLocalNames(ctx context.Context, all []tunnels.Tunnel) ([]t
 	}
 	// Tambem os de quem esta desligado agora: outro no nao lhes herda o nome.
 	chosen, auto := map[string][]string{}, map[string][]string{}
+	partial, off := 0, 0
 	for _, p := range live {
+		if p.PeerOfferEnabled && !p.Mobile {
+			if !p.PeerOfferLocal {
+				partial++
+			} else if p.LocalNamesOff {
+				off++
+			}
+		}
 		if len(p.LocalNames) > 0 && !p.Mobile {
 			chosen[p.ID] = p.LocalNames
 		}
@@ -28,26 +38,39 @@ func (s *Service) withLocalNames(ctx context.Context, all []tunnels.Tunnel) ([]t
 		}
 	}
 	if len(chosen)+len(auto) == 0 {
+		s.noteLocalNames(0, tunnels.Refusals{}, partial, off)
 		return all, nil
 	}
 	taken, err := s.ownNamesHere(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return append(all, tunnels.Aliases(all, domain.Base(), taken, chosen, auto)...), nil
+	found, refused := tunnels.Aliases(all, domain.Shared, taken, chosen, auto)
+	s.noteLocalNames(len(found), refused, partial, off)
+	return append(all, found...), nil
+}
+
+// noteLocalNames regista, so quando muda, quantos nomes nascem e porque faltam os outros. So numeros: nem nomes, nem nos.
+func (s *Service) noteLocalNames(made int, refused tunnels.Refusals, partial, off int) {
+	note := fmt.Sprintf("nomes *.%s: %d criado(s), %d recusado(s) por ja serem daqui, %d por dois nos os terem; %d no(s) sem partilhar tudo, %d com os automaticos desligados",
+		domain.Shared, made, refused.Taken, refused.Disputed, partial, off)
+	if note != s.localNamesNote {
+		s.localNamesNote = note
+		log.Printf("[backend] %s", note)
+	}
 }
 
 // ownNamesHere sao os nomes que ja tem dono neste computador: painel, sites do nginx,
-// registos postos a mao e zonas locais abaixo do dominio.
+// registos postos a mao e zonas locais abaixo de domain.Shared.
 func (s *Service) ownNamesHere(ctx context.Context) ([]string, error) {
 	hosts, wildcards := dns.NginxNames(s.root)
-	taken := append(append(domain.Reserved(), hosts...), wildcards...)
+	taken := slices.Concat(domain.Reserved(), domain.ReservedShared(), hosts, wildcards)
 	config, err := dns.HostDNSConfig(ctx, s.db)
 	if err != nil {
 		return nil, err
 	}
 	taken = append(taken, slices.DeleteFunc(exposure.LocalTLDs(config[dns.KeyLocalTLDs]), func(zone string) bool {
-		return !tunnels.Below(zone, domain.Base())
+		return !tunnels.Below(zone, domain.Shared)
 	})...)
 	// Os dinamicos nascem de uma simples pergunta ao DNS: nao sao escolha de ninguem.
 	rows, err := s.db.QueryContext(ctx, `SELECT hostname FROM local_dns_records WHERE source <> 'dynamic'`)

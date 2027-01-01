@@ -13,6 +13,10 @@ import (
 // Legacy e o dominio das instalacoes anteriores a escolha.
 const Legacy = "local.com"
 
+// Shared e o dominio em que abrem aqui os servicos de outro no (loja.ana.bnet.com -> loja.local.com), seja qual
+// for o dominio base. E fixo: se viesse do outro no, ele podia pedir nomes de um site da Internet.
+const Shared = Legacy
+
 // Key e a chave de dns_config, que o dns-provider e o worker tambem leem.
 const Key = "BASE_DOMAIN"
 
@@ -30,6 +34,12 @@ func AdminURL() string { return "https://" + Admin() }
 
 // Reserved sao os nomes do proprio Bindnet.
 func Reserved() []string { return []string{Portal(), Admin(), Nginx()} }
+
+// ReservedShared sao os do Bindnet em Shared. Ninguem os pode ocupar, mesmo com outro dominio base: o
+// programa do computador e os favoritos antigos procuram ai o painel.
+func ReservedShared() []string {
+	return []string{"bindnet." + Shared, "admin.bindnet." + Shared, "nginx." + Shared}
+}
 
 var label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 

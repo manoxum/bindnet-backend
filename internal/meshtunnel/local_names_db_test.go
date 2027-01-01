@@ -18,6 +18,16 @@ import (
 
 // O nome local so existe enquanto o dono deste computador o quiser, e nunca por cima de um site daqui.
 func TestLocalNamesFollowTheOwnersChoice(t *testing.T) {
+	before := domain.Base()
+	t.Cleanup(func() { domain.Set(before) })
+	// O nome e sempre o de local.com, tambem num computador com outro dominio base.
+	for _, base := range []string{"local.com", "00.bnet.com"} {
+		domain.Set(base)
+		t.Run(base, localNamesFollowTheOwnersChoice)
+	}
+}
+
+func localNamesFollowTheOwnersChoice(t *testing.T) {
 	dsn := os.Getenv("BINDNET_TEST_DATABASE_URL_A")
 	if dsn == "" {
 		t.Skip("BINDNET_TEST_DATABASE_URL_A nao definido")
@@ -34,9 +44,6 @@ func TestLocalNamesFollowTheOwnersChoice(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO mesh_pairings (id, role, state, peer_name, peer_fingerprint, shared_key, peer_ca) VALUES ($1::uuid, 'issuer', 'active', 'B', $2, 'chave', 'CA')`, id, strings.Repeat("b", 32)); err != nil {
 		t.Fatal(err)
 	}
-	before := domain.Base()
-	domain.Set("local.com")
-	t.Cleanup(func() { domain.Set(before) })
 	s := NewService(db, nil, nil)
 	s.root = t.TempDir()
 	s.pairings = pairing.NewService(db, "", nil)
@@ -48,7 +55,7 @@ func TestLocalNamesFollowTheOwnersChoice(t *testing.T) {
 	}
 	a := &actions.Actions{Node: node.New(db, "", nil)}
 	names := func() (found []string) {
-		all, err := s.withLocalNames(context.Background(), []tunnels.Tunnel{{Domain: "b.bnet.com", Pairing: id, Names: []string{"loja.b.bnet.com", "flow.b.bnet.com", "nota.b.bnet.com", "outro.b.bnet.com"}}})
+		all, err := s.withLocalNames(context.Background(), []tunnels.Tunnel{{Domain: "b.bnet.com", Pairing: id, Names: []string{"loja.b.bnet.com", "flow.b.bnet.com", "nota.b.bnet.com", "outro.b.bnet.com", "admin.bindnet.b.bnet.com", "nginx.b.bnet.com"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +74,7 @@ func TestLocalNamesFollowTheOwnersChoice(t *testing.T) {
 		t.Fatalf("ligado: %v", got)
 	}
 	// Quem da tudo: os nomes nascem sozinhos, ate o dono deste computador os desligar.
-	if _, err := db.Exec(`UPDATE mesh_pairings SET peer_offer_enabled = true, peer_offer_services = '{loja.b.bnet.com,flow.b.bnet.com,nota.b.bnet.com,outro.b.bnet.com}'`); err != nil {
+	if _, err := db.Exec(`UPDATE mesh_pairings SET peer_offer_enabled = true, peer_offer_services = '{loja.b.bnet.com,flow.b.bnet.com,nota.b.bnet.com,outro.b.bnet.com,admin.bindnet.b.bnet.com,nginx.b.bnet.com}'`); err != nil {
 		t.Fatal(err)
 	}
 	off := false

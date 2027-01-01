@@ -33,6 +33,8 @@ type Service struct {
 	mu         sync.Mutex
 	// addresses sao os IPs de rede deste computador na ultima resposta do worker.
 	addresses []string
+	// localNamesNote e o ultimo registo dos nomes locais (ver noteLocalNames).
+	localNamesNote string
 }
 
 func NewService(db *sql.DB, worker *workerapi.Client, ensureCert func(string, []string) error) *Service {

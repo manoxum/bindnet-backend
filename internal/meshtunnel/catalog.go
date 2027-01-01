@@ -75,7 +75,7 @@ func (s *Service) resharedNames(ctx context.Context) ([]string, error) {
 		for _, name := range p.PeerOfferReshare {
 			for _, tunnel := range tunnels {
 				// Um nome local daqui nunca se repassa: so os da malha.
-				if tunnel.Target == "" && !zones.Under(name, domain.Base()) && pairing.PeerReshares(p, name) && zones.Under(name, tunnel.Domain) {
+				if tunnel.Target == "" && !zones.Under(name, domain.Base()) && !zones.Under(name, domain.Shared) && pairing.PeerReshares(p, name) && zones.Under(name, tunnel.Domain) {
 					names = append(names, name)
 					break
 				}

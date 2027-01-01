@@ -50,7 +50,7 @@ func NewManager(db *sql.DB, worker *workerapi.Client) *Manager {
 		if err != nil {
 			return err
 		}
-		return m.worker.Call(ctx, http.MethodPost, "/edge/activate", config, nil)
+		return m.worker.Call(ctx, http.MethodPost, "/edge/activate", dns.HostRoutes(m.root, config), nil)
 	}
 	return m
 }

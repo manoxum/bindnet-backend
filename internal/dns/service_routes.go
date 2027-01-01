@@ -31,7 +31,7 @@ func registerServiceRoutes(mux *http.ServeMux, worker *workerapi.Client, admin *
 		// route-only do resolved/NetworkManager sincronizadas com o
 		// dns-provider. Sem isso, o servidor sabe responder um sufixo novo,
 		// mas consultas normais do host continuam indo para o DNS publico.
-		for key, value := range dnsConfig {
+		for key, value := range HostRoutes(NginxConfigRoot(), dnsConfig) {
 			hotspotConfig[key] = value
 		}
 		if err := worker.Call(r.Context(), http.MethodPost, "/dns/apply", hotspotConfig, nil); err != nil {

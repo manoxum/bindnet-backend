@@ -10,12 +10,14 @@ import (
 // sensitive sao nomes que os sistemas procuram sozinhos ou que passariam pelo painel.
 var sensitive = []string{"admin", "autoconfig", "autodiscover", "isatap", "localhost", "wpad", "www"}
 
-// Aliases da aos servicos escolhidos de cada tunel o nome que teriam na zona local deste
-// computador (loja.ana.bnet.com -> loja.local.com). chosen sao os nomes que o dono escolheu e
+// Refusals conta os nomes que nao nasceram: Taken, porque ja sao daqui; Disputed, porque dois nos os tem.
+type Refusals struct{ Taken, Disputed int }
+
+// Aliases da aos servicos escolhidos de cada tunel o nome que teriam em base
+// (loja.ana.bnet.com -> loja.local.com). chosen sao os nomes que o dono escolheu e
 // auto os que nascem sozinhos, por emparelhamento; um escolhido ganha a um automatico. Nunca sai um nome igual, acima ou abaixo de um que ja seja daqui
 // (taken), nem um igual em dois nos: na duvida o nome nao existe.
-func Aliases(all []Tunnel, base string, taken []string, chosen, auto map[string][]string) []Tunnel {
-	var found []Tunnel
+func Aliases(all []Tunnel, base string, taken []string, chosen, auto map[string][]string) (found []Tunnel, refused Refusals) {
 	for _, tunnel := range all {
 		if base == "" || tunnel.Via != "" {
 			continue
@@ -28,7 +30,12 @@ func Aliases(all []Tunnel, base string, taken []string, chosen, auto map[string]
 			}
 			alias := tunnel
 			alias.Domain, alias.Target, alias.Names, alias.Except = sub+"."+base, name, []string{sub + "." + base}, nil
-			if clashes(alias.Domain, taken) || disputed(sub, tunnel.Pairing, chosen) || !picked && disputed(sub, tunnel.Pairing, auto) {
+			if clashes(alias.Domain, taken) {
+				refused.Taken++
+				continue
+			}
+			if disputed(sub, tunnel.Pairing, chosen) || !picked && disputed(sub, tunnel.Pairing, auto) {
+				refused.Disputed++
 				continue
 			}
 			found = append(found, alias)
@@ -43,7 +50,7 @@ func Aliases(all []Tunnel, base string, taken []string, chosen, auto map[string]
 		}
 		slices.Sort(found[i].Except)
 	}
-	return found
+	return found, refused
 }
 
 // Below diz se name esta estritamente abaixo de zone.

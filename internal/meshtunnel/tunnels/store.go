@@ -5,14 +5,13 @@ import (
 	"database/sql"
 	"strings"
 
+	"bindnet/backend/internal/dns"
 	"bindnet/backend/internal/meshtunnel/sites"
 )
 
 // A base diz ao dns-provider que tuneis existem; o site do nginx serve-os.
 
-const siteFilePrefix = "bindnet-tunnel-"
-
-func siteFileName(domain string) string { return siteFilePrefix + domain }
+func siteFileName(domain string) string { return dns.TunnelSitePrefix + domain }
 
 // SiteContent devolve o site de tunel gravado (vazio se nao existir).
 func SiteContent(root, domain string) string {

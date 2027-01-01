@@ -68,7 +68,7 @@ func (s *Service) config(ctx context.Context) (map[string]string, []string, erro
 }
 
 func (s *Service) activate(ctx context.Context, config map[string]string) error {
-	return s.worker.Call(ctx, http.MethodPost, "/edge/activate", config, nil)
+	return s.worker.Call(ctx, http.MethodPost, "/edge/activate", dns.HostRoutes(s.root, config), nil)
 }
 
 // isExposureName informa se o nome e servido por um site de exposicao.

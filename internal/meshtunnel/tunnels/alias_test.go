@@ -7,7 +7,8 @@ import (
 
 func aliased(all []Tunnel, chosen map[string][]string, taken ...string) map[string]Tunnel {
 	got := map[string]Tunnel{}
-	for _, one := range Aliases(all, "local.com", taken, chosen, nil) {
+	found, _ := Aliases(all, "local.com", taken, chosen, nil)
+	for _, one := range found {
 		got[one.Domain] = one
 	}
 	return got
@@ -29,7 +30,11 @@ func TestAutomaticNamesYieldToAChoiceAndToEachOther(t *testing.T) {
 	ana, rui := []string{"loja.ana.bnet.com", "flow.ana.bnet.com", "so.ana.bnet.com"}, []string{"loja.rui.bnet.com", "flow.rui.bnet.com"}
 	all := []Tunnel{{Domain: "ana.bnet.com", Pairing: "1", Names: ana}, {Domain: "rui.bnet.com", Pairing: "2", Names: rui}}
 	got := map[string]string{}
-	for _, one := range Aliases(all, "local.com", []string{"meu.local.com"}, map[string][]string{"2": {"loja.rui.bnet.com"}}, map[string][]string{"1": ana, "2": rui}) {
+	found, refused := Aliases(all, "local.com", []string{"meu.local.com"}, map[string][]string{"2": {"loja.rui.bnet.com"}}, map[string][]string{"1": ana, "2": rui})
+	if refused != (Refusals{Disputed: 3}) {
+		t.Fatalf("recusas = %+v", refused)
+	}
+	for _, one := range found {
 		got[one.Domain] = one.Target
 	}
 	if len(got) != 2 || got["loja.local.com"] != "loja.rui.bnet.com" || got["so.local.com"] != "so.ana.bnet.com" {
@@ -62,5 +67,17 @@ func TestAnAliasAsksTheOwnerByHisName(t *testing.T) {
 	}
 	if plain := Render(Tunnel{Domain: "ana.bnet.com"}); strings.Contains(plain, "tunnel_host") || strings.Contains(plain, "cookie") {
 		t.Errorf("um tunel da malha mudou:\n%s", plain)
+	}
+}
+
+// Um site que ocupa um dominio inteiro so fecha os nomes desse dominio, e a recusa fica contada.
+func TestAWildcardSiteOnlyClosesItsOwnDomain(t *testing.T) {
+	names := []string{"loja.ana.bnet.com", "flow.ana.bnet.com"}
+	all, auto := []Tunnel{{Domain: "ana.bnet.com", Pairing: "1", Names: names}}, map[string][]string{"1": names}
+	for taken, want := range map[string]int{"*.00.bnet.com": 2, "*.local.com": 0} {
+		found, refused := Aliases(all, "local.com", []string{taken}, nil, auto)
+		if len(found) != want || refused.Taken != 2-want {
+			t.Errorf("%s: %d nomes, %+v", taken, len(found), refused)
+		}
 	}
 }

@@ -59,5 +59,5 @@ func provision(ctx context.Context, root string, db *sql.DB, worker *workerapi.C
 	if err != nil {
 		return err
 	}
-	return worker.Call(ctx, http.MethodPost, "/edge/activate", config, nil)
+	return worker.Call(ctx, http.MethodPost, "/edge/activate", dns.HostRoutes(root, config), nil)
 }

@@ -98,7 +98,7 @@ func (s *Service) Reconcile(ctx context.Context) error {
 	if len(written) == 0 && len(removed) == 0 && !gatewayChanged && !directChanged {
 		return nil
 	}
-	if err := s.worker.Call(ctx, http.MethodPost, "/edge/activate", config, nil); err != nil {
+	if err := s.worker.Call(ctx, http.MethodPost, "/edge/activate", dns.HostRoutes(s.root, config), nil); err != nil {
 		// Nao deixa um site invalido em sites-enabled; os que ja existiam
 		// voltam no proximo ciclo.
 		for _, tunnel := range written {
