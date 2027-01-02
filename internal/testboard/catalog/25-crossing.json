@@ -1,6 +1,7 @@
 {
 "area": "Travessias pela borda (matriz)",
 "items": [
+  {"id": "file-out-of-projection", "title": "Ficheiro de dentro da projeção para o ecrã seguinte", "status": "doing", "howTo": "Com um Windows projetado num monitor deste Linux, arrastar um ficheiro de lá até à porta da borda e empurrar. O nome do ficheiro tem de seguir o rato no computador seguinte; largar numa pasta guarda-o lá. Escape desiste e nada é enviado."},
   {"id": "cross-through-gates", "title": "Portas à vista no computador do meio, com o rato de outro", "status": "done", "howTo": "Com a grelha «Linux | Windows | HDMI»: levar um ficheiro do Linux para o Windows sem largar e andar até à borda da direita. Deve ver-se ali «Enviar para» com o nome do destino; ao passar, a porta fecha e o ficheiro aparece do outro lado."},
   {"id": "cross-through-neighbour", "title": "Ficheiro por um vizinho até ao monitor que mostra outro computador", "status": "doing", "howTo": "Com a grelha «este | vizinho | HDMI a projetar um nó»: arrastar um ficheiro pela borda, atravessar o vizinho sem largar e largar sobre a imagem do nó. Tem de aparecer nas Transferências dele, sem nada para aceitar."},
   {"id": "cross-ll-own", "title": "Linux para Linux: com o rato da origem, ir, voltar sem largar e reir", "status": "installed", "howTo": "Com o rato do computador que tem o ficheiro: atravessar, voltar sem soltar (deve ver «A voltar de»), atravessar de novo e largar."},
