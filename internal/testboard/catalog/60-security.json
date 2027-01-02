@@ -1,6 +1,7 @@
 {
  "area": "Rasto, cópias e segurança",
  "items": [
+  {"id": "windows-final-path", "title": "Partilhar uma pasta no Windows pelo sítio onde ela fica mesmo", "status": "doing", "howTo": "No Windows, partilhar uma pasta normal, uma do OneDrive e uma de outro computador: continuam a dar. As do sistema, escritas de qualquer maneira, são recusadas. Passa nos testes automáticos; falta ver na janela."},
   {"id": "trace-remote-control", "title": "Rasto de controlo remoto, ecrãs, câmara e micro", "status": "done", "howTo": "Abrir e fechar sessões e conferir o rasto."},
   {"id": "trace-backups", "title": "Rasto da limpeza automática de cópias", "status": "done", "howTo": "Forçar uma cópia que apague antigas e conferir o rasto."},
   {"id": "trace-vpn", "title": "Rasto do arranque e paragem da VPN por demanda", "status": "done", "howTo": "Usar e largar a VPN e conferir o rasto."},
