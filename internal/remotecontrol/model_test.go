@@ -125,3 +125,27 @@ func TestCrossedRequestsMeet(t *testing.T) {
 		}
 	}
 }
+
+func TestAnOverAgreementIsOnlyOverForComputers(t *testing.T) {
+	now := time.Now()
+	past, live := now.Add(-time.Minute), pairing.Pairing{State: pairing.StateActive}
+	phone := live
+	phone.Mobile = true
+	for name, c := range map[string]struct {
+		grant Grant
+		with  pairing.Pairing
+		over  bool
+	}{
+		"encerrado":              {Grant{State: StateEnded}, live, true},
+		"recusado":               {Grant{State: StateDeclined}, live, true},
+		"fora de prazo":          {Grant{State: StateActive, ExpiresAt: &past}, live, true},
+		"em vigor":               {Grant{State: StateActive}, live, false},
+		"por responder":          {Grant{State: StatePendingIn}, live, false},
+		"pedido daqui":           {Grant{State: StatePendingOut}, live, false},
+		"encerrado, com celular": {Grant{State: StateEnded}, phone, false},
+	} {
+		if c.grant.over(c.with, now) != c.over {
+			t.Errorf("%s: devia ser %v", name, c.over)
+		}
+	}
+}

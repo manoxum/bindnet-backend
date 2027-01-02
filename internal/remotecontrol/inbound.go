@@ -67,6 +67,11 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 				given = accepted{Accepted: true, Near: g.Near, Terms: g.Terms}
 				return nil
 			}
+			// Sem senha tambem nao: a chave do canal sai deste identificador, e com ele voltava o que
+			// o agente guarda so para um acordo.
+			if g.ID == m.GrantID && g.over(p, time.Now()) {
+				return stale
+			}
 			// Alterar um acordo que os dois tem: fica a espera, e o que vigora continua.
 			if !unlocked && !p.Mobile && m.Replaces != "" && g.ID == m.Replaces && newNode(p, *g, time.Now()).State == StateActive {
 				given.Kept = true
@@ -166,6 +171,12 @@ func (s *Service) receive(ctx context.Context, p pairing.Pairing, m message) (ac
 		s.peers.Notify(title, text, m.Action == "request")
 	}
 	return given, err
+}
+
+// over: o acordo com um computador ja acabou ou foi recusado. Um celular pode voltar a dizer o que tinha.
+func (g Grant) over(p pairing.Pairing, now time.Time) bool {
+	state := newNode(p, g, now).State
+	return !p.Mobile && (state == StateEnded || state == StateDeclined)
 }
 
 // meet junta dois pedidos cruzados no mesmo sentido: fica o mais estreito de

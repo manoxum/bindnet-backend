@@ -102,3 +102,30 @@ func TestRequestsFollowThePermissions(t *testing.T) {
 		t.Fatal("encerrar tem de passar sempre", got)
 	}
 }
+
+// Um no alterado que repita, sem senha, o identificador de um acordo acabado nao o faz voltar.
+func TestAnEndedAgreementIsNotAskedAgain(t *testing.T) {
+	ctx := context.Background()
+	a, b, _, pb := pair(t)
+	terms := Terms{Mode: ModeSend, Minutes: 60, Screen: true}
+	if _, err := a.Request(ctx, pairID, terms); err != nil {
+		t.Fatal(err)
+	}
+	again := message{Action: "request", GrantID: node(t, b).Grant.ID, Terms: terms}
+	// Ainda por responder: reenviar o mesmo pedido continua a valer.
+	if _, err := b.receive(ctx, pb.pairing(), again); err != nil || node(t, b).State != StatePendingIn {
+		t.Fatalf("reenvio: %v %s", err, node(t, b).State)
+	}
+	if _, err := b.Accept(ctx, pairID, terms.reversed()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.End(ctx, pairID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.receive(ctx, pb.pairing(), again); err == nil || node(t, b).State != StateEnded {
+		t.Fatalf("o acordo encerrado voltou: %v %s", err, node(t, b).State)
+	}
+	if _, err := a.Request(ctx, pairID, terms); err != nil || node(t, b).State != StatePendingIn {
+		t.Fatalf("um pedido novo devia chegar: %v %s", err, node(t, b).State)
+	}
+}
